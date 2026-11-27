@@ -25,6 +25,7 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Raw-route → VERIFIED integration | Yes | Synthetic PF_ROUTE bytes pass through parser → trust → scope evidence → evidence-derived IPv4/IPv6 environment → policy → controller → fresh-snapshot verifier, including explicit restore |
 | Environment derivation | Yes | Active IPv4/IPv6 state is derived only after complete route and interface-address snapshots; incomplete evidence or unknown routing-domain count fails closed |
 | Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected before a suite can call firewall state live |
+| Native ABI activation gate | Yes | Partial, guessed or cross-firmware return-code profiles cannot enable the future Sony mutation binding |
 | Sony function signature/permission | **No** | Requires firmware 13.60 runtime evidence |
 | Route mutation side effects | **No** | Requires hardware observation |
 | DHCP/RA-style route recreation model | Yes | Controller reconciliation semantics are deterministic offline |
