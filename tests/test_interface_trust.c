@@ -59,6 +59,14 @@ static void down_or_unknown_interface_fails_closed(void) {
            NF_TRUST_UNKNOWN_ROUTE_INTERFACE);
 }
 
+static void zero_route_interface_id_is_rejected(void) {
+    nf_route route={NF_AF_IPV4,NF_ROUTE_CONNECTED,0,0,0,0};
+    nf_interface_meta meta={0,1,1,0,0};
+    uint32_t trusted=0;
+    assert(nf_apply_interface_trust(&route,1,&meta,1,&trusted,1)==
+           NF_TRUST_INVALID_INTERFACE_ID);
+}
+
 static void duplicate_metadata_or_config_is_rejected(void) {
     nf_route route={NF_AF_IPV4,NF_ROUTE_CONNECTED,1,0,0,0};
     nf_interface_meta meta[]={{1,1,1,0,0},{1,1,1,0,0}};
@@ -77,6 +85,7 @@ int main(void) {
     unlisted_connected_path_stays_untrusted();
     point_to_point_cannot_be_trusted();
     down_or_unknown_interface_fails_closed();
+    zero_route_interface_id_is_rejected();
     duplicate_metadata_or_config_is_rejected();
     puts("interface trust tests: PASS");
     return 0;
