@@ -38,6 +38,16 @@ static void connected_path_requires_both_proofs(void) {
            NF_VERIFY_UNSAFE_CONNECTED_PATH);
 }
 
+static void route_in_inactive_family_never_passes(void) {
+    nf_environment env={1,0,1,1,0};
+    nf_route routes[]={
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
+        {NF_AF_IPV6,NF_ROUTE_CONNECTED,3,1,0,1},
+    };
+    assert(nf_verify_isolated_snapshot(&env,routes,2)==
+           NF_VERIFY_INCONSISTENT_FAMILY_STATE);
+}
+
 static void incomplete_or_multi_domain_never_passes(void) {
     nf_environment incomplete={1,1,1,0,0};
     nf_route local[]={{NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1}};
@@ -61,6 +71,7 @@ int main(void) {
     isolated_dual_stack_passes();
     any_default_or_specific_gateway_fails();
     connected_path_requires_both_proofs();
+    route_in_inactive_family_never_passes();
     incomplete_or_multi_domain_never_passes();
     removable_wan_is_still_not_isolated();
     puts("fresh snapshot verification tests: PASS");
