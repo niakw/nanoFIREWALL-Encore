@@ -28,8 +28,11 @@ Recovered prototypes relevant to nanoFirewall include:
 ```c
 int sceNetConfigGetDefaultRoute(uint32_t *gateway);
 int sceNetConfigDelDefaultRoute(void);
+int sceNetConfigSetDefaultRoute(const uint32_t *gateway);
 int sceNetConfigGetDefaultRoute6(NetIpv6Address *gateway);
 int sceNetConfigDelDefaultRoute6(void);
+int sceNetConfigSetDefaultRoute6(int interfaceId,
+                                 const NetIpv6Address *gateway);
 int sceNetConfigAddRoute(const uint32_t *destination,
                          const uint32_t *gateway,
                          const uint32_t *netmask,
@@ -70,3 +73,8 @@ AnyPS5's notes specifically state that `sceNetSysctl` follows the FreeBSD sysctl
 | Mutation semantics / DHCP-RA recreation on 13.60 | Unknown | Hardware qualification required |
 
 This evidence narrows the first hardware test to read-only runtime validation and avoids guessing the mutator ABI.
+
+
+### Restoration implication
+
+The public RE source also exposes `sceNetConfigSetDefaultRoute(const uint32_t*)` and `sceNetConfigSetDefaultRoute6(int, const NetIpv6Address*)`. The current offline backend therefore captures the raw default gateway **before** deletion, stores it in a non-logged opaque restoration token, and requires explicit restoration. IPv6 additionally retains the route interface identifier because the recovered setter takes it. Native return-code normalization remains deliberately unimplemented until a read-only 13.60 probe establishes actual behavior.
