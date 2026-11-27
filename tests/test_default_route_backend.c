@@ -57,10 +57,14 @@ static void exact_gateway_roundtrip_on_verification_failure(void) {
     nf_default_route_backend db=fixture(&f,routes);
     nf_backend b=nf_default_backend_bind(&db);
     nf_environment env={1,1,1,1,0};
+    nf_session session; nf_session_init(&session);
     nf_controller_result result;
-    assert(nf_apply_strict(&env,routes,4,&b,&result)==-1);
-    assert(result.state==NF_STATE_RESTORED);
+    assert(nf_session_enforce_strict(&session,&env,routes,4,&b,&result)==-1);
+    assert(result.state==NF_STATE_DEGRADED);
     assert(f.del4_calls==1 && f.del6_calls==1);
+    assert(f.set4_calls==0 && f.set6_calls==0);
+    assert(nf_session_restore(&session,&b,&result)==0);
+    assert(result.state==NF_STATE_RESTORED);
     assert(f.set4_calls==1 && f.restored_v4==f.v4_gateway);
     assert(f.set6_calls==1 && f.restored_v6_interface==7);
     assert(memcmp(f.restored_v6,f.v6_gateway,16)==0);
