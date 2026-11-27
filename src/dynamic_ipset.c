@@ -71,12 +71,17 @@ nf_dynamic_ip_result nf_dynamic_ipset_replace(
         return NF_DYNAMIC_IP_TOO_MANY;
 
     size_t needed = others + (ttl_seconds ? unique : 0u);
-    nf_dynamic_ip *replacement = NULL;
-    if (needed) {
-        replacement = calloc(needed, sizeof(*replacement));
-        if (!replacement)
-            return NF_DYNAMIC_IP_OOM;
+    if (needed == 0) {
+        free(set->items);
+        set->items = NULL;
+        set->count = 0;
+        set->capacity = 0;
+        return NF_DYNAMIC_IP_OK;
     }
+
+    nf_dynamic_ip *replacement = calloc(needed, sizeof(*replacement));
+    if (!replacement)
+        return NF_DYNAMIC_IP_OOM;
 
     size_t out = 0;
     for (size_t i = 0; i < set->count; ++i) {
