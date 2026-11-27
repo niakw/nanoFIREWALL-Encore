@@ -311,6 +311,30 @@ static void detailed_short_bsd_netmask_is_zero_extended(void) {
     assert(memcmp(detail.network,network,4)==0);
 }
 
+static void rejects_ambiguous_or_impossible_layout(void) {
+    uint8_t data[128];
+    size_t n=route_message(data,AF4_T,0,0,1,1);
+    nf_route out[2]; size_t count=0;
+    nf_route_wire_layout l=layout();
+
+    l.rta_gateway=l.rta_dst;
+    assert(nf_parse_route_snapshot(data,n,&l,out,2,&count)==
+           NF_ROUTE_PARSE_BAD_LAYOUT);
+
+    l=layout(); l.rta_known_mask &= ~l.rta_netmask;
+    assert(nf_parse_route_snapshot(data,n,&l,out,2,&count)==
+           NF_ROUTE_PARSE_BAD_LAYOUT);
+
+    l=layout(); l.af_ipv6=l.af_ipv4;
+    assert(nf_parse_route_snapshot(data,n,&l,out,2,&count)==
+           NF_ROUTE_PARSE_BAD_LAYOUT);
+
+    nf_route_network_detail detail;
+    l=layout(); l.ipv6_addr_offset=UINT8_MAX;
+    assert(nf_parse_route_snapshot_detailed(
+        data,n,&l,out,&detail,2,&count)==NF_ROUTE_PARSE_BAD_LAYOUT);
+}
+
 static void rejects_malformed_and_unknown_input(void) {
     uint8_t data[128];
     nf_route out[2];
@@ -376,6 +400,7 @@ int main(void) {
     detailed_noncanonical_network_and_bad_mask_fail();
     detailed_prefix_matrix_accepts_all_canonical_lengths();
     detailed_short_bsd_netmask_is_zero_extended();
+    rejects_ambiguous_or_impossible_layout();
     rejects_malformed_and_unknown_input();
     malformed_corpus_never_overruns();
     puts("route snapshot parser tests: PASS");
