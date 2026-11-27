@@ -1,0 +1,45 @@
+# nanoSuite firewall status contract — draft v1
+
+This is a **local status-reporting contract**, not an authorization boundary and not yet wired into nanoDNS. Its purpose is to prevent the combined suite from mistaking a stale file for a live verified firewall.
+
+## Why a plain status file is unsafe
+
+Payload Manager continues the autoload sequence after a payload launch failure. A leftover file containing `VERIFIED` could therefore survive a crash/reboot while nanoDNS starts normally.
+
+The contract binds status to:
+
+- schema/version and fixed encoded size;
+- the console's current boot identity;
+- the live firewall writer PID;
+- a monotonic heartbeat timestamp;
+- a strictly increasing writer sequence;
+- the firewall controller state;
+- checksum/integrity of the fixed wire record.
+
+A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, and the writer PID is still alive. It must separately require `state == VERIFIED` for a strict-suite display.
+
+## Boot identity evidence
+
+Public current-generation-console research measured read-only `sysctl {CTL_KERN, KERN_BOOTTIME}` on **firmware 13.60 and 11.60**. It returns a stable 16-byte `struct timeval` for a payload process. Reference: [AnyPS5 kern.boottime console measurement](https://github.com/boykopovar/AnyPS5/blob/f2cfdecbe3b3a9585391e74d0742035dba2a0092/docs/dev/debt/changes/docs-libkernel-kern-boottime-console-1160.md).
+
+This is stronger evidence than an assumed clock, but nanoFirewall will still validate response size/range at runtime.
+
+## Wire format
+
+`src/status_wire.*` serializes a fixed 64-byte little-endian record explicitly; it does not write a C struct directly. Reserved bytes must be zero and the first 60 bytes are protected by CRC32 against torn/corrupt reads.
+
+The record carries boot seconds/useconds, writer PID, controller state, monotonic milliseconds, sequence and heartbeat interval. It deliberately contains **no addresses, routes, domains or secrets**.
+
+CRC32 is corruption detection only. A privileged local process can forge the file; the contract is not designed to defend against a compromised console.
+
+## Publication semantics (future runtime)
+
+The writer should create a temporary file with restrictive permissions, write exactly 64 bytes, fsync as appropriate, and atomically rename it into the status path. It should publish state transitions and periodic heartbeats. On clean exit it should publish RESTORED or remove the file after restoration. A consumer must still validate boot/freshness/PID and never trust file existence alone.
+
+No file I/O is implemented by the current diagnostic.
+
+## nanoDNS integration
+
+Standalone nanoDNS stays independent. A future opt-in suite mode may read this contract only to **report** firewall state or refuse to call the overall suite “strict”. It must not reinterpret ABSENT/DEGRADED as permission to bypass its own mandatory DNS rules.
+
+No nanoDNS runtime change is made by this draft.
