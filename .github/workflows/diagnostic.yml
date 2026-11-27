@@ -109,6 +109,16 @@ jobs:
             src/environment_builder.c tests/test_raw_route_pipeline.c \
             -o raw-route-pipeline-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./raw-route-pipeline-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/qualification_gate.c tests/test_qualification_gate.c \
+            -o qualification-gate-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./qualification-gate-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/policy.c src/controller.c src/qualification_gate.c src/runtime_core.c \
+            tests/test_runtime_core.c -o runtime-core-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./runtime-core-tests
 
   ps5:
     runs-on: ubuntu-24.04
