@@ -118,3 +118,8 @@ References: [AnyPS5 interface-id notes](https://github.com/boykopovar/AnyPS5/blo
 Independent public measurements report that a payload process on firmware **13.60 and 11.60** can read `sysctl {CTL_KERN, KERN_BOOTTIME}` as a stable 16-byte `struct timeval`. nanoFirewall uses that only as evidence for the draft boot-bound status contract; the current diagnostic still performs no status-file publication.
 
 Reference: [AnyPS5 kern.boottime measurement](https://github.com/boykopovar/AnyPS5/blob/f2cfdecbe3b3a9585391e74d0742035dba2a0092/docs/dev/debt/changes/docs-libkernel-kern-boottime-console-1160.md).
+
+
+## Manual read-only calibration ELF
+
+`nanofirewall-calibration.elf` is built separately from the aggregate diagnostic. It dynamically resolves only `sceNetInit`, `sceNetTerm`, `sceNetConfigGetDefaultRoute` and `sceNetConfigGetDefaultRoute6`, logs raw return codes plus a boolean indicating whether sentinel output bytes changed, and never logs gateway contents. CI rejects route-mutator imports or string references in this ELF. It is **manual-only, not for autoload**, and still needs firmware 13.60 hardware execution before getter ABI/return semantics are considered measured.
