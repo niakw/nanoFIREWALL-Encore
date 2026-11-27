@@ -4,6 +4,19 @@
 #include <string.h>
 
 typedef struct { uint32_t alive_pid; } pid_ctx;
+
+static uint32_t test_crc32_bytes(const uint8_t *data, size_t len) {
+    uint32_t crc=0xffffffffu;
+    for(size_t i=0;i<len;++i) {
+        crc^=data[i];
+        for(unsigned b=0;b<8;++b)
+            crc=(crc>>1)^((0u-(crc&1u))&0xedb88320u);
+    }
+    return ~crc;
+}
+static void test_put32(uint8_t *p,uint32_t v) {
+    for(unsigned i=0;i<4;++i) p[i]=(uint8_t)(v>>(i*8));
+}
 static int alive(void *opaque,uint32_t pid) {
     return ((pid_ctx*)opaque)->alive_pid==pid ? 1 : 0;
 }
@@ -86,6 +99,19 @@ static void sequence_must_be_nonzero_and_strictly_newer(void) {
     assert(out.sequence==99);
 }
 
+static void unknown_policy_kind_with_valid_crc_is_rejected(void) {
+    nf_status_record in=sample(), out={0};
+    uint8_t wire[NF_STATUS_WIRE_SIZE];
+    assert(nf_status_encode(&in,wire)==NF_STATUS_OK);
+
+    /* byte 29 is policy_kind in schema v2; re-sign CRC so this exercises
+     * semantic validation rather than checksum failure. */
+    wire[29]=99;
+    test_put32(wire+60,test_crc32_bytes(wire,60));
+    assert(nf_status_decode(wire,sizeof(wire),&out)==
+           NF_STATUS_BAD_POLICY_KIND);
+}
+
 static void single_byte_corruption_is_detected(void) {
     nf_status_record in=sample();
     uint8_t wire[NF_STATUS_WIRE_SIZE];
@@ -137,6 +163,7 @@ int main(void) {
     stale_or_dead_writer_is_rejected();
     future_monotonic_record_is_rejected();
     sequence_must_be_nonzero_and_strictly_newer();
+    unknown_policy_kind_with_valid_crc_is_rejected();
     single_byte_corruption_is_detected();
     verified_state_requires_explicit_route_isolation_policy();
     invalid_record_cannot_be_encoded();
