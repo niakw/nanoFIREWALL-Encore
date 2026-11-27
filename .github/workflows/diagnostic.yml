@@ -53,6 +53,7 @@ jobs:
           for symbol in \
             sceNetConfigGetDefaultRoute sceNetConfigGetDefaultRoute6 \
             sceNetConfigDelDefaultRoute sceNetConfigDelDefaultRoute6 \
+            sceNetConfigSetDefaultRoute sceNetConfigSetDefaultRoute6 \
             sceNetConfigAddRoute sceNetConfigAddRoute6 \
             sceNetConfigDelRoute sceNetConfigDelRoute6 \
             sceNetAllocateAllRouteInfo sceNetSysctl; do
