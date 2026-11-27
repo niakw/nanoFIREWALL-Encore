@@ -25,7 +25,7 @@ class CalibrationSafetyTests(unittest.TestCase):
     def test_gateway_bytes_are_never_formatted(self):
         self.assertIn("bytes_logged=0", SOURCE)
         self.assertNotIn("inet_ntop", SOURCE)
-        self.assertNotIn("printf("gateway", SOURCE)
+        self.assertNotIn('printf("gateway', SOURCE)
         self.assertNotIn("puts(v6", SOURCE)
 
     def test_manual_only_banner_is_explicit(self):
