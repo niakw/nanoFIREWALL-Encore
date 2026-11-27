@@ -31,6 +31,11 @@ class DiagnosticSafetyTests(unittest.TestCase):
         self.assertIn("MAX_ROUTE_SNAPSHOT_BYTES", source)
         self.assertIn("MAX_ROUTE_RECORDS", source)
 
+    def test_diagnostic_never_opens_raw_route_socket(self):
+        source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
+        self.assertNotRegex(source, r"\bsocket\s*\([^\n]*AF_ROUTE")
+        self.assertNotRegex(source, r"\bsceNetSocket\s*\([^\n]*AF_ROUTE")
+
     def test_strict_policy_does_not_infer_private_prefixes(self):
         source = (ROOT / "src" / "policy.c").read_text(encoding="utf-8")
         for token in ("10.", "172.16", "192.168", "fc00", "fd00"):
