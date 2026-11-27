@@ -10,7 +10,7 @@ Native network isolation research for PS5, initially targeting firmware 13.60. P
 - nanoDNS-Encore: independent DNS filtering component, maintained in its own repository.
 - nanoSuite-Encore: combined installation ZIP of the exact independently qualified binaries and configurations. Not a third daemon.
 
-See [architecture](docs/ARCHITECTURE.md), [native API audit](docs/NATIVE_API_AUDIT.md), [security model](SECURITY.md), [test plan](docs/TEST_PLAN.md) and [packaging contract](docs/PACKAGING.md).
+See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STRICT_ENFORCEMENT_STRATEGY.md), [native API audit](docs/NATIVE_API_AUDIT.md), [security model](SECURITY.md), [test plan](docs/TEST_PLAN.md) and [packaging contract](docs/PACKAGING.md).
 
 ## Build the diagnostic (not a firewall)
 
