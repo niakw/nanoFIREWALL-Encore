@@ -44,10 +44,10 @@ static int verify_no_wan(void *opaque) {
 
 static void fixture(nf_environment *env, nf_route routes[4]) {
     *env = (nf_environment){1, 1, 1, 1, 0};
-    routes[0] = (nf_route){NF_AF_IPV4, NF_ROUTE_CONNECTED, 2, 1, 0};
-    routes[1] = (nf_route){NF_AF_IPV4, NF_ROUTE_DEFAULT, 2, 0, 1};
-    routes[2] = (nf_route){NF_AF_IPV6, NF_ROUTE_CONNECTED, 7, 1, 0};
-    routes[3] = (nf_route){NF_AF_IPV6, NF_ROUTE_DEFAULT, 7, 0, 1};
+    routes[0] = (nf_route){NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1};
+    routes[1] = (nf_route){NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1,0};
+    routes[2] = (nf_route){NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1};
+    routes[3] = (nf_route){NF_AF_IPV6,NF_ROUTE_DEFAULT,7,0,1,0};
 }
 
 static nf_backend backend(fake_ctx *ctx) {
@@ -156,7 +156,7 @@ static void recreated_default_replaces_stale_restore_token(void) {
     nf_environment env2={1,0,1,1,0};
     nf_route fresh[]={
         {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
-        {NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1}
+        {NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1,0}
     };
     ctx.token_value_base=900;
     assert(nf_session_reconcile_strict(&s,&env2,fresh,2,&b,&r)==0);
@@ -188,7 +188,7 @@ static void already_isolated_reconcile_can_remain_verified(void) {
 
 static void invalid_plan_never_calls_mutation_backend(void) {
     nf_environment env={1,1,1,0,0};
-    nf_route routes[]={{NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1}};
+    nf_route routes[]={{NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1,0}};
     fake_ctx ctx=defaults();
     nf_backend b=backend(&ctx);
     nf_session s; nf_session_init(&s);
