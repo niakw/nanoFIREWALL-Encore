@@ -31,6 +31,8 @@ typedef enum {
     NF_STATUS_DEAD_WRITER,
     NF_STATUS_BAD_STATE,
     NF_STATUS_BAD_HEARTBEAT,
+    NF_STATUS_BAD_SEQUENCE,
+    NF_STATUS_REPLAYED_SEQUENCE,
     NF_STATUS_TIME_WENT_BACKWARDS,
     NF_STATUS_STALE
 } nf_status_result;
@@ -50,6 +52,7 @@ nf_status_result nf_status_validate(
     uint64_t current_boot_usec,
     uint64_t current_monotonic_ms,
     uint64_t max_age_ms,
+    uint64_t previous_sequence,
     nf_status_pid_alive_fn pid_alive,
     void *pid_ctx,
     nf_status_record *record);
