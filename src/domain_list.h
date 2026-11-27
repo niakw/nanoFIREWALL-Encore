@@ -32,6 +32,13 @@ void nf_domain_list_free(nf_domain_list *list);
 nf_domain_result nf_domain_list_add(nf_domain_list *list,
                                     const char *pattern);
 
+/* Match a normalized concrete DNS name against the ordered list.
+ * The supported wildcard subset is '*' only, matching zero or more bytes.
+ * Returns 1 and the first matching pattern index, 0 when no pattern matches. */
+int nf_domain_list_match(const nf_domain_list *list,
+                         const char *domain,
+                         size_t *matched_index);
+
 const char *nf_domain_result_name(nf_domain_result result);
 
 #endif
