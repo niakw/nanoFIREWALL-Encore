@@ -20,7 +20,8 @@ jobs:
             src/interface_identity.c src/local_scope.c src/status_wire.c \
             src/verify_snapshot.c src/scope_builder.c src/environment_builder.c \
             src/interface_addresses.c src/native_abi_gate.c src/qualification_gate.c \
-            src/runtime_core.c src/sony_adapter.c src/snapshot_prepare.c src/firmware.c; do
+            src/runtime_core.c src/sony_adapter.c src/snapshot_prepare.c src/firmware.c \
+            src/mutation_probe_profile.c; do
             gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -I src \
               -c "$src" -o "/tmp/nf-analyzer/$(basename "$src" .c).o"
           done
@@ -135,6 +136,11 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/firmware.c tests/test_firmware.c -o firmware-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./firmware-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/mutation_probe_profile.c tests/test_mutation_probe_profile.c \
+            -o mutation-probe-profile-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./mutation-probe-profile-tests
 
   ps5:
     runs-on: ubuntu-24.04
