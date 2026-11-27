@@ -78,3 +78,22 @@ This evidence narrows the first hardware test to read-only runtime validation an
 ### Restoration implication
 
 The public RE source also exposes `sceNetConfigSetDefaultRoute(const uint32_t*)` and `sceNetConfigSetDefaultRoute6(int, const NetIpv6Address*)`. The current offline backend therefore captures the raw default gateway **before** deletion, stores it in a non-logged opaque restoration token, and requires explicit restoration. IPv6 additionally retains the route interface identifier because the recovered setter takes it. Native return-code normalization remains deliberately unimplemented until a read-only 13.60 probe establishes actual behavior.
+
+
+## Return-value evidence and deliberate non-assumption — 2026-11-27
+
+[AnyPS5 Export.cpp](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/core/libs/prx/libSceNet/Export.cpp) provides useful modeled behavior for the IPv4 getter:
+
+- `sceNetConfigGetDefaultRoute(uint32_t*)` checks network initialization first.
+- Its modeled success return is **1**, not 0.
+- No route is modeled as `NET_CONFIG_ERROR_NO_ROUTE = 0x8041130C`.
+- Its local `fail(err)` returns `NET_ERROR_BASE | err`; with `NET_ENOTINIT = 200`, the modeled not-initialized result is `0x804101C8`.
+- An unreadable guest output pointer is modeled through the network error family.
+
+This is especially important because the same AnyPS5 file still marks `sceNetConfigSetDefaultRoute*` and `sceNetConfigDelDefaultRoute*` as **NotImplemented** and currently returns 0 from those stubs. Therefore **0 from those emulator stubs is not evidence that the real console mutators use 0 as their success result**.
+
+### Consequence for nanoFirewall
+
+The production Sony adapter must not hard-code a generic `rc == 0` success rule. The portable backend intentionally uses normalized callbacks, while the future firmware adapter must classify each native operation from hardware evidence. Until read-only/calibration evidence exists on firmware 13.60, live route mutation remains disabled.
+
+The first hardware probe should record only sanitized operation/result metadata (function present, raw return code, route-present yes/no, no gateway/address bytes) and compare the read-only getter with an independent PF_ROUTE snapshot. Mutators are a separate, later gate.
