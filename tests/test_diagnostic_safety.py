@@ -30,6 +30,8 @@ class DiagnosticSafetyTests(unittest.TestCase):
         self.assertIn("gateway_specific=%zu", source)
         self.assertIn("MAX_ROUTE_SNAPSHOT_BYTES", source)
         self.assertIn("MAX_ROUTE_RECORDS", source)
+        self.assertIn("addresses_logged=0", source)
+        self.assertIn("point_to_point=%u", source)
 
     def test_diagnostic_never_opens_raw_route_socket(self):
         source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
