@@ -40,7 +40,7 @@ typedef struct {
 typedef struct {
     int (*remove_route)(void *ctx, const nf_route *route, nf_restore_token *token);
     int (*restore_route)(void *ctx, const nf_restore_token *token);
-    int (*verify_no_wan)(void *ctx);
+    int (*verify_route_isolation)(void *ctx);
     void *ctx;
 } nf_backend;
 
