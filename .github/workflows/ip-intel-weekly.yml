@@ -104,12 +104,29 @@ jobs:
           git add             profiles/allow-internet-except-nanodns4096.ini             profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini             profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini             intel/generated
           git commit -m "intel: weekly SIE prefixes and nanoDNS observations"
 
-          if git push origin HEAD:main; then
-            echo "Updated main."
-            exit 0
-          fi
+          # Refreshes can outlive concurrent source commits. Rebase only this
+          # generated-data commit onto newest main before publication.
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "Generated data conflicts with newer main; refusing stale publication." >&2
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              echo "Updated main after safe rebase."
+              exit 0
+            fi
+            echo "main advanced during push; retrying rebase ($attempt/3)." >&2
+          done
 
+          # Protected-main fallback. HEAD is rebased onto latest fetched main,
+          # so the branch contains generated data only.
           branch="bot/ip-intel-${GITHUB_RUN_ID}"
           git switch -c "$branch"
           git push origin "$branch"
-          gh pr create             --base main             --head "$branch"             --title "intel: weekly SIE prefixes and nanoDNS observations"             --body "Automated weekly IP-intelligence refresh. Direct push to main was unavailable; generated data passed the workflow safety gates."
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "intel: weekly SIE prefixes and nanoDNS observations" \
+            --body "Automated weekly IP-intelligence refresh. Generated data passed all safety gates; direct main update was unavailable."
