@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define NF_RULE_MAX_ENTRIES 4096u
+
 typedef enum { NF_DIR_IN=1, NF_DIR_OUT=2 } nf_direction;
 typedef enum { NF_ACTION_ALLOW=1, NF_ACTION_DENY=2 } nf_action;
 typedef enum { NF_RULE_AF_ANY=0, NF_RULE_AF_IPV4=4, NF_RULE_AF_IPV6=6 } nf_rule_family;
@@ -64,6 +66,7 @@ typedef enum {
     NF_RULE_BAD_CIDR,
     NF_RULE_BAD_PORT,
     NF_RULE_BAD_INTERFACE,
+    NF_RULE_TOO_MANY,
     NF_RULE_OOM
 } nf_rule_result;
 
