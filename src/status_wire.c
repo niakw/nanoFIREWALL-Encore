@@ -61,6 +61,8 @@ nf_status_result nf_status_encode(const nf_status_record *record,
     if(!state_valid(record->state)) return NF_STATUS_BAD_STATE;
     if(record->heartbeat_ms<50u || record->heartbeat_ms>5000u)
         return NF_STATUS_BAD_HEARTBEAT;
+    if(record->sequence==0)
+        return NF_STATUS_BAD_SEQUENCE;
 
     memset(out,0,NF_STATUS_WIRE_SIZE);
     memcpy(out+O_MAGIC,MAGIC,sizeof(MAGIC));
@@ -108,6 +110,8 @@ nf_status_result nf_status_decode(const uint8_t *wire, size_t length,
     if(!state_valid(candidate.state)) return NF_STATUS_BAD_STATE;
     if(candidate.heartbeat_ms<50u || candidate.heartbeat_ms>5000u)
         return NF_STATUS_BAD_HEARTBEAT;
+    if(candidate.sequence==0)
+        return NF_STATUS_BAD_SEQUENCE;
 
     *record=candidate;
     return NF_STATUS_OK;
@@ -120,6 +124,7 @@ nf_status_result nf_status_validate(
     uint64_t current_boot_usec,
     uint64_t current_monotonic_ms,
     uint64_t max_age_ms,
+    uint64_t previous_sequence,
     nf_status_pid_alive_fn pid_alive,
     void *pid_ctx,
     nf_status_record *record) {
@@ -134,6 +139,8 @@ nf_status_result nf_status_validate(
         return NF_STATUS_TIME_WENT_BACKWARDS;
     if(current_monotonic_ms-candidate.monotonic_ms>max_age_ms)
         return NF_STATUS_STALE;
+    if(candidate.sequence<=previous_sequence)
+        return NF_STATUS_REPLAYED_SEQUENCE;
     if(!pid_alive || pid_alive(pid_ctx,candidate.writer_pid)!=1)
         return NF_STATUS_DEAD_WRITER;
 
@@ -155,6 +162,8 @@ const char *nf_status_result_name(nf_status_result result) {
     case NF_STATUS_DEAD_WRITER:return "DEAD_WRITER";
     case NF_STATUS_BAD_STATE:return "BAD_STATE";
     case NF_STATUS_BAD_HEARTBEAT:return "BAD_HEARTBEAT";
+    case NF_STATUS_BAD_SEQUENCE:return "BAD_SEQUENCE";
+    case NF_STATUS_REPLAYED_SEQUENCE:return "REPLAYED_SEQUENCE";
     case NF_STATUS_TIME_WENT_BACKWARDS:return "TIME_WENT_BACKWARDS";
     case NF_STATUS_STALE:return "STALE";
     default:return "UNKNOWN";
