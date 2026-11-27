@@ -43,6 +43,12 @@ static int ctl3_get(int fd, void *buffer, size_t *length) {
     return rc;
 }
 
+static int ctl3_set(int fd, const void *buffer, size_t length) {
+    if (fd < 0 || !buffer || length == 0 || length > UINT32_MAX)
+        return -1;
+    return setsockopt(fd, IPPROTO_IP, IP_FW3, buffer, (socklen_t)length);
+}
+
 static int get_static_dump(nf_ipfw_backend_ps5 *backend,
                            dump_owner *owner) {
     if (!backend || backend->fd < 0 || !owner)
@@ -143,8 +149,7 @@ static int execute_range_request(nf_ipfw_backend_ps5 *backend,
                                  size_t request_size) {
     if (!backend || backend->fd < 0 || !request || !request_size)
         return -1;
-    size_t length = request_size;
-    return ctl3_get(backend->fd, request, &length);
+    return ctl3_set(backend->fd, request, request_size);
 }
 
 static int tx_set_state(void *opaque,
@@ -192,8 +197,7 @@ static int tx_add_plan(void *opaque,
         return -1;
     }
 
-    size_t actual = request_size;
-    int rc = ctl3_get(backend->fd, request, &actual);
+    int rc = ctl3_set(backend->fd, request, request_size);
     memset(request, 0, capacity);
     free(request);
     return rc;
