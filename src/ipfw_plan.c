@@ -147,6 +147,53 @@ nf_ipfw_plan_result nf_ipfw_plan_build(const nf_rule_set *policy,
     return NF_IPFW_PLAN_OK;
 }
 
+
+static int op_equal(const nf_ipfw_plan_op *a,
+                    const nf_ipfw_plan_op *b) {
+    if (a->opcode != b->opcode)
+        return 0;
+    switch (a->opcode) {
+    case NF_IPFW_OP_DIRECTION:
+        return a->value.direction == b->value.direction;
+    case NF_IPFW_OP_FAMILY:
+        return a->value.family == b->value.family;
+    case NF_IPFW_OP_PROTOCOL:
+        return a->value.protocol == b->value.protocol;
+    case NF_IPFW_OP_SOURCE:
+    case NF_IPFW_OP_DESTINATION:
+        return memcmp(&a->value.cidr, &b->value.cidr,
+                      sizeof(a->value.cidr)) == 0;
+    case NF_IPFW_OP_SOURCE_PORT:
+    case NF_IPFW_OP_DESTINATION_PORT:
+        return memcmp(&a->value.ports, &b->value.ports,
+                      sizeof(a->value.ports)) == 0;
+    case NF_IPFW_OP_INTERFACE:
+        return a->value.interface_id == b->value.interface_id;
+    case NF_IPFW_OP_ACTION:
+        return a->value.action == b->value.action;
+    default:
+        return 0;
+    }
+}
+
+int nf_ipfw_plan_equal(const nf_ipfw_plan *a,
+                       const nf_ipfw_plan *b) {
+    if (!a || !b || a->count != b->count)
+        return 0;
+    for (size_t i = 0; i < a->count; ++i) {
+        const nf_ipfw_plan_rule *ra = &a->rules[i];
+        const nf_ipfw_plan_rule *rb = &b->rules[i];
+        if (ra->rule_number != rb->rule_number ||
+            ra->op_count != rb->op_count ||
+            ra->is_default != rb->is_default)
+            return 0;
+        for (size_t j = 0; j < ra->op_count; ++j)
+            if (!op_equal(&ra->ops[j], &rb->ops[j]))
+                return 0;
+    }
+    return 1;
+}
+
 const char *nf_ipfw_plan_result_name(nf_ipfw_plan_result result) {
     switch(result) {
     case NF_IPFW_PLAN_OK:return "OK";
