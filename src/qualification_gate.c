@@ -6,6 +6,12 @@ static const nf_qualification_profile CURRENT = {
     .firmware_minor = 60,
     .capabilities = 0,
     .evidence_id = 0,
+    .get_v4_success = NF_QUAL_RC_UNKNOWN,
+    .del_v4_success = NF_QUAL_RC_UNKNOWN,
+    .set_v4_success = NF_QUAL_RC_UNKNOWN,
+    .get_v6_success = NF_QUAL_RC_UNKNOWN,
+    .del_v6_success = NF_QUAL_RC_UNKNOWN,
+    .set_v6_success = NF_QUAL_RC_UNKNOWN,
 };
 
 const nf_qualification_profile *nf_qualification_current(void) {
@@ -31,7 +37,13 @@ int nf_qualification_allows_mutation(const nf_qualification_profile *p,
         NF_QUAL_MUTATE_DEFAULTS |
         NF_QUAL_RESTORE_DEFAULTS;
     return identity_valid(p, major, minor) &&
-           (p->capabilities & required) == required;
+           (p->capabilities & required) == required &&
+           p->get_v4_success != NF_QUAL_RC_UNKNOWN &&
+           p->del_v4_success != NF_QUAL_RC_UNKNOWN &&
+           p->set_v4_success != NF_QUAL_RC_UNKNOWN &&
+           p->get_v6_success != NF_QUAL_RC_UNKNOWN &&
+           p->del_v6_success != NF_QUAL_RC_UNKNOWN &&
+           p->set_v6_success != NF_QUAL_RC_UNKNOWN;
 }
 
 int nf_qualification_allows_release(const nf_qualification_profile *p,
