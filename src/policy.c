@@ -28,7 +28,7 @@ nf_plan_result nf_plan_strict(const nf_environment *env,
         const nf_route *r = &routes[i];
 
         if (!family_active(env, r->family))
-            continue;
+            return NF_PLAN_INCONSISTENT_FAMILY_STATE;
         if (!family_complete(env, r->family))
             return NF_PLAN_INCOMPLETE_INVENTORY;
 
@@ -87,6 +87,7 @@ const char *nf_plan_result_name(nf_plan_result result) {
     switch (result) {
     case NF_PLAN_OK: return "OK";
     case NF_PLAN_INCOMPLETE_INVENTORY: return "INCOMPLETE_INVENTORY";
+    case NF_PLAN_INCONSISTENT_FAMILY_STATE: return "INCONSISTENT_FAMILY_STATE";
     case NF_PLAN_UNTRUSTED_CONNECTED_ROUTE: return "UNTRUSTED_CONNECTED_ROUTE";
     case NF_PLAN_UNVERIFIED_CONNECTED_SCOPE: return "UNVERIFIED_CONNECTED_SCOPE";
     case NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE: return "UNSUPPORTED_EXTERNAL_ROUTE";
