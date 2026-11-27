@@ -1,20 +1,24 @@
 # Security model
 
-nanoFirewall-Encore now contains a complete **offline-tested resident route-isolation architecture**, including a Sony default-route adapter. It is **not yet a hardware-qualified firewall release**. The checked-in firmware-13.60 qualification profile is deliberately locked, so current `main` cannot enable native route mutation.
+nanoFirewall-Encore contains an offline-tested **rule-driven packet-firewall architecture** plus a narrower independent route-isolation fallback. The primary selective backend targets the PS5's FreeBSD-derived IPFW control plane through bounded, qualification-gated requests; the route backend uses Sony default-route APIs for the NO-INTERNET fallback. It is **not yet a hardware-qualified firewall release**. Both checked-in firmware-13.60 production profiles are deliberately locked.
 
 ## Security property
 
-The intended v1 property after exploit/autoload is:
+After hardware qualification, the primary intended property is:
 
-> remove and continuously reconcile all validated routed-WAN paths for IPv4/IPv6 while preserving only explicitly trusted, route-prefix/address-proven connected LAN paths and loopback.
+> enforce an ordered IPv4/IPv6 packet policy with explicit default ALLOW/DENY actions, CIDR, protocol, ports and interface constraints, while atomically staging/verifying rules before activation.
 
-This is deliberately narrower than a universal packet firewall. Directly connected/on-link destinations inside a preserved LAN prefix remain reachable by design. Before hardware evidence, do not claim protection against all direct IP traffic, encrypted DNS, cached addresses, firmware updates or privileged components that can rewrite networking.
+nanoDNS is a companion hostname-policy layer. Exact/wildcard domain matches can feed TTL-bounded runtime address sets, but DNS observations do not replace packet rules and observed CDN addresses are not expanded into ownership claims. The route backend remains a separate NO-INTERNET fallback and has a narrower security property.
+
+Before hardware evidence, do not claim protection against direct IP traffic, encrypted DNS, cached addresses, firmware updates or privileged components that can rewrite networking.
 
 The payload cannot enforce anything before the exploit is active, after an activation failure, or while it is not running. A router/external firewall remains the only independent pre-exploit boundary.
 
 ## Activation gates
 
-Production route mutation requires all of these to agree on the **actual running firmware**:
+**Packet-filter production activation** requires the exact 13.60 IPFW qualification profile: read-only sysctl/handler evidence, XGET/XADD/XDEL/SET_SWAP/SET_ENABLE control-plane effects, exact dump verification, and packet-effect evidence for IPv4/IPv6, protocol/ports, ordering and default policies.
+
+**Route-fallback production activation** separately requires all of these to agree on the **actual running firmware**:
 
 - exact firmware identity;
 - complete hardware-qualified native ABI profile;
@@ -39,11 +43,13 @@ A release requires additional lifecycle and external-capture evidence. CI, SDK s
 - Clean explicit termination may restore captured defaults; a crash has no automatic fail-open restoration path.
 - Status publication failure cannot create a VERIFIED claim for external consumers; stale/dead-writer status is rejected.
 
-## Manual mutation probe
+## Manual qualification probes
 
-The mutation probe is a qualification tool, not an installable product. The checked-in probe profile is disabled. Once read-only evidence is reviewed, the probe additionally requires an exact one-shot arm file and independent external WAN denial. It consumes that arm file before mutation and restores IPv4 completely before attempting IPv6.
+The Sony route mutation probe and IPFW control-plane probe are qualification tools, not installable products. Their checked-in profiles are disabled. Both require reviewed read-only evidence, exact firmware 13.60, independent external WAN denial and a one-shot arm file consumed before mutation.
 
-The probe is excluded from nanoFirewall/nanoSuite packaging and is not uploaded as an installation artifact.
+The IPFW control probe additionally acquires the resident singleton lock, requires dedicated sets 29/30 to be empty, disables those sets before installing two synthetic non-matching rules, verifies XADD/XDEL and SET_SWAP through fresh binary dumps, exercises SET_ENABLE only while the sets are empty, then restores the exact original enabled-set mask. This proves control-plane semantics only; it does **not** prove packet filtering.
+
+Both probes are excluded from nanoFirewall/nanoSuite packaging and are not uploaded as installation artifacts.
 
 ## Operational rules
 
