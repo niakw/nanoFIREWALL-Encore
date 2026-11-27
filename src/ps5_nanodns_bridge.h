@@ -8,6 +8,7 @@
 
 #define NF_PS5_DNS_FEED_PATH "/data/nanofirewall/dns-feed.sock"
 #define NF_PS5_NANODNS_PORT 53u
+#define NF_PS5_NANODNS_INTERNAL_SOURCE_PORT 54053u
 #define NF_PS5_NANODNS_TIMEOUT_MS 350u
 
 typedef struct {
