@@ -106,7 +106,7 @@ static void unchanged_policy_verifies_without_swap(void){
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
 static void dns_observation_changes_default_deny_policy_atomically(void){
-    fake f;fixture(&f);
+    fake f;fixture(&f);f.companion=1;
     nf_firewall_policy p=parse(
       "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n"
       "[allowlist]\ndomain=*.example.com\n");
