@@ -190,6 +190,21 @@ static void gateway_specific_is_never_treated_as_default(void) {
     assert(out[0].mutable_by_native_backend == 0);
 }
 
+static void detailed_default_route_does_not_require_private_prefix_detail(void) {
+    uint8_t data[128];
+    size_t n = route_message(data, AF4_T, 0, 0, 1, 7);
+    nf_route route;
+    nf_route_network_detail detail;
+    size_t count = 0;
+    nf_route_wire_layout l = layout();
+
+    assert(nf_parse_route_snapshot_detailed(
+        data,n,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_OK);
+    assert(count==1);
+    assert(route.kind==NF_ROUTE_DEFAULT);
+    assert(detail.valid==0);
+}
+
 static void detailed_ipv4_and_ipv6_networks_are_canonical(void) {
     uint8_t data[512];
     uint8_t net4[4]={192,168,50,0};
@@ -304,6 +319,7 @@ int main(void) {
     classifies_without_auto_trusting_lan();
     link_layer_gateway_field_without_gateway_flag_stays_connected();
     gateway_specific_is_never_treated_as_default();
+    detailed_default_route_does_not_require_private_prefix_detail();
     detailed_ipv4_and_ipv6_networks_are_canonical();
     detailed_host_route_without_mask_gets_full_prefix();
     detailed_noncanonical_network_and_bad_mask_fail();
