@@ -82,6 +82,15 @@ void nf_session_init(nf_session *session) {
     session->state = NF_STATE_OBSERVE;
 }
 
+int nf_session_mark_observation_gap(nf_session *session) {
+    if (!session || session->recovery_compromised)
+        return -1;
+    session->observation_recovery_allowed =
+        session->state == NF_STATE_VERIFIED ? 1 : 0;
+    session->state = NF_STATE_DEGRADED;
+    return 0;
+}
+
 static int enforce_plan(nf_session *session,
                         const nf_environment *env,
                         const nf_route *routes,
@@ -97,16 +106,19 @@ static int enforce_plan(nf_session *session,
         session->state = NF_STATE_VERIFYING;
         if (backend->verify_route_isolation(backend->ctx) == 1) {
             session->state = NF_STATE_VERIFIED;
+            session->observation_recovery_allowed = 0;
             result->state = session->state;
             return 0;
         }
         session->state = NF_STATE_DEGRADED;
+        session->observation_recovery_allowed = 0;
         result->state = session->state;
         return -1;
     }
 
     if (plan != NF_PLAN_OK) {
         session->state = NF_STATE_DEGRADED;
+        session->observation_recovery_allowed = 0;
         result->state = session->state;
         return -1;
     }
@@ -133,6 +145,7 @@ static int enforce_plan(nf_session *session,
                     (void)remember_token(session, route->family, &token);
             }
             session->state = NF_STATE_DEGRADED;
+            session->observation_recovery_allowed = 0;
             result->state = session->state;
             return -1;
         }
@@ -146,6 +159,7 @@ static int enforce_plan(nf_session *session,
              * explicit operator recovery.
              */
             session->state = NF_STATE_DEGRADED;
+            session->observation_recovery_allowed = 0;
             result->state = session->state;
             return -2;
         }
@@ -161,11 +175,13 @@ static int enforce_plan(nf_session *session,
          * Keep captured tokens so an explicit stop/recovery can restore them.
          */
         session->state = NF_STATE_DEGRADED;
+        session->observation_recovery_allowed = 0;
         result->state = session->state;
         return -1;
     }
 
     session->state = NF_STATE_VERIFIED;
+    session->observation_recovery_allowed = 0;
     result->state = session->state;
     return 0;
 }
@@ -205,7 +221,8 @@ int nf_session_reconcile_strict(nf_session *session,
 
     init_result(result, session);
     if ((session->state != NF_STATE_VERIFIED &&
-         session->state != NF_STATE_DEGRADED) ||
+         !(session->state == NF_STATE_DEGRADED &&
+           session->observation_recovery_allowed)) ||
         session->recovery_compromised) {
         if (session->recovery_compromised)
             session->state = NF_STATE_DEGRADED;
@@ -256,6 +273,7 @@ int nf_session_restore(nf_session *session,
     }
 
     session->state = NF_STATE_RESTORED;
+    session->observation_recovery_allowed = 0;
     result->state = session->state;
     return 0;
 }
