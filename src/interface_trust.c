@@ -34,6 +34,8 @@ nf_trust_result nf_apply_interface_trust(
     for (size_t i = 0; i < interface_count; ++i) {
         if (!interfaces[i].present)
             continue;
+        if (interfaces[i].interface_id == 0)
+            return NF_TRUST_INVALID_INTERFACE_ID;
         for (size_t j = i + 1; j < interface_count; ++j)
             if (interfaces[j].present &&
                 interfaces[i].interface_id == interfaces[j].interface_id)
@@ -41,6 +43,8 @@ nf_trust_result nf_apply_interface_trust(
     }
 
     for (size_t i = 0; i < trusted_count; ++i) {
+        if (trusted_interface_ids[i] == 0)
+            return NF_TRUST_INVALID_INTERFACE_ID;
         const nf_interface_meta *meta =
             find_interface(interfaces, interface_count, trusted_interface_ids[i]);
         if (!meta)
@@ -90,6 +94,7 @@ const char *nf_trust_result_name(nf_trust_result result) {
     switch (result) {
     case NF_TRUST_OK: return "OK";
     case NF_TRUST_MISSING_INTERFACE: return "MISSING_INTERFACE";
+    case NF_TRUST_INVALID_INTERFACE_ID: return "INVALID_INTERFACE_ID";
     case NF_TRUST_INTERFACE_DOWN: return "INTERFACE_DOWN";
     case NF_TRUST_POINT_TO_POINT: return "POINT_TO_POINT";
     case NF_TRUST_DUPLICATE_INTERFACE: return "DUPLICATE_INTERFACE";
