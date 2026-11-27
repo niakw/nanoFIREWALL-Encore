@@ -130,3 +130,15 @@ Reference: [AnyPS5 kern.boottime measurement](https://github.com/boykopovar/AnyP
 The PS5 SDK ships FreeBSD 11.4-era networking headers. FreeBSD 11.4 `netstat` reads `net.fibs` and requests a route dump with a seven-element MIB `{CTL_NET, PF_ROUTE, 0, af, NET_RT_DUMP, 0, fibnum}`. The previous diagnostic used the six-element generic form and therefore could not establish complete multi-FIB coverage. The diagnostic now reads `net.fibs` through `sysctlbyname`; only an exact count of one is considered eligible for the current strict model, and the route dump explicitly supplies FIB 0 as the seventh MIB element. Unknown or multiple FIBs are reported and route-isolation qualification stops. This remains read-only evidence and still requires execution on firmware 13.60.
 
 Reference: FreeBSD 11.4 `usr.bin/netstat/route.c` and the `net.fibs`/setfib contract.
+
+
+## Independent libSceNet contract evidence
+
+Independent AnyPS5 reverse-engineering provides useful **cross-checks**, not firmware-13.60 qualification:
+
+- `sceNetConfigGetDefaultRoute(uint32_t *gateway)` is typed as a one-pointer IPv4 getter. Its libSceNet module reading records `0x804101C8` before initialization, `0x8041130C` with the output untouched when no route exists, and **return value 1 after writing the gateway dword**. Therefore a generic `0 == success` adapter would be wrong for this getter. nanoFirewall's calibration intentionally records the raw value instead of interpreting it.
+- `sceNetConfigSetDefaultRoute(const uint32_t *gateway)` and `sceNetConfigDelDefaultRoute(void)` have recovered typed declarations, but AnyPS5 still marks their behavior unimplemented/unmeasured.
+- IPv6 typed declarations are `sceNetConfigGetDefaultRoute6(NetIpv6Address *gateway)`, `sceNetConfigDelDefaultRoute6(void)`, and `sceNetConfigSetDefaultRoute6(int interfaceId, const NetIpv6Address *gateway)`; their console behavior remains unmeasured there.
+- AnyPS5 also records a real PS5 11.60 payload result for `sceNetGetNameToIndex(0)`: a positive route/interface index was returned both before and after `sceNetInit`. This supports treating Sony interface ID 0 as valid while keeping route/ifindex 0 as the failure sentinel. It is not evidence for 13.60.
+
+Sources: AnyPS5 `core/libs/prx/libSceNet/include/Net.hpp`, `docs/dev/debt/libSceNet.md`, and `core/libs/tests/GuestSceNet.cpp`. These observations reduce ABI uncertainty but **do not authorize route mutation**. The first firmware-13.60 step remains the manual read-only calibration.
