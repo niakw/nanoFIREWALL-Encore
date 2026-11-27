@@ -36,7 +36,7 @@ No future nanoSuite UI/documentation may present a successful autoload sequence 
 
 Standalone nanoDNS must keep working without nanoFirewall. Standalone nanoFirewall must not depend on nanoDNS.
 
-The repository now contains a **portable draft read-only status contract** in [STATUS_CONTRACT.md](STATUS_CONTRACT.md) and `src/status_wire.*`. It binds records to boot identity, a live writer PID and monotonic freshness, and rejects corrupt/stale records. It is not yet wired to file I/O or nanoDNS and is not hardware-qualified. Until that integration is explicitly completed, the operator still verifies nanoFirewall state separately.
+The resident nanoFirewall candidate now publishes the versioned read-only status contract from [STATUS_CONTRACT.md](STATUS_CONTRACT.md) through `src/ps5_runtime_io.*`. Records are boot-bound, PID/freshness/sequence checked and atomically replaced; a publication failure removes the previous status so a stale VERIFIED record is not deliberately left visible. nanoDNS remains independent and does **not** consume this contract yet. The status path itself is not hardware-qualified until the resident console gate is completed.
 
 ## No automatic autoload edits
 

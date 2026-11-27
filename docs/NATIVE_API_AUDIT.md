@@ -94,7 +94,7 @@ This is especially important because the same AnyPS5 file still marks `sceNetCon
 
 ### Consequence for nanoFirewall
 
-The production Sony adapter must not hard-code a generic `rc == 0` success rule. The portable backend intentionally uses normalized callbacks, while the future firmware adapter must classify each native operation from hardware evidence. Until read-only/calibration evidence exists on firmware 13.60, live route mutation remains disabled.
+The production Sony adapter does not hard-code a generic `rc == 0` success rule. It is implemented behind the firmware qualification gate and normalizes each native operation only against the hardware-qualified ABI profile. Until read-only/mutation evidence exists on firmware 13.60, live route mutation remains disabled.
 
 The first hardware probe should record only sanitized operation/result metadata (function present, raw return code, route-present yes/no, no gateway/address bytes) and compare the read-only getter with an independent PF_ROUTE snapshot. Mutators are a separate, later gate.
 
@@ -115,7 +115,7 @@ References: [AnyPS5 interface-id notes](https://github.com/boykopovar/AnyPS5/blo
 
 ## Boot identity evidence for nanoSuite status
 
-Independent public measurements report that a payload process on firmware **13.60 and 11.60** can read `sysctl {CTL_KERN, KERN_BOOTTIME}` as a stable 16-byte `struct timeval`. nanoFirewall uses that only as evidence for the draft boot-bound status contract; the current diagnostic still performs no status-file publication.
+Independent public measurements report that a payload process on firmware **13.60 and 11.60** can read `sysctl {CTL_KERN, KERN_BOOTTIME}` as a stable 16-byte `struct timeval`. nanoFirewall uses that as the boot identity for the implemented resident status contract; the read-only diagnostic intentionally performs no status-file publication.
 
 Reference: [AnyPS5 kern.boottime measurement](https://github.com/boykopovar/AnyPS5/blob/f2cfdecbe3b3a9585391e74d0742035dba2a0092/docs/dev/debt/changes/docs-libkernel-kern-boottime-console-1160.md).
 
