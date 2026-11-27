@@ -18,4 +18,4 @@ Use ps5-payload-dev/sdk at the revision recorded in docs/NATIVE_API_AUDIT.md. Se
 
 ## Scope
 
-After-exploit autoload is the intended eventual installation path. Neither component can promise isolation before exploit or during a failed activation. Strict WAN isolation still requires an independently enforced network boundary.
+After-exploit autoload is the intended eventual installation path. Neither component can promise isolation before exploit or during a failed activation. Current source models **route-level WAN isolation after exploit**, not a universal packet firewall. Before hardware qualification, and for protection before exploit or against paths outside the validated routing model, an independently enforced network boundary remains required.
