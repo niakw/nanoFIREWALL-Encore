@@ -8,7 +8,7 @@ nanoFirewall-Encore owns route/isolation policy, lifecycle, state, tests and sta
 
 ## Policy modes (design only)
 - observe: default diagnostic, no mutations, exits cleanly.
-- strict: deny external routes for IPv4 and IPv6, preserving explicitly identified connected LAN and loopback. No public DNS or other WAN exceptions. Reject ambiguous network snapshots. This is a candidate routing policy, not a verified packet firewall.
+- strict: remove validated routed-WAN paths for IPv4 and IPv6, preserving explicitly identified connected LAN and loopback. No public-DNS exception is created. Reject ambiguous network snapshots. This is a route-isolation policy, not a packet-filter guarantee; on-link destinations inside the preserved connected prefix remain reachable by design.
 - allowlist: deferred; explicit destinations only, no automatic IP grants from DNS answers (shared CDNs/rebinding). Requires independently verified enforcement.
 
 Do not treat RFC1918 or ULA prefixes as automatically local: trust only identified directly connected networks and explicitly approved LAN paths. Consider alternative routes, on-link public addresses, multiple interfaces, VPNs, proxies and all routing domains. Default route deletion alone is insufficient.
