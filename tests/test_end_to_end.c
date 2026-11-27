@@ -56,9 +56,9 @@ static int verify_no_wan(void *opaque) {
 
 static nf_default_route_backend bind_backend(
     e2e_ctx *ctx, const nf_route *routes, size_t route_count) {
+    (void)routes;
+    (void)route_count;
     nf_default_route_backend backend={
-        .routes=routes,
-        .route_count=route_count,
         .ops={get4,del4,set4,get6,del6,set6,map_interface,ctx},
         .verify_no_wan=verify_no_wan,
         .verify_ctx=ctx,
