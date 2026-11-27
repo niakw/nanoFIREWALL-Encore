@@ -60,6 +60,8 @@ Because nanoFirewall has no firmware-13.60 hardware qualification yet, a legitim
 - `nanofirewall-diagnostic.elf`
 - `nanofirewall-calibration.elf`
 - `nanofirewall-mutation-probe-locked.elf`
+- `nanofirewall-ipfw-probe.elf`
+- `nanofirewall-ipfw-control-probe-locked.elf`
 - any status/lock/log/evidence file
 - the one-shot mutation-probe arm file
 - hardware qualification source JSON/logs
