@@ -21,6 +21,8 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \\
             src/policy.c src/controller.c tests/test_controller.c -o controller-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./controller-tests
+          cc -Wall -Wextra -Werror -std=c11 -O2 src/policy.c tests/test_policy_properties.c -o policy-properties
+          ./policy-properties
 
   ps5:
     runs-on: ubuntu-24.04
