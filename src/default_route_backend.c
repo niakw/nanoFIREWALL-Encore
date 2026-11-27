@@ -88,10 +88,8 @@ int nf_default_backend_remove(void *opaque, size_t route_index,
         if (token_build(token, route->family, 0,
                         (const uint8_t *)&gateway, sizeof(gateway)) != 0)
             return NF_REMOVE_FAILED_NO_CHANGE;
-        if (backend->ops.del_default_v4(backend->ops.ctx) != 0) {
-            memset(token, 0, sizeof(*token));
+        if (backend->ops.del_default_v4(backend->ops.ctx) != 0)
             return NF_REMOVE_FAILED_UNKNOWN;
-        }
         return 0;
     }
 
@@ -111,10 +109,8 @@ int nf_default_backend_remove(void *opaque, size_t route_index,
         if (token_build(token, route->family, native_interface_id,
                         gateway, sizeof(gateway)) != 0)
             return NF_REMOVE_FAILED_NO_CHANGE;
-        if (backend->ops.del_default_v6(backend->ops.ctx) != 0) {
-            memset(token, 0, sizeof(*token));
+        if (backend->ops.del_default_v6(backend->ops.ctx) != 0)
             return NF_REMOVE_FAILED_UNKNOWN;
-        }
         return 0;
     }
 
