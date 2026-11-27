@@ -151,26 +151,41 @@ static nf_route_wire_layout native_route_layout(void) {
     return l;
 }
 
-static void route_summary(int family, const char *name) {
-    int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0};
+static int routing_domain_count(void) {
+    int fibs = 0;
+    size_t size = sizeof(fibs);
+    if (sysctlbyname("net.fibs", &fibs, &size, NULL, 0) != 0 ||
+        size != sizeof(fibs) || fibs < 1) {
+        printf("routing_domains=unknown errno=%d strict_eligible=0\n", errno);
+        return -1;
+    }
+    printf("routing_domains=%d strict_eligible=%u\n", fibs, fibs == 1);
+    return fibs;
+}
+
+static void route_summary(int family, const char *name, int fib) {
+    int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0, fib};
     size_t size = 0;
 
     if (sysctl(mib, sizeof mib / sizeof mib[0], NULL, &size, NULL, 0) != 0) {
-        printf("route_snapshot=%s size_query=unavailable errno=%d\n", name, errno);
+        printf("route_snapshot=%s fib=%d size_query=unavailable errno=%d\n",
+               name, fib, errno);
         return;
     }
     if (size == 0) {
-        printf("route_snapshot=%s bytes=0 records=0\n", name);
+        printf("route_snapshot=%s fib=%d bytes=0 records=0\n", name, fib);
         return;
     }
     if (size > MAX_ROUTE_SNAPSHOT_BYTES) {
-        printf("route_snapshot=%s refused=oversize bytes=%zu\n", name, size);
+        printf("route_snapshot=%s fib=%d refused=oversize bytes=%zu\n",
+               name, fib, size);
         return;
     }
 
     uint8_t *buffer = malloc(size);
     if (!buffer) {
-        printf("route_snapshot=%s allocation=failed bytes=%zu\n", name, size);
+        printf("route_snapshot=%s fib=%d allocation=failed bytes=%zu\n",
+               name, fib, size);
         return;
     }
 
@@ -178,28 +193,30 @@ static void route_summary(int family, const char *name) {
     if (sysctl(mib, sizeof mib / sizeof mib[0], buffer, &actual, NULL, 0) != 0) {
         int saved = errno;
         free(buffer);
-        printf("route_snapshot=%s read=unavailable errno=%d\n", name, saved);
+        printf("route_snapshot=%s fib=%d read=unavailable errno=%d\n",
+               name, fib, saved);
         return;
     }
     if (actual > size) {
         free(buffer);
-        printf("route_snapshot=%s refused=growth-race bytes=%zu requested=%zu\n",
-               name, actual, size);
+        printf("route_snapshot=%s fib=%d refused=growth-race bytes=%zu requested=%zu\n",
+               name, fib, actual, size);
         return;
     }
 
     size_t capacity = actual / sizeof(struct rt_msghdr) + 1u;
     if (capacity > MAX_ROUTE_RECORDS) {
         free(buffer);
-        printf("route_snapshot=%s refused=too-many-records bound=%zu\n",
-               name, capacity);
+        printf("route_snapshot=%s fib=%d refused=too-many-records bound=%zu\n",
+               name, fib, capacity);
         return;
     }
 
     nf_route *routes = calloc(capacity ? capacity : 1u, sizeof(*routes));
     if (!routes) {
         free(buffer);
-        printf("route_snapshot=%s route_array=allocation-failed\n", name);
+        printf("route_snapshot=%s fib=%d route_array=allocation-failed\n",
+               name, fib);
         return;
     }
 
@@ -218,11 +235,11 @@ static void route_summary(int family, const char *name) {
             default: ++other; break;
             }
         }
-        printf("route_snapshot=%s bytes=%zu records=%zu defaults=%zu connected=%zu gateway_specific=%zu other=%zu parse=OK\n",
-               name, actual, count, defaults, connected, specific, other);
+        printf("route_snapshot=%s fib=%d bytes=%zu records=%zu defaults=%zu connected=%zu gateway_specific=%zu other=%zu parse=OK\n",
+               name, fib, actual, count, defaults, connected, specific, other);
     } else {
-        printf("route_snapshot=%s bytes=%zu parse=%s\n",
-               name, actual, nf_route_parse_result_name(result));
+        printf("route_snapshot=%s fib=%d bytes=%zu parse=%s\n",
+               name, fib, actual, nf_route_parse_result_name(result));
     }
 
     free(routes);
@@ -253,8 +270,15 @@ int main(void) {
     interface_address_evidence_summary();
     printf("route_wire=SDK header=%zu align=%zu version=%u\n",
            sizeof(struct rt_msghdr), sizeof(long), (unsigned)RTM_VERSION);
-    route_summary(AF_INET, "IPv4");
-    route_summary(AF_INET6, "IPv6");
+    int fibs = routing_domain_count();
+    if (fibs == 1) {
+        route_summary(AF_INET, "IPv4", 0);
+        route_summary(AF_INET6, "IPv6", 0);
+    } else if (fibs > 1) {
+        puts("route_snapshot=skipped reason=multiple-routing-domains strict_eligible=0");
+    } else {
+        puts("route_snapshot=skipped reason=unknown-routing-domain-count strict_eligible=0");
+    }
     puts("Diagnostic finished; no route changes attempted.");
     return 0;
 }
