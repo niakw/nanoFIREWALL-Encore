@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define NATIVE_ID_SCAN_MAX 16u
+
 typedef int (*net_init_fn)(void);
 typedef int (*net_term_fn)(void);
 typedef int (*get_v4_fn)(uint32_t *);
@@ -72,7 +74,7 @@ int main(void) {
            rc6, (unsigned)rc6, bytes_changed(v6, sizeof(v6), 0xa5));
 
     if (name_to_index) {
-        for (uint32_t native_id = 0; native_id < 10; ++native_id) {
+        for (uint32_t native_id = 0; native_id < NATIVE_ID_SCAN_MAX; ++native_id) {
             int raw = name_to_index(native_id);
             printf("name_to_index native_id=%u raw_rc_signed=%d raw_rc_hex=0x%08x\n",
                    native_id, raw, (unsigned)raw);
