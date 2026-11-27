@@ -88,6 +88,20 @@ static void classifies_without_auto_trusting_lan(void) {
     assert(out[1].mutable_by_native_backend == 0);
 }
 
+static void link_layer_gateway_field_without_gateway_flag_stays_connected(void) {
+    uint8_t data[128];
+    size_t n = route_message(data, AF4_T, 1, 1, 1, 6);
+    uint32_t flags = 0;
+    memcpy(data + H_FLAGS, &flags, sizeof(flags));
+    nf_route out[2];
+    size_t count = 0;
+    nf_route_wire_layout l = layout();
+    assert(nf_parse_route_snapshot(data,n,&l,out,2,&count)==NF_ROUTE_PARSE_OK);
+    assert(count==1);
+    assert(out[0].kind==NF_ROUTE_CONNECTED);
+    assert(out[0].trusted_lan==0);
+}
+
 static void gateway_specific_is_never_treated_as_default(void) {
     uint8_t data[128];
     size_t n = route_message(data, AF4_T, 1, 1, 1, 9);
@@ -151,6 +165,7 @@ static void malformed_corpus_never_overruns(void) {
 
 int main(void) {
     classifies_without_auto_trusting_lan();
+    link_layer_gateway_field_without_gateway_flag_stays_connected();
     gateway_specific_is_never_treated_as_default();
     rejects_malformed_and_unknown_input();
     malformed_corpus_never_overruns();
