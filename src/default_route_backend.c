@@ -55,6 +55,8 @@ static int token_parse(const nf_restore_token *token, nf_family *family,
         return -1;
 
     nf_family f = (nf_family)token->bytes[4];
+    if (f != NF_AF_IPV4 && f != NF_AF_IPV6)
+        return -1;
     if ((f == NF_AF_IPV4 && len != 4) ||
         (f == NF_AF_IPV6 && len != 16))
         return -1;
