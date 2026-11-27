@@ -287,7 +287,7 @@ static nf_route_parse_result parse_internal(
         };
 
         nf_route_network_detail detail = {0};
-        if (detailed) {
+        if (detailed && kind == NF_ROUTE_CONNECTED) {
             pr = build_network_detail(
                 &dst, &netmask, nfam, flags, layout, &detail);
             if (pr != NF_ROUTE_PARSE_OK)
