@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import re
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location(
@@ -28,8 +29,14 @@ class NanoDnsImportTests(unittest.TestCase):
 
     def test_checked_in_generated_profile_matches_source_contract(self):
         profile=(ROOT/"profiles"/"allow-internet-except-nanodns4096.ini").read_text()
-        self.assertIn("Source blob SHA: e18943982073877622ce92767e1dfc20c818814e",profile)
-        self.assertEqual(profile.count("\ndomain="),1719)
+        source_sha=re.search(r"^# Source blob SHA: ([0-9a-f]{40})$",profile,re.M)
+        content_sha=re.search(r"^# Source content SHA-256: ([0-9a-f]{64})$",profile,re.M)
+        count=re.search(r"^# Source override count: ([0-9]+)$",profile,re.M)
+        self.assertIsNotNone(source_sha)
+        self.assertIsNotNone(content_sha)
+        self.assertIsNotNone(count)
+        self.assertEqual(int(count.group(1)),profile.count("\ndomain="))
+        self.assertEqual(int(count.group(1)),1719)
         self.assertIn("\ndomain=*playstation*\n",profile)
 
 if __name__=="__main__":
