@@ -30,15 +30,8 @@ nf_policy_requirement_result nf_policy_requirements_check(
         if (policy->allow_domains.count) {
             if (has_wildcard(&policy->allow_domains)) {
                 if ((backend->capabilities &
-                     NF_FILTER_CAP_DYNAMIC_DNS_SET) == 0)
+                     NF_FILTER_CAP_DNS_OBSERVATION) == 0)
                     return NF_POLICY_REQ_DNS_OBSERVATION_REQUIRED;
-                /*
-                 * Dynamic resolution of a wildcard is not equivalent to
-                 * observing concrete DNS answers for queried subdomains.
-                 * Keep this rejected until a separately qualified
-                 * observation/feed capability exists.
-                 */
-                return NF_POLICY_REQ_DNS_OBSERVATION_REQUIRED;
             }
             if ((backend->capabilities &
                  NF_FILTER_CAP_DYNAMIC_DNS_SET) == 0)
@@ -48,7 +41,8 @@ nf_policy_requirement_result nf_policy_requirements_check(
     }
 
     if (policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT) {
-        if (policy->deny_domains.count)
+        if (policy->deny_domains.count &&
+            strcmp(policy->companion_dns_profile, "nanodns4096") != 0)
             return NF_POLICY_REQ_INLINE_DENY_DOMAIN_UNSUPPORTED;
         if (strcmp(policy->companion_dns_profile, "nanodns4096") == 0 &&
             !dns_companion_available)
