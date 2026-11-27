@@ -215,6 +215,11 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./dns-feed-wire-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/dynamic_ipset.c src/dns_observation.c src/dns_packet.c \
+            tests/test_dns_packet.c -o dns-packet-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./dns-packet-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/config.c src/rule_engine.c src/domain_list.c src/dynamic_ipset.c \
             src/policy_file.c src/policy_materialize.c src/filter_caps.c \
             src/policy_requirements.c src/dns_observation.c src/ipfw_plan.c \
