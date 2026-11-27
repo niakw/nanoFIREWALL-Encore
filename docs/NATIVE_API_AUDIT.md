@@ -146,4 +146,30 @@ Sources: AnyPS5 `core/libs/prx/libSceNet/include/Net.hpp`, `docs/dev/debt/libSce
 
 ## Mutation activation gate
 
-Current source has a portable `native_abi_gate` that deliberately keeps the Sony mutation backend disabled until a **complete hardware-qualified firmware 13.60 ABI profile** exists. The profile must carry exact measured success return values for IPv4/IPv6 Get/Del/Set default-route operations. Partial read-only calibration, guessed `0 == success`, evidence from another firmware, or a profile with any unknown operation fails the gate. No current repository file contains a qualified 13.60 mutation profile.
+Current source has a portable `native_abi_gate` that deliberately keeps the Sony mutation backend disabled until a **complete hardware-qualified firmware 13.60 ABI profile** exists. The profile must carry exact measured success return values for `sceNetInit`, `sceNetTerm`, and IPv4/IPv6 Get/Del/Set default-route operations. Partial read-only calibration, guessed `0 == success`, evidence from another firmware, or a profile with any unknown operation fails the gate. No current repository file contains a qualified 13.60 mutation profile.
+
+
+## Resident adapter implementation boundary — 2026-11-27
+
+The production-side Sony adapter now exists in `src/sony_adapter.c`, but it is not an activation shortcut:
+
+- it opens `libSceNet.sprx` dynamically only after `nf_qualification_allows_mutation()`;
+- it resolves `sceNetInit`, `sceNetTerm`, the six default-route Get/Del/Set functions and `sceNetGetNameToIndex`;
+- it compares every native result to the exact hardware-qualified `native_abi_gate` profile rather than assuming zero;
+- it refuses route operations unless the Sony network lifecycle is initialized;
+- IPv6 restoration requires a unique PF_ROUTE-index → Sony-interfaceId mapping;
+- clean adapter shutdown requires the measured `sceNetTerm` success result.
+
+The v1 native ABI schema is therefore **eight operations**, not six: Init, Term, and Get/Del/Set for each address family.
+
+The broader `qualification_gate` embeds that native ABI profile and additionally requires exact running firmware, route snapshot, interface mapping, mutation and restoration evidence. The checked-in profile targets 13.60 but has zero enabling capabilities/evidence, so the resident candidate cannot bind this adapter.
+
+## Actual firmware identity
+
+The resident candidate calls the SDK's `kernel_get_fw_version()` and decodes the packed BCD software version at runtime. A build produced for the 13.60 project is not treated as evidence that the console itself is 13.60.
+
+## Manual mutation bridge
+
+`nanofirewall-mutation-probe-locked.elf` is separate from the resident adapter. It exists only to measure the unknown Del/Set effects/raw results under external WAN containment after read-only calibration has been reviewed. Its checked-in read-only evidence profile is disabled, it requires a one-shot arm file that is consumed before mutation, it restores IPv4 before attempting IPv6, and it is excluded from install packaging.
+
+This manual bridge is the mechanism by which hardware observations become a future production ABI profile; it is never itself the production firewall.
