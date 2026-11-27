@@ -1,0 +1,31 @@
+name: Diagnostic build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -v
+  ps5:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ps5-payload-dev/sdk
+          ref: 4122b714c7e7a9449d403812b9d640bf7a55af3f
+          path: sdk
+      - name: Install pinned SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18
+          make -C sdk DESTDIR="$RUNNER_TEMP/ps5-sdk" clean install
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-sdk" >> "$GITHUB_ENV"
+      - run: make
+      - uses: actions/upload-artifact@v7
+        with:
+          name: read-only-diagnostic-not-for-autoload
+          path: nanofirewall-diagnostic.elf
+          if-no-files-found: error
