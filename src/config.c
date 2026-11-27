@@ -57,6 +57,8 @@ nf_config_result nf_config_parse(const char *text, size_t length,
         return NF_CONFIG_SYNTAX;
     if (length > NF_CONFIG_MAX_BYTES)
         return NF_CONFIG_TOO_LARGE;
+    if (memchr(text, '\0', length) != NULL)
+        return NF_CONFIG_SYNTAX;
 
     char *buffer = malloc(length + 1u);
     if (!buffer)
@@ -67,6 +69,9 @@ nf_config_result nf_config_parse(const char *text, size_t length,
     nf_config candidate;
     nf_config_defaults(&candidate);
     int in_firewall = 0;
+    int seen_firewall_section = 0;
+    int seen_mode = 0;
+    int seen_reconcile = 0;
 
     char *cursor = buffer;
     while (*cursor) {
@@ -101,6 +106,11 @@ nf_config_result nf_config_parse(const char *text, size_t length,
                 free(buffer);
                 return NF_CONFIG_UNKNOWN_SECTION;
             }
+            if (seen_firewall_section) {
+                free(buffer);
+                return NF_CONFIG_DUPLICATE_SECTION;
+            }
+            seen_firewall_section = 1;
             in_firewall = 1;
             continue;
         }
@@ -123,16 +133,22 @@ nf_config_result nf_config_parse(const char *text, size_t length,
 
         nf_config_result result = NF_CONFIG_OK;
         if (strcmp(key, "mode") == 0) {
-            if (strcmp(value, "observe") == 0)
+            if (seen_mode) {
+                result = NF_CONFIG_DUPLICATE_KEY;
+            } else if (strcmp(value, "observe") == 0)
                 candidate.mode = NF_MODE_OBSERVE;
             else if (strcmp(value, "strict") == 0)
                 candidate.mode = NF_MODE_STRICT;
             else
                 result = NF_CONFIG_BAD_MODE;
+            if (result == NF_CONFIG_OK)
+                seen_mode = 1;
         } else if (strcmp(key, "trusted_interface") == 0) {
             result = add_interface(&candidate, value);
         } else if (strcmp(key, "reconcile_ms") == 0) {
-            if (*value == '\0' || *value == '+' || *value == '-') {
+            if (seen_reconcile) {
+                result = NF_CONFIG_DUPLICATE_KEY;
+            } else if (*value == '\0' || *value == '+' || *value == '-') {
                 result = NF_CONFIG_BAD_RECONCILE;
             } else {
                 errno = 0;
@@ -145,6 +161,8 @@ nf_config_result nf_config_parse(const char *text, size_t length,
                 else
                     candidate.reconcile_ms = (uint32_t)parsed;
             }
+            if (result == NF_CONFIG_OK)
+                seen_reconcile = 1;
         } else {
             result = NF_CONFIG_UNKNOWN_KEY;
         }
@@ -172,6 +190,8 @@ const char *nf_config_result_name(nf_config_result result) {
     case NF_CONFIG_SYNTAX: return "SYNTAX";
     case NF_CONFIG_UNKNOWN_SECTION: return "UNKNOWN_SECTION";
     case NF_CONFIG_UNKNOWN_KEY: return "UNKNOWN_KEY";
+    case NF_CONFIG_DUPLICATE_SECTION: return "DUPLICATE_SECTION";
+    case NF_CONFIG_DUPLICATE_KEY: return "DUPLICATE_KEY";
     case NF_CONFIG_BAD_MODE: return "BAD_MODE";
     case NF_CONFIG_BAD_INTERFACE: return "BAD_INTERFACE";
     case NF_CONFIG_DUPLICATE_INTERFACE: return "DUPLICATE_INTERFACE";
