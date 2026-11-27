@@ -1,0 +1,68 @@
+#ifndef NANOFIREWALL_IPFW_PLAN_H
+#define NANOFIREWALL_IPFW_PLAN_H
+
+#include "rule_engine.h"
+#include <stddef.h>
+#include <stdint.h>
+
+#define NF_IPFW_RULE_BASE 10000u
+#define NF_IPFW_RULE_STEP 10u
+#define NF_IPFW_RULE_MAX 65000u
+#define NF_IPFW_OPS_PER_RULE_MAX 10u
+
+typedef enum {
+    NF_IPFW_OP_DIRECTION=1,
+    NF_IPFW_OP_FAMILY,
+    NF_IPFW_OP_PROTOCOL,
+    NF_IPFW_OP_SOURCE,
+    NF_IPFW_OP_SOURCE_PORT,
+    NF_IPFW_OP_DESTINATION,
+    NF_IPFW_OP_DESTINATION_PORT,
+    NF_IPFW_OP_INTERFACE,
+    NF_IPFW_OP_ACTION
+} nf_ipfw_plan_opcode;
+
+typedef struct {
+    nf_ipfw_plan_opcode opcode;
+    union {
+        nf_direction direction;
+        nf_rule_family family;
+        nf_protocol protocol;
+        nf_cidr cidr;
+        nf_port_range ports;
+        uint32_t interface_id;
+        nf_action action;
+    } value;
+} nf_ipfw_plan_op;
+
+typedef struct {
+    uint16_t rule_number;
+    nf_ipfw_plan_op ops[NF_IPFW_OPS_PER_RULE_MAX];
+    size_t op_count;
+    uint8_t is_default;
+} nf_ipfw_plan_rule;
+
+typedef struct {
+    nf_ipfw_plan_rule *rules;
+    size_t count;
+    size_t capacity;
+} nf_ipfw_plan;
+
+typedef enum {
+    NF_IPFW_PLAN_OK=0,
+    NF_IPFW_PLAN_BAD_INPUT,
+    NF_IPFW_PLAN_TOO_MANY_RULES,
+    NF_IPFW_PLAN_TOO_MANY_OPS,
+    NF_IPFW_PLAN_BAD_RULE,
+    NF_IPFW_PLAN_OOM
+} nf_ipfw_plan_result;
+
+void nf_ipfw_plan_init(nf_ipfw_plan *plan);
+void nf_ipfw_plan_free(nf_ipfw_plan *plan);
+
+nf_ipfw_plan_result nf_ipfw_plan_build(const nf_rule_set *policy,
+                                       nf_ipfw_plan *plan);
+
+const char *nf_ipfw_plan_result_name(nf_ipfw_plan_result result);
+
+#endif
