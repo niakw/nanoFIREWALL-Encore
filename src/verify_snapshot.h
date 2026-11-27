@@ -9,7 +9,7 @@ typedef enum {
     NF_VERIFY_INCOMPLETE,
     NF_VERIFY_INCONSISTENT_FAMILY_STATE,
     NF_VERIFY_UNSUPPORTED_FAMILY,
-    NF_VERIFY_WAN_PATH_PRESENT,
+    NF_VERIFY_ROUTED_WAN_PATH_PRESENT,
     NF_VERIFY_UNSAFE_CONNECTED_PATH,
     NF_VERIFY_UNSUPPORTED_ROUTING_DOMAIN
 } nf_verify_result;
@@ -20,7 +20,7 @@ typedef enum {
  * planner sees no WAN path at all and every connected path has explicit
  * interface trust plus route-specific local-scope proof.
  */
-nf_verify_result nf_verify_isolated_snapshot(
+nf_verify_result nf_verify_route_isolated_snapshot(
     const nf_environment *env,
     const nf_route *routes,
     size_t route_count);
