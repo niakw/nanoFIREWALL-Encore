@@ -1,0 +1,33 @@
+#ifndef NANOFIREWALL_IPFW_BACKEND_PS5_H
+#define NANOFIREWALL_IPFW_BACKEND_PS5_H
+
+#include "ipfw_qualification.h"
+#include "ipfw_transaction.h"
+#include <stdint.h>
+
+typedef enum {
+    NF_IPFW_BACKEND_OK=0,
+    NF_IPFW_BACKEND_UNQUALIFIED,
+    NF_IPFW_BACKEND_SOCKET_FAILED
+} nf_ipfw_backend_result;
+
+typedef struct {
+    int fd;
+    nf_ipfw_qualification_profile qualification;
+} nf_ipfw_backend_ps5;
+
+/* Qualification is checked before any socket/control-plane access. */
+nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
+    nf_ipfw_backend_ps5 *backend,
+    const nf_ipfw_qualification_profile *qualification,
+    uint16_t firmware_major,
+    uint16_t firmware_minor);
+
+void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend);
+
+nf_ipfw_tx_backend nf_ipfw_backend_ps5_transaction_ops(
+    nf_ipfw_backend_ps5 *backend);
+
+const char *nf_ipfw_backend_result_name(nf_ipfw_backend_result result);
+
+#endif
