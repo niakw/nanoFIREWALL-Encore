@@ -30,14 +30,14 @@ Run `nanofirewall-calibration.elf` manually, still under external containment.
 Record the sanitized raw results for:
 
 - `sceNetInit`;
-- `sceNetTerm` when balanced by the probe;
 - `sceNetConfigGetDefaultRoute`;
 - `sceNetConfigGetDefaultRoute6`;
-- `sceNetGetNameToIndex` scan.
+- `sceNetGetNameToIndex` scan;
+- `sceNetTerm` only when the read-only calibration can safely balance the observed Init result.
 
 No gateway bytes are accepted into evidence.
 
-The output is reviewed and then, in source control, the **mutation-probe read-only profile** may be enabled for that exact evidence set. This is not yet production qualification.
+The output is reviewed and then, in source control, the **mutation-probe read-only profile** may be enabled for that exact evidence set. Its prerequisites are a recognized Init result, both getter results and interface mapping evidence. `sceNetTerm` is intentionally **not** a prerequisite: when its success value is not already known, the one-shot probe measures it after a recognized successful Init. This avoids a circular qualification requirement. This is not yet production qualification.
 
 ## Stage 3 — one-shot mutation probe
 
@@ -65,7 +65,7 @@ The probe consumes the arm file **before** the first mutation. It then:
 
 If restoration is not proven, **stop immediately** and recover by reboot/network reset while external containment remains active. Do not continue to the other family.
 
-The observed raw results for `sceNetInit`, `sceNetTerm`, IPv4/IPv6 Get/Del/Set form the eight-operation native ABI profile.
+The observed raw results from Stage 2 + Stage 3 together form the eight-operation native ABI profile: Init, Term and IPv4/IPv6 Get/Del/Set.
 
 ## Stage 4 — production qualification profile
 

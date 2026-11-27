@@ -173,3 +173,8 @@ The resident candidate calls the SDK's `kernel_get_fw_version()` and decodes the
 `nanofirewall-mutation-probe-locked.elf` is separate from the resident adapter. It exists only to measure the unknown Del/Set effects/raw results under external WAN containment after read-only calibration has been reviewed. Its checked-in read-only evidence profile is disabled, it requires a one-shot arm file that is consumed before mutation, it restores IPv4 before attempting IPv6, and it is excluded from install packaging.
 
 This manual bridge is the mechanism by which hardware observations become a future production ABI profile; it is never itself the production firewall.
+
+
+### Staged lifecycle qualification
+
+The read-only calibration and mutation probe deliberately split lifecycle evidence. Read-only calibration must establish a recognized `sceNetInit` result plus getter/interface evidence before any mutation probe can be armed. It does **not** require a previously known `sceNetTerm` success value. Once Init has matched the reviewed read-only profile, the one-shot mutation probe can safely perform its balanced `sceNetTerm` call and record that raw result together with Del/Set effects. The production native ABI gate still requires all eight operations; only the *probe prerequisite* is staged to avoid circularity.

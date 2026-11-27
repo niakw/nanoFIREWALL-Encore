@@ -46,9 +46,9 @@ On firmware 13.60 behind an independently enforced WAN deny:
 
 Run `nanofirewall-calibration.elf` manually.
 
-Measure sanitized raw behavior for `sceNetInit`, balanced `sceNetTerm`, IPv4/IPv6 default-route getters and Sony interface-id mapping. Do not log gateway bytes.
+Measure sanitized raw behavior for `sceNetInit`, IPv4/IPv6 default-route getters and Sony interface-id mapping. A balanced `sceNetTerm` result may also be recorded when it is safe to interpret the Init result. Do not log gateway bytes.
 
-Review this evidence before enabling the separate mutation-probe profile.
+Review this evidence before enabling the separate mutation-probe profile. That profile deliberately does **not** require Term to be known; the one-shot probe can measure Term after a recognized successful Init, avoiding a qualification loop.
 
 ### 3. One-shot mutation qualification
 
