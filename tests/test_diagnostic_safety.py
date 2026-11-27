@@ -19,9 +19,17 @@ class DiagnosticSafetyTests(unittest.TestCase):
 
     def test_both_route_families_are_observed(self):
         source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
-        self.assertIn('route_size(AF_INET, "IPv4")', source)
-        self.assertIn('route_size(AF_INET6, "IPv6")', source)
+        self.assertIn('route_summary(AF_INET, "IPv4")', source)
+        self.assertIn('route_summary(AF_INET6, "IPv6")', source)
         self.assertIn("no route changes attempted", source)
+
+    def test_diagnostic_route_output_is_aggregate_only(self):
+        source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
+        self.assertNotIn("inet_ntop", source)
+        self.assertNotIn("getnameinfo", source)
+        self.assertIn("gateway_specific=%zu", source)
+        self.assertIn("MAX_ROUTE_SNAPSHOT_BYTES", source)
+        self.assertIn("MAX_ROUTE_RECORDS", source)
 
     def test_strict_policy_does_not_infer_private_prefixes(self):
         source = (ROOT / "src" / "policy.c").read_text(encoding="utf-8")
