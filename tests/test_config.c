@@ -1,0 +1,88 @@
+#include "../src/config.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static void defaults_are_observe_only(void) {
+    nf_config c;
+    nf_config_defaults(&c);
+    assert(c.mode==NF_MODE_OBSERVE);
+    assert(c.trusted_interface_count==0);
+    assert(c.reconcile_ms==NF_CONFIG_DEFAULT_RECONCILE_MS);
+}
+
+static void strict_requires_explicit_named_lan(void) {
+    const char *bad="[firewall]\nmode=strict\n";
+    nf_config c;
+    assert(nf_config_parse(bad,strlen(bad),&c)==NF_CONFIG_STRICT_WITHOUT_LAN);
+
+    const char *good=
+        "[firewall]\n"
+        "mode=strict\n"
+        "trusted_interface=eth0\n"
+        "reconcile_ms=100\n";
+    assert(nf_config_parse(good,strlen(good),&c)==NF_CONFIG_OK);
+    assert(c.mode==NF_MODE_STRICT);
+    assert(c.trusted_interface_count==1);
+    assert(strcmp(c.trusted_interfaces[0],"eth0")==0);
+    assert(c.reconcile_ms==100);
+}
+
+static void unknown_policy_never_falls_back_silently(void) {
+    const char *unknown="[firewall]\nmagic_allow_wan=yes\n";
+    nf_config c;
+    assert(nf_config_parse(unknown,strlen(unknown),&c)==NF_CONFIG_UNKNOWN_KEY);
+
+    const char *section="[network]\nmode=observe\n";
+    assert(nf_config_parse(section,strlen(section),&c)==NF_CONFIG_UNKNOWN_SECTION);
+
+    const char *mode="[firewall]\nmode=permissive\n";
+    assert(nf_config_parse(mode,strlen(mode),&c)==NF_CONFIG_BAD_MODE);
+}
+
+static void interfaces_are_bounded_and_unique(void) {
+    nf_config c;
+    const char *dup=
+        "[firewall]\nmode=strict\n"
+        "trusted_interface=eth0\ntrusted_interface=eth0\n";
+    assert(nf_config_parse(dup,strlen(dup),&c)==NF_CONFIG_DUPLICATE_INTERFACE);
+
+    const char *bad="[firewall]\nmode=strict\ntrusted_interface=bad/interface\n";
+    assert(nf_config_parse(bad,strlen(bad),&c)==NF_CONFIG_BAD_INTERFACE);
+
+    const char *too_many=
+        "[firewall]\nmode=strict\n"
+        "trusted_interface=eth0\ntrusted_interface=wlan0\n"
+        "trusted_interface=eth1\ntrusted_interface=wlan1\n"
+        "trusted_interface=gbe0\n";
+    assert(nf_config_parse(too_many,strlen(too_many),&c)==
+           NF_CONFIG_TOO_MANY_INTERFACES);
+}
+
+static void reconciliation_interval_is_bounded(void) {
+    nf_config c;
+    const char *low="[firewall]\nreconcile_ms=49\n";
+    const char *high="[firewall]\nreconcile_ms=5001\n";
+    const char *junk="[firewall]\nreconcile_ms=100x\n";
+    assert(nf_config_parse(low,strlen(low),&c)==NF_CONFIG_BAD_RECONCILE);
+    assert(nf_config_parse(high,strlen(high),&c)==NF_CONFIG_BAD_RECONCILE);
+    assert(nf_config_parse(junk,strlen(junk),&c)==NF_CONFIG_BAD_RECONCILE);
+}
+
+static void oversized_input_is_rejected_before_copy(void) {
+    static char data[NF_CONFIG_MAX_BYTES+1];
+    memset(data,'x',sizeof(data));
+    nf_config c;
+    assert(nf_config_parse(data,sizeof(data),&c)==NF_CONFIG_TOO_LARGE);
+}
+
+int main(void) {
+    defaults_are_observe_only();
+    strict_requires_explicit_named_lan();
+    unknown_policy_never_falls_back_silently();
+    interfaces_are_bounded_and_unique();
+    reconciliation_interval_is_bounded();
+    oversized_input_is_rejected_before_copy();
+    puts("configuration tests: PASS");
+    return 0;
+}
