@@ -69,6 +69,32 @@ static void dynamic_domain_ips_are_allowed_only_while_live(void) {
     nf_dynamic_ipset_free(&set);nf_firewall_policy_free(&p);
 }
 
+
+static void dynamic_domain_ips_are_denied_only_while_live(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=blocked.example\n");
+    nf_dynamic_ipset set;nf_dynamic_ipset_init(&set);
+    nf_rule_family family=NF_RULE_AF_IPV4;
+    uint8_t addresses[1][16]={{203,0,113,9}};
+    assert(nf_dynamic_ipset_replace(&set,0,1000,60,&family,addresses,1)==
+           NF_DYNAMIC_IP_OK);
+
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,NULL,NULL,0,&set,2000,&out)==
+           NF_MATERIALIZE_OK);
+    nf_flow f={0};f.direction=NF_DIR_OUT;f.family=NF_RULE_AF_IPV4;
+    f.protocol=NF_PROTO_TCP;memcpy(f.destination,addresses[0],4);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+    nf_rule_set_free(&out);
+
+    assert(nf_materialize_policy(&p,NULL,NULL,0,&set,62000,&out)==
+           NF_MATERIALIZE_OK);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    nf_rule_set_free(&out);
+    nf_dynamic_ipset_free(&set);nf_firewall_policy_free(&p);
+}
+
 static void advanced_rules_are_not_rewritten_by_implicit_lan(void) {
     nf_firewall_policy p=parse(
         "[firewall]\nmode=rules\ndefault_in=deny\ndefault_out=allow\n"
@@ -98,6 +124,7 @@ static void unproven_local_prefix_fails_closed(void) {
 int main(void) {
     trusted_lan_precedes_default_deny();
     dynamic_domain_ips_are_allowed_only_while_live();
+    dynamic_domain_ips_are_denied_only_while_live();
     advanced_rules_are_not_rewritten_by_implicit_lan();
     unproven_local_prefix_fails_closed();
     puts("policy materializer tests: PASS");
