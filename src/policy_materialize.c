@@ -70,10 +70,11 @@ static nf_materialize_result add_policy_rules(
     return NF_MATERIALIZE_OK;
 }
 
-static nf_materialize_result add_dynamic_allows(
+static nf_materialize_result add_dynamic_ips(
     nf_rule_set *set,
     const nf_dynamic_ipset *dynamic_ips,
-    uint64_t now_ms) {
+    uint64_t now_ms,
+    nf_action action) {
     if (!dynamic_ips)
         return NF_MATERIALIZE_OK;
 
@@ -84,7 +85,7 @@ static nf_materialize_result add_dynamic_allows(
 
         nf_filter_rule rule;
         memset(&rule, 0, sizeof(rule));
-        rule.action = NF_ACTION_ALLOW;
+        rule.action = action;
         rule.direction = NF_DIR_OUT;
         rule.family = item->family;
         rule.protocol = NF_PROTO_ANY;
@@ -159,8 +160,13 @@ nf_materialize_result nf_materialize_policy(
         return result;
     }
 
-    if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT) {
-        result = add_dynamic_allows(&candidate, dynamic_ips, now_ms);
+    if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
+        policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT) {
+        nf_action dynamic_action =
+            policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ?
+            NF_ACTION_ALLOW : NF_ACTION_DENY;
+        result = add_dynamic_ips(&candidate, dynamic_ips, now_ms,
+                                 dynamic_action);
         if (result != NF_MATERIALIZE_OK) {
             nf_rule_set_free(&candidate);
             return result;
