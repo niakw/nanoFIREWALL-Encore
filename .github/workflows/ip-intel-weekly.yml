@@ -10,6 +10,7 @@ on:
       - "tools/update_ip_intel.py"
       - "tools/import_nanodns_profile.py"
       - ".github/workflows/ip-intel-weekly.yml"
+      - "tests/test_nanodns_import.py"
 
 permissions:
   contents: write
