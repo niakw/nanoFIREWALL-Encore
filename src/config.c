@@ -143,8 +143,13 @@ nf_config_result nf_config_parse(const char *text, size_t length,
                 result = NF_CONFIG_DUPLICATE_KEY;
             } else if (strcmp(value, "observe") == 0)
                 candidate.mode = NF_MODE_OBSERVE;
-            else if (strcmp(value, "strict") == 0)
-                candidate.mode = NF_MODE_STRICT;
+            else if (strcmp(value, "strict") == 0 ||
+                     strcmp(value, "no_internet") == 0)
+                candidate.mode = NF_MODE_NO_INTERNET;
+            else if (strcmp(value, "block_internet_except") == 0)
+                candidate.mode = NF_MODE_BLOCK_INTERNET_EXCEPT;
+            else if (strcmp(value, "allow_internet_except") == 0)
+                candidate.mode = NF_MODE_ALLOW_INTERNET_EXCEPT;
             else if (strcmp(value, "rules") == 0)
                 candidate.mode = NF_MODE_RULES;
             else
@@ -183,7 +188,7 @@ nf_config_result nf_config_parse(const char *text, size_t length,
 
     free(buffer);
 
-    if (candidate.mode == NF_MODE_STRICT &&
+    if (candidate.mode == NF_MODE_NO_INTERNET &&
         candidate.trusted_interface_count == 0)
         return NF_CONFIG_STRICT_WITHOUT_LAN;
 
