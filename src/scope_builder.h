@@ -10,11 +10,14 @@ typedef struct {
     nf_family family;
     uint32_t route_ifindex;
     uint8_t address[16];
+    uint8_t prefix_length;
+    uint8_t present;
 } nf_interface_address_record;
 
 typedef enum {
     NF_SCOPE_BUILD_OK = 0,
     NF_SCOPE_BUILD_BAD_INPUT,
+    NF_SCOPE_BUILD_BAD_ADDRESS_PREFIX,
     NF_SCOPE_BUILD_MISSING_ROUTE_DETAIL,
     NF_SCOPE_BUILD_NO_MATCHING_INTERFACE_ADDRESS,
     NF_SCOPE_BUILD_OUTPUT_FULL
