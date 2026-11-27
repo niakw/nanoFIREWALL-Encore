@@ -1,0 +1,107 @@
+name: Weekly IP intelligence
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - "intel/sources.json"
+      - "tools/update_ip_intel.py"
+      - "tools/import_nanodns_profile.py"
+      - ".github/workflows/ip-intel-weekly.yml"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: nanoFirewall-ip-intel
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v7
+        with:
+          repository: niakw/nanoDNS-Encore
+          ref: main
+          path: .nanodns-source
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned DNS observation dependency
+        run: python -m pip install "dnspython==2.8.0"
+
+      - name: Rebuild nanoDNS companion profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(git -C .nanodns-source rev-parse HEAD)"
+          rm -f /tmp/nanodns4096-profile.ini
+          python tools/import_nanodns_profile.py             --input .nanodns-source/nanodns4096.ini             --source-name niakw/nanoDNS-Encore/nanodns4096.ini             --source-sha "$source_sha"             --output /tmp/nanodns4096-profile.ini
+          mv /tmp/nanodns4096-profile.ini             profiles/allow-internet-except-nanodns4096.ini
+
+      - name: Refresh authoritative prefixes and DNS observations
+        run: python tools/update_ip_intel.py
+
+      - name: Offline tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Compile and validate generated firewall policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/validate_generated.c <<'EOF'
+          #include "policy_file.h"
+          #include <stdio.h>
+          #include <stdlib.h>
+          int main(int argc,char **argv){
+            if(argc!=2)return 2;
+            FILE *f=fopen(argv[1],"rb");if(!f)return 3;
+            if(fseek(f,0,SEEK_END))return 4;long n=ftell(f);rewind(f);
+            if(n<=0)return 5;char *p=malloc((size_t)n);if(!p)return 6;
+            if(fread(p,1,(size_t)n,f)!=(size_t)n)return 7;fclose(f);
+            nf_firewall_policy policy;nf_firewall_policy_init(&policy);
+            nf_policy_file_result r=nf_firewall_policy_parse(p,(size_t)n,&policy);
+            free(p);nf_firewall_policy_free(&policy);
+            if(r!=NF_POLICY_FILE_OK){fprintf(stderr,"%s\n",nf_policy_file_result_name(r));return 8;}
+            return 0;
+          }
+          EOF
+          cc -Wall -Wextra -Werror -std=c11 -I src             src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c             /tmp/validate_generated.c -o /tmp/validate_generated
+          /tmp/validate_generated             profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini
+
+      - name: Commit safe generated refresh
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .nanodns-source
+          if git diff --quiet --               profiles/allow-internet-except-nanodns4096.ini               profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini               intel/generated; then
+            echo "No intelligence changes."
+            exit 0
+          fi
+
+          git config user.name "nanoFirewall IP Intel Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add             profiles/allow-internet-except-nanodns4096.ini             profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini             intel/generated
+          git commit -m "intel: weekly SIE prefixes and nanoDNS observations"
+
+          if git push origin HEAD:main; then
+            echo "Updated main."
+            exit 0
+          fi
+
+          branch="bot/ip-intel-${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          git push origin "$branch"
+          gh pr create             --base main             --head "$branch"             --title "intel: weekly SIE prefixes and nanoDNS observations"             --body "Automated weekly IP-intelligence refresh. Direct push to main was unavailable; generated data passed the workflow safety gates."

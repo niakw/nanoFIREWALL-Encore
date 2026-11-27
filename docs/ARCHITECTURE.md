@@ -49,3 +49,7 @@ The runtime reads the console firmware at runtime and decodes the packed version
 - mutation probe: manual one-shot qualification bridge, separately locked and never autoloaded.
 
 This separation prevents a calibration/probe artifact from accidentally becoming the production resident payload.
+
+## IP intelligence and nanoDNS overlay
+
+Selective firewall profiles combine two evidence paths rather than pretending DNS names have a permanent one-to-one IP mapping. A scheduled repository refresh maintains currently announced CIDRs for explicitly allowlisted Sony Interactive Entertainment ASNs and stores multi-resolver A/AAAA observations for exact nanoDNS names. ASN prefixes can be compiled into firewall CIDR rules; weekly DNS answers remain observation data only. Wildcards/CDNs continue to be learned at runtime through the TTL-bounded nanoDNS observation bridge. The updater rejects holder mismatches, non-global/non-canonical prefixes, excessive prefix counts and large week-over-week authoritative-prefix churn.

@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Build weekly nanoFirewall IP intelligence.
+
+Authoritative enforcement data comes only from explicitly allowlisted ASN
+prefix sources. DNS answers are stored as observations and never widened to
+provider/CDN netblocks. Wildcard domain patterns are not enumerable and are
+therefore handled only by the live nanoDNS -> dynamic-ipset bridge.
+"""
+from __future__ import annotations
+import argparse
+import concurrent.futures
+import hashlib
+import ipaddress
+import json
+from pathlib import Path
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+SOURCEAPP = "nanoFirewallEncore"
+USER_AGENT = "nanoFirewall-Encore-ip-intel/1"
+RIPE = "https://stat.ripe.net/data"
+
+def fetch_json(url: str, timeout: float = 20.0) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.load(response)
+
+def ripe_url(endpoint: str, **params: object) -> str:
+    params["sourceapp"] = SOURCEAPP
+    return f"{RIPE}/{endpoint}/data.json?" + urllib.parse.urlencode(params)
+
+def normalized_prefix(text: str) -> str:
+    network = ipaddress.ip_network(text, strict=True)
+    if not network.is_global:
+        raise ValueError(f"non-global prefix from authoritative source: {text}")
+    return str(network)
+
+def parse_exact_domains(profile: str, limit: int) -> list[str]:
+    section = ""
+    domains: list[str] = []
+    seen: set[str] = set()
+    for raw in profile.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section != "denylist" or not line.startswith("domain="):
+            continue
+        domain = line.split("=", 1)[1].strip().lower().rstrip(".")
+        if "*" in domain or not domain or domain in seen:
+            continue
+        seen.add(domain)
+        domains.append(domain)
+        if len(domains) > limit:
+            raise ValueError("too many exact domains")
+    return domains
+
+def collect_asn(source: dict) -> dict:
+    asn = int(source["asn"])
+    overview = fetch_json(ripe_url("as-overview", resource=f"AS{asn}"))
+    holder = str(overview.get("data", {}).get("holder", ""))
+    needles = [str(v).lower() for v in source.get("holder_any", [])]
+    if not holder or not any(n in holder.lower() for n in needles):
+        raise ValueError(f"AS{asn} holder mismatch: {holder!r}")
+
+    announced = fetch_json(ripe_url("announced-prefixes", resource=f"AS{asn}"))
+    data = announced.get("data", {})
+    prefixes = sorted({
+        normalized_prefix(item["prefix"])
+        for item in data.get("prefixes", [])
+        if isinstance(item, dict) and item.get("prefix")
+    }, key=lambda x: (ipaddress.ip_network(x).version,
+                       int(ipaddress.ip_network(x).network_address),
+                       ipaddress.ip_network(x).prefixlen))
+    if source.get("required", True) and not prefixes:
+        raise ValueError(f"AS{asn} returned no announced prefixes")
+    return {
+        "asn": asn,
+        "holder": holder,
+        "prefixes": prefixes,
+        "query_starttime": data.get("query_starttime"),
+        "query_endtime": data.get("query_endtime"),
+        "source": "RIPE NCC RIPEstat announced-prefixes"
+    }
+
+def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict]]:
+    domain, nameserver, timeout = task
+    try:
+        import dns.resolver
+    except ImportError as exc:
+        raise RuntimeError("dnspython is required for DNS observations") from exc
+
+    resolver = dns.resolver.Resolver(configure=False)
+    resolver.nameservers = [nameserver]
+    resolver.timeout = timeout
+    resolver.lifetime = timeout
+    found: list[dict] = []
+    for qtype in ("A", "AAAA"):
+        try:
+            answer = resolver.resolve(domain, qtype, raise_on_no_answer=False)
+        except Exception:
+            continue
+        if answer.rrset is None:
+            continue
+        ttl = int(answer.rrset.ttl)
+        for rr in answer:
+            try:
+                addr = ipaddress.ip_address(rr.to_text())
+            except ValueError:
+                continue
+            if not addr.is_global:
+                continue
+            found.append({"address": str(addr), "ttl": ttl, "type": qtype})
+    return domain, nameserver, found
+
+def collect_dns(domains: list[str], config: dict) -> list[dict]:
+    nameservers = [str(x) for x in config["nameservers"]]
+    timeout = float(config.get("timeout_seconds", 2.5))
+    tasks = [(d, ns, timeout) for d in domains for ns in nameservers]
+    merged: dict[str, dict[str, dict]] = {d: {} for d in domains}
+
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=int(config.get("workers", 32))) as pool:
+        for domain, nameserver, records in pool.map(_dns_one, tasks):
+            for record in records:
+                address = record["address"]
+                current = merged[domain].get(address)
+                if current is None:
+                    current = {
+                        "address": address,
+                        "type": record["type"],
+                        "ttl_min": record["ttl"],
+                        "ttl_max": record["ttl"],
+                        "resolvers": []
+                    }
+                    merged[domain][address] = current
+                current["ttl_min"] = min(current["ttl_min"], record["ttl"])
+                current["ttl_max"] = max(current["ttl_max"], record["ttl"])
+                if nameserver not in current["resolvers"]:
+                    current["resolvers"].append(nameserver)
+
+    out = []
+    for domain in domains:
+        addresses = sorted(merged[domain].values(),
+                           key=lambda x: (ipaddress.ip_address(x["address"]).version,
+                                          int(ipaddress.ip_address(x["address"]))))
+        if addresses:
+            out.append({"domain": domain, "addresses": addresses})
+    return out
+
+def load_old_prefixes(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    return {
+        line.strip() for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+
+def churn_ratio(old: set[str], new: set[str]) -> float:
+    if not old:
+        return 0.0
+    return len(old ^ new) / max(len(old), len(new), 1)
+
+def render_combined_profile(base_profile: str, prefixes: list[str]) -> str:
+    if "[denylist]" not in base_profile:
+        raise ValueError("companion profile has no denylist section")
+    text = base_profile.rstrip() + "\n\n"
+    text += "# BEGIN AUTO-GENERATED AUTHORITATIVE SIE CIDRS\n"
+    for prefix in prefixes:
+        text += f"cidr={prefix}\n"
+    text += "# END AUTO-GENERATED AUTHORITATIVE SIE CIDRS\n"
+    return text
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+def write_json(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8")
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--sources", default="intel/sources.json")
+    p.add_argument("--generated-dir", default="intel/generated")
+    p.add_argument("--combined-profile",
+                   default="profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini")
+    args = p.parse_args()
+
+    sources_path = Path(args.sources)
+    cfg = json.loads(sources_path.read_text(encoding="utf-8"))
+    if cfg.get("schema") != 1:
+        raise ValueError("unsupported sources schema")
+
+    generated = Path(args.generated_dir)
+    old_prefix_path = generated / "authoritative-cidrs.txt"
+    old_prefixes = load_old_prefixes(old_prefix_path)
+
+    asn_results = [collect_asn(source)
+                   for source in cfg["asn_prefix_sources"]]
+    authoritative = sorted({
+        prefix
+        for result in asn_results
+        for prefix in result["prefixes"]
+    }, key=lambda x: (ipaddress.ip_network(x).version,
+                       int(ipaddress.ip_network(x).network_address),
+                       ipaddress.ip_network(x).prefixlen))
+
+    safety = cfg["safety"]
+    if len(authoritative) > int(safety["max_authoritative_prefixes"]):
+        raise ValueError("authoritative prefix ceiling exceeded")
+    ratio = churn_ratio(old_prefixes, set(authoritative))
+    if ratio > float(safety["max_authoritative_churn_ratio"]):
+        raise ValueError(f"authoritative prefix churn too large: {ratio:.3f}")
+
+    dns_cfg = cfg["dns_observation"]
+    profile_path = Path(dns_cfg["profile"])
+    profile = profile_path.read_text(encoding="utf-8")
+    domains = parse_exact_domains(profile, int(dns_cfg["max_exact_domains"]))
+    dns_results = collect_dns(domains, dns_cfg)
+    if len(dns_results) < int(dns_cfg.get("min_successful_domains", 1)):
+        raise ValueError("too few exact domains produced DNS observations")
+
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    generated.mkdir(parents=True, exist_ok=True)
+
+    write_json(generated / "asn-prefixes.json", {
+        "schema": 1,
+        "generated_at": now,
+        "sources": asn_results
+    })
+    write_json(generated / "dns-observations.json", {
+        "schema": 1,
+        "generated_at": now,
+        "enforcement": "observation-only",
+        "note": "Never widened to ASN/CDN ranges; live DNS feed remains authoritative for dynamic hostname-to-IP learning.",
+        "exact_domains_considered": len(domains),
+        "domains_with_addresses": len(dns_results),
+        "observations": dns_results
+    })
+
+    prefix_text = (
+        "# AUTO-GENERATED. Enforceable only because each prefix is originated "
+        "by an explicitly allowlisted Sony Interactive Entertainment ASN in "
+        "intel/sources.json.\n" +
+        "\n".join(authoritative) + "\n"
+    )
+    old_prefix_path.write_text(prefix_text, encoding="utf-8")
+
+    combined = render_combined_profile(profile, authoritative)
+    combined_bytes = combined.encode("utf-8")
+    if len(combined_bytes) > int(safety["max_generated_profile_bytes"]):
+        raise ValueError("combined profile exceeds configured size ceiling")
+    combined_path = Path(args.combined_profile)
+    combined_path.write_bytes(combined_bytes)
+
+    manifest = {
+        "schema": 1,
+        "generated_at": now,
+        "authoritative_prefix_count": len(authoritative),
+        "authoritative_churn_ratio": ratio,
+        "exact_domain_count": len(domains),
+        "observed_domain_count": len(dns_results),
+        "files": {
+            str(old_prefix_path): sha(prefix_text.encode()),
+            str(generated / "asn-prefixes.json"):
+                sha((generated / "asn-prefixes.json").read_bytes()),
+            str(generated / "dns-observations.json"):
+                sha((generated / "dns-observations.json").read_bytes()),
+            str(combined_path): sha(combined_bytes)
+        }
+    }
+    write_json(generated / "manifest.json", manifest)
+
+if __name__ == "__main__":
+    main()
