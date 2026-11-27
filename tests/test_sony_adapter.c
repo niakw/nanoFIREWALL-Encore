@@ -34,12 +34,14 @@ static nf_qualification_profile qualified(void) {
                       NF_QUAL_MUTATE_DEFAULTS |
                       NF_QUAL_RESTORE_DEFAULTS,
         .evidence_id=0xabc,
-        .get_v4_success=11,
-        .del_v4_success=12,
-        .set_v4_success=13,
-        .get_v6_success=21,
-        .del_v6_success=22,
-        .set_v6_success=23,
+        .native_abi={
+            .schema=NF_NATIVE_ABI_PROFILE_SCHEMA,
+            .hardware_qualified=1,
+            .firmware_major=13,
+            .firmware_minor=60,
+            .success_known={1,1,1,1,1,1},
+            .success_raw={11,12,13,21,22,23},
+        },
     };
 }
 
@@ -91,7 +93,7 @@ static void interface_mapping_requires_exactly_one_match(void) {
 
 static void incomplete_profile_is_not_mutation_qualified(void) {
     nf_qualification_profile q=qualified();
-    q.del_v6_success=NF_QUAL_RC_UNKNOWN;
+    q.native_abi.success_known[NF_NATIVE_OP_DEL_DEFAULT6]=0;
     assert(!nf_qualification_allows_mutation(&q,13,60));
 }
 
