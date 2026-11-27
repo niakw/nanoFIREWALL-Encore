@@ -31,7 +31,7 @@ static int restore_route(void *opaque, const nf_restore_token *token) {
     return 0;
 }
 
-static int verify_no_wan(void *opaque) {
+static int verify_route_isolation(void *opaque) {
     return ((stress_ctx *)opaque)->verify;
 }
 
@@ -46,7 +46,7 @@ int main(void) {
     };
 
     stress_ctx ctx = {.generation=1,.verify=1};
-    nf_backend backend = {remove_route,restore_route,verify_no_wan,&ctx};
+    nf_backend backend = {remove_route,restore_route,verify_route_isolation,&ctx};
     nf_session session; nf_session_init(&session);
     nf_controller_result result;
 
