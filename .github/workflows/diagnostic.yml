@@ -70,6 +70,11 @@ jobs:
             src/policy.c src/verify_snapshot.c tests/test_verify_snapshot.c \
             -o verify-snapshot-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./verify-snapshot-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/local_scope.c src/scope_builder.c tests/test_scope_builder.c \
+            -o scope-builder-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./scope-builder-tests
 
   ps5:
     runs-on: ubuntu-24.04
