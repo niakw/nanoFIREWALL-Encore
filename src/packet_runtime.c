@@ -1,0 +1,256 @@
+#include "packet_runtime.h"
+
+#include <string.h>
+
+static int companion_available(const nf_packet_runtime *runtime) {
+    if (!runtime->ops.dns_companion_available)
+        return 0;
+    return runtime->ops.dns_companion_available(runtime->ops.ctx) == 1;
+}
+
+static nf_packet_runtime_result build_effective(
+    nf_packet_runtime *runtime,
+    uint64_t now_ms,
+    nf_ipfw_plan *plan) {
+    nf_packet_snapshot snapshot;
+    memset(&snapshot,0,sizeof(snapshot));
+    if (!runtime->ops.collect ||
+        runtime->ops.collect(runtime->ops.ctx,&snapshot) != 0 ||
+        (!snapshot.routes && snapshot.route_count) ||
+        (!snapshot.details && snapshot.route_count))
+        return NF_PACKET_RUNTIME_SNAPSHOT_FAILED;
+
+    nf_rule_set effective;
+    nf_rule_set_init(&effective,
+                     runtime->policy->filters.default_in,
+                     runtime->policy->filters.default_out);
+
+    nf_materialize_result materialized =
+        nf_materialize_policy(runtime->policy,
+                              snapshot.routes,
+                              snapshot.details,
+                              snapshot.route_count,
+                              &runtime->dynamic_ips,
+                              now_ms,
+                              &effective);
+    if (materialized != NF_MATERIALIZE_OK) {
+        nf_rule_set_free(&effective);
+        return NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
+    }
+
+    nf_filter_compile_result supported =
+        nf_filter_policy_supported(&effective,
+                                   &runtime->effective_caps);
+    if (supported != NF_FILTER_COMPILE_OK) {
+        nf_rule_set_free(&effective);
+        return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
+    }
+
+    nf_ipfw_plan_result built =
+        nf_ipfw_plan_build(&effective,plan);
+    nf_rule_set_free(&effective);
+    if (built != NF_IPFW_PLAN_OK)
+        return NF_PACKET_RUNTIME_PLAN_FAILED;
+
+    return NF_PACKET_RUNTIME_OK;
+}
+
+static nf_packet_runtime_result check_requirements(
+    nf_packet_runtime *runtime) {
+    if (!runtime->hardware_qualified)
+        return NF_PACKET_RUNTIME_UNQUALIFIED;
+
+    int companion = 0;
+    if (runtime->policy->dns_profile_explicit ||
+        runtime->policy->deny_domains.count)
+        companion = companion_available(runtime);
+
+    nf_policy_requirement_result requirements =
+        nf_policy_requirements_check(runtime->policy,
+                                     &runtime->effective_caps,
+                                     companion);
+    if (requirements != NF_POLICY_REQ_OK)
+        return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
+    return NF_PACKET_RUNTIME_OK;
+}
+
+int nf_packet_runtime_init(
+    nf_packet_runtime *runtime,
+    const nf_firewall_policy *policy,
+    nf_filter_backend_caps effective_caps,
+    int hardware_qualified,
+    const nf_ipfw_tx_backend *tx_backend,
+    const nf_packet_runtime_ops *ops) {
+    if (!runtime || !policy || !tx_backend || !ops ||
+        !ops->collect || !tx_backend->snapshot ||
+        !tx_backend->set_state || !tx_backend->add_plan ||
+        !tx_backend->swap_sets || !tx_backend->delete_set ||
+        !tx_backend->verify_plan)
+        return -1;
+
+    memset(runtime,0,sizeof(*runtime));
+    runtime->policy=policy;
+    runtime->effective_caps=effective_caps;
+    runtime->hardware_qualified=hardware_qualified?1u:0u;
+    runtime->tx_backend=*tx_backend;
+    runtime->ops=*ops;
+    nf_ipfw_tx_session_init(&runtime->tx_session);
+    nf_dynamic_ipset_init(&runtime->dynamic_ips);
+    nf_ipfw_plan_init(&runtime->active_plan);
+    return 0;
+}
+
+void nf_packet_runtime_fini(nf_packet_runtime *runtime) {
+    if (!runtime)
+        return;
+    nf_dynamic_ipset_free(&runtime->dynamic_ips);
+    nf_ipfw_plan_free(&runtime->active_plan);
+    memset(runtime,0,sizeof(*runtime));
+}
+
+nf_packet_runtime_result nf_packet_runtime_start(
+    nf_packet_runtime *runtime,
+    uint64_t now_ms) {
+    if (!runtime || runtime->started)
+        return NF_PACKET_RUNTIME_APPLY_FAILED;
+    runtime->started=1;
+
+    nf_packet_runtime_result check=check_requirements(runtime);
+    if (check!=NF_PACKET_RUNTIME_OK)
+        return check;
+
+    nf_dynamic_ipset_expire(&runtime->dynamic_ips,now_ms);
+    nf_ipfw_plan candidate;
+    nf_ipfw_plan_init(&candidate);
+    nf_packet_runtime_result built=
+        build_effective(runtime,now_ms,&candidate);
+    if (built!=NF_PACKET_RUNTIME_OK) {
+        nf_ipfw_plan_free(&candidate);
+        return built;
+    }
+
+    nf_ipfw_tx_result applied=
+        nf_ipfw_tx_apply(&runtime->tx_session,
+                         &candidate,
+                         &runtime->tx_backend);
+    if (applied!=NF_IPFW_TX_OK) {
+        nf_ipfw_plan_free(&candidate);
+        return runtime->tx_session.recovery_compromised?
+               NF_PACKET_RUNTIME_COMPROMISED:
+               NF_PACKET_RUNTIME_APPLY_FAILED;
+    }
+
+    nf_ipfw_plan_free(&runtime->active_plan);
+    runtime->active_plan=candidate;
+    ++runtime->cycles;
+    return NF_PACKET_RUNTIME_OK;
+}
+
+nf_packet_runtime_result nf_packet_runtime_tick(
+    nf_packet_runtime *runtime,
+    uint64_t now_ms) {
+    if (!runtime || !runtime->started)
+        return NF_PACKET_RUNTIME_APPLY_FAILED;
+    if (runtime->tx_session.recovery_compromised)
+        return NF_PACKET_RUNTIME_COMPROMISED;
+
+    nf_packet_runtime_result check=check_requirements(runtime);
+    if (check!=NF_PACKET_RUNTIME_OK)
+        return check;
+
+    nf_dynamic_ipset_expire(&runtime->dynamic_ips,now_ms);
+    nf_ipfw_plan candidate;
+    nf_ipfw_plan_init(&candidate);
+    nf_packet_runtime_result built=
+        build_effective(runtime,now_ms,&candidate);
+    if (built!=NF_PACKET_RUNTIME_OK) {
+        nf_ipfw_plan_free(&candidate);
+        return built;
+    }
+
+    if (nf_ipfw_plan_equal(&runtime->active_plan,&candidate)) {
+        int verified=runtime->tx_backend.verify_plan(
+            runtime->tx_backend.ctx,
+            NF_IPFW_ACTIVE_SET,
+            &runtime->active_plan);
+        nf_ipfw_plan_free(&candidate);
+        ++runtime->cycles;
+        if (verified==1)
+            return NF_PACKET_RUNTIME_OK;
+        if (verified<0) {
+            runtime->tx_session.recovery_compromised=1;
+            runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
+            return NF_PACKET_RUNTIME_COMPROMISED;
+        }
+        runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
+        return NF_PACKET_RUNTIME_VERIFY_FAILED;
+    }
+
+    nf_ipfw_tx_result applied=
+        nf_ipfw_tx_apply(&runtime->tx_session,
+                         &candidate,
+                         &runtime->tx_backend);
+    if (applied!=NF_IPFW_TX_OK) {
+        nf_ipfw_plan_free(&candidate);
+        return runtime->tx_session.recovery_compromised?
+               NF_PACKET_RUNTIME_COMPROMISED:
+               NF_PACKET_RUNTIME_APPLY_FAILED;
+    }
+
+    nf_ipfw_plan_free(&runtime->active_plan);
+    runtime->active_plan=candidate;
+    ++runtime->cycles;
+    return NF_PACKET_RUNTIME_OK;
+}
+
+nf_dns_observation_result nf_packet_runtime_observe_dns(
+    nf_packet_runtime *runtime,
+    const char *hostname,
+    uint64_t now_ms,
+    nf_dns_resolve_fn resolver,
+    void *resolver_ctx) {
+    if (!runtime || !runtime->policy ||
+        runtime->policy->runtime.mode !=
+            NF_MODE_BLOCK_INTERNET_EXCEPT)
+        return NF_DNS_OBSERVATION_NOT_ALLOWED;
+
+    return nf_dns_observation_apply(
+        &runtime->policy->allow_domains,
+        hostname,
+        now_ms,
+        resolver,
+        resolver_ctx,
+        &runtime->dynamic_ips);
+}
+
+nf_packet_runtime_result nf_packet_runtime_restore(
+    nf_packet_runtime *runtime) {
+    if (!runtime || !runtime->started)
+        return NF_PACKET_RUNTIME_RESTORED;
+
+    nf_ipfw_tx_result restored=
+        nf_ipfw_tx_restore(&runtime->tx_session,
+                           &runtime->tx_backend);
+    if (restored!=NF_IPFW_TX_RESTORED_OK)
+        return NF_PACKET_RUNTIME_COMPROMISED;
+    nf_ipfw_plan_free(&runtime->active_plan);
+    nf_ipfw_plan_init(&runtime->active_plan);
+    return NF_PACKET_RUNTIME_RESTORED;
+}
+
+const char *nf_packet_runtime_result_name(
+    nf_packet_runtime_result result) {
+    switch(result) {
+    case NF_PACKET_RUNTIME_OK:return "OK";
+    case NF_PACKET_RUNTIME_UNQUALIFIED:return "UNQUALIFIED";
+    case NF_PACKET_RUNTIME_REQUIREMENTS_FAILED:return "REQUIREMENTS_FAILED";
+    case NF_PACKET_RUNTIME_SNAPSHOT_FAILED:return "SNAPSHOT_FAILED";
+    case NF_PACKET_RUNTIME_MATERIALIZE_FAILED:return "MATERIALIZE_FAILED";
+    case NF_PACKET_RUNTIME_PLAN_FAILED:return "PLAN_FAILED";
+    case NF_PACKET_RUNTIME_APPLY_FAILED:return "APPLY_FAILED";
+    case NF_PACKET_RUNTIME_VERIFY_FAILED:return "VERIFY_FAILED";
+    case NF_PACKET_RUNTIME_COMPROMISED:return "COMPROMISED";
+    case NF_PACKET_RUNTIME_RESTORED:return "RESTORED";
+    default:return "UNKNOWN";
+    }
+}
