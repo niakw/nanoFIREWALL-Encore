@@ -1,21 +1,90 @@
 # nanoFirewall-Encore
 
-Native network isolation research for PS5, initially targeting firmware 13.60. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
+Native **route-level WAN isolation** for exploited PS5 consoles, initially targeting firmware **13.60**. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
 
-**Development status: read-only console diagnostic plus an offline-tested strict-policy/controller/backend model. There is no live Sony mutation binding, no hardware validation and no production release. Do not autoload the diagnostic ELF.**
+**Current status (2026-11-27): the software/offline implementation is complete enough for hardware qualification, but the checked-in firmware profile is deliberately mutation-locked. There is no hardware-qualified firewall release yet. Do not autoload any artifact from current `main`.**
 
 ## Products
 
-- nanoFirewall-Encore: independent native network isolation component.
-- nanoDNS-Encore: independent DNS filtering component, maintained in its own repository.
-- nanoSuite-Encore: combined installation ZIP of the exact independently qualified binaries and configurations. Not a third daemon.
+- **nanoFirewall-Encore** — independent resident route-isolation payload.
+- **nanoDNS-Encore** — independent DNS filtering payload, maintained in its own repository.
+- **nanoSuite-Encore** — packaging product containing the exact independently qualified nanoFirewall + nanoDNS bytes. It is not a third daemon.
 
-See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STRICT_ENFORCEMENT_STRATEGY.md), [offline qualification matrix](docs/OFFLINE_TEST_MATRIX.md), [native API audit](docs/NATIVE_API_AUDIT.md), [autoload contract](docs/AUTOLOAD.md), [nanoSuite status contract](docs/STATUS_CONTRACT.md), [security model](SECURITY.md), [test plan](docs/TEST_PLAN.md) and [packaging contract](docs/PACKAGING.md).
+## What is implemented
 
-## Build the diagnostic (not a firewall)
+The resident path is no longer just a policy model:
 
-Use ps5-payload-dev/sdk at the revision recorded in docs/NATIVE_API_AUDIT.md. Set PS5_PAYLOAD_SDK to the installed SDK and run make. The aggregate diagnostic inventories native symbols without invoking them, reads bounded IPv4/IPv6 PF_ROUTE snapshots, parses them fail-closed, and prints aggregate route counts without addresses. A second `nanofirewall-calibration.elf` is manual-only and read-only: it measures raw default-route getter return codes/output-change booleans without logging gateway bytes. Neither ELF is for autoload. No route mutations or privileged patches are performed. CI builds are not console evidence.
+- bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;
+- interface/address discovery without logging IP/gateway bytes;
+- explicit trusted-interface + route-prefix/address scope proof;
+- fail-closed strict planner;
+- persistent restoration tokens and route-recreation reconciliation;
+- fresh-snapshot post-mutation verification;
+- exact firmware detection from the running console;
+- singleton lock and atomic boot-bound status publication;
+- a Sony `libSceNet` Get/Del/Set adapter with exact raw-return normalization;
+- a two-layer activation gate: complete firmware-13.60 native ABI evidence **and** broader route/lifecycle qualification;
+- a resident runtime core with OBSERVE/APPLYING/VERIFYING/VERIFIED/DEGRADED/RESTORED states;
+- deterministic standalone candidate packaging and byte-preserving nanoSuite assembly;
+- host ASan/UBSan, GCC `-fanalyzer`, malformed-input/property/fault-injection tests, plus pinned PS5-SDK builds.
+
+The Sony mutation adapter exists, but **cannot bind on current `main`**: the checked-in 13.60 qualification carries no hardware evidence and no enabled capabilities.
+
+## Built artifacts
+
+Running `make` with the pinned PS5 payload SDK builds four deliberately distinct artifacts:
+
+| Artifact | Purpose | Mutates routes? | Autoload now? |
+|---|---|---:|---:|
+| `nanofirewall-diagnostic.elf` | Aggregate symbols/interfaces/FIB/route diagnostic | No | **No** |
+| `nanofirewall-calibration.elf` | Manual read-only native lifecycle/getter calibration | No | **No** |
+| `nanofirewall-runtime-candidate.elf` | Final resident architecture; current profile is mutation-locked | Gate prevents it | **No** |
+| `nanofirewall-mutation-probe-locked.elf` | One-shot hardware qualification bridge | Only after a separately reviewed read-only profile + explicit one-shot arm file | **Never autoload** |
+
+The mutation probe is built to keep it compile-checked, but it is **not uploaded as an installation artifact** and is excluded from standalone/nanoSuite packaging.
+
+## Safety boundary
+
+Current `nanofirewall.ini` defaults to `mode=observe`. In strict mode, the resident runtime refuses mutation unless:
+
+1. the actual running firmware decodes exactly to the qualified firmware;
+2. the complete native ABI profile is hardware-qualified;
+3. raw success values are known for `sceNetInit`, `sceNetTerm` and all six IPv4/IPv6 default-route Get/Del/Set operations;
+4. route snapshot, interface mapping, mutation and restoration capability evidence is present.
+
+A later production **release** additionally requires lifecycle evidence and independent external packet capture.
+
+This prevents SDK stubs, emulator behavior, guessed `0 == success`, another firmware, or a green CI run from enabling the live Sony backend.
+
+## Hardware boundary still open
+
+The remaining work cannot honestly be proven without the user's firmware-13.60 console:
+
+1. run the two read-only probes while externally isolated;
+2. review their sanitized outputs and populate the read-only probe profile;
+3. run the one-shot mutation probe under independent WAN deny to measure and restore IPv4 then IPv6;
+4. encode the exact native ABI evidence into the production qualification profile;
+5. validate resident strict mode, DHCP/RA recreation, duplicate launch, rest/resume and clean stop;
+6. capture traffic externally to establish the real route-isolation/no-WAN result;
+7. only then create a hardware-qualified standalone release/attestation and allow nanoSuite assembly.
+
+See [hardware final gate](docs/HARDWARE_FINAL_GATE.md), [test plan](docs/TEST_PLAN.md) and [security model](SECURITY.md).
+
+## Build
+
+Use `ps5-payload-dev/sdk` at the revision pinned in [NATIVE_API_AUDIT.md](docs/NATIVE_API_AUDIT.md):
+
+```sh
+export PS5_PAYLOAD_SDK=/path/to/installed/sdk
+make clean all
+```
+
+The diagnostic/calibration ELFs have CI checks that reject linked route mutators. The runtime candidate intentionally contains the dynamically resolved Sony mutator names, but the checked-in qualification gate prevents them from being opened or called.
 
 ## Scope
 
-After-exploit autoload is the intended eventual installation path. Neither component can promise isolation before exploit or during a failed activation. Current source models **route-level WAN isolation after exploit**, not a universal packet firewall. Before hardware qualification, and for protection before exploit or against paths outside the validated routing model, an independently enforced network boundary remains required.
+After-exploit autoload is the intended production installation path **after hardware qualification**. nanoFirewall cannot protect the console before the exploit/payload is active or when activation fails.
+
+Its v1 security property is **validated route-level WAN isolation while preserving explicitly proven connected LAN paths**. That is stronger than DNS blocking and covers direct-IP routed traffic, but it is not automatically equivalent to a universal packet firewall: reachable on-link destinations inside a preserved connected prefix remain reachable by design.
+
+See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STRICT_ENFORCEMENT_STRATEGY.md), [offline qualification matrix](docs/OFFLINE_TEST_MATRIX.md), [native API audit](docs/NATIVE_API_AUDIT.md), [autoload contract](docs/AUTOLOAD.md), [status contract](docs/STATUS_CONTRACT.md) and [packaging contract](docs/PACKAGING.md).
