@@ -1,10 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Resident candidate. Current checked-in qualification is intentionally
- * mutation-locked; do not autoload until the hardware gate is complete.
+ * Resident candidate. Current checked-in route and IPFW qualifications are
+ * intentionally mutation-locked; do not autoload until hardware gates pass.
  */
 #include "default_route_backend.h"
 #include "firmware.h"
+#include "ipfw_backend_ps5.h"
+#include "ipfw_qualification.h"
+#include "packet_runtime.h"
+#include "ps5_nanodns_bridge.h"
 #include "ps5_runtime_io.h"
 #include "ps5_snapshot_source.h"
 #include "qualification_gate.h"
@@ -21,6 +25,8 @@
 typedef struct {
     nf_ps5_snapshot_source snapshot;
     nf_ps5_status_context status;
+    nf_ps5_nanodns_bridge dns_bridge;
+    int dns_bridge_open;
 } app_context;
 
 static volatile sig_atomic_t g_running = 1;
@@ -30,43 +36,103 @@ static void on_signal(int signal_number) {
     g_running = 0;
 }
 
-static int collect_wrapper(void *opaque, nf_runtime_snapshot *snapshot) {
+static uint64_t monotonic_ms(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 ||
+        now.tv_sec < 0 || now.tv_nsec < 0)
+        return 0;
+    return (uint64_t)now.tv_sec * 1000u +
+           (uint64_t)now.tv_nsec / 1000000u;
+}
+
+static int collect_route_wrapper(void *opaque,
+                                 nf_runtime_snapshot *snapshot) {
     app_context *app = opaque;
     return nf_ps5_collect_snapshot(&app->snapshot, snapshot);
 }
 
-static int publish_wrapper(void *opaque,
-                           nf_controller_state state,
-                           nf_runtime_result reason,
-                           uint64_t sequence) {
+static int collect_packet_wrapper(void *opaque,
+                                  nf_packet_snapshot *snapshot) {
     app_context *app = opaque;
-    int rc = nf_ps5_publish_status(&app->status, state, reason, sequence);
+    nf_runtime_snapshot route_snapshot;
+    memset(&route_snapshot, 0, sizeof(route_snapshot));
+    if (nf_ps5_collect_snapshot(&app->snapshot, &route_snapshot) != 0)
+        return -1;
+    snapshot->routes = route_snapshot.routes;
+    snapshot->details = app->snapshot.details;
+    snapshot->route_count = route_snapshot.route_count;
+    return 0;
+}
+
+static int companion_wrapper(void *opaque) {
+    app_context *app = opaque;
+    if (!app || !app->dns_bridge_open)
+        return 0;
+    return nf_ps5_nanodns_companion_available(&app->dns_bridge);
+}
+
+static int publish_route_wrapper(void *opaque,
+                                 nf_controller_state state,
+                                 nf_runtime_result reason,
+                                 uint64_t sequence) {
+    app_context *app = opaque;
+    int rc = nf_ps5_publish_status(
+        &app->status, state, reason, sequence);
     if (rc != 0) {
-        /* Fail closed for external consumers: do not leave a previously
-         * VERIFIED heartbeat visible after publication has failed. */
         nf_ps5_status_remove(&app->status);
         return rc;
     }
-    if (rc == 0) {
-        printf("[nanofirewall] state=%s runtime=%s sequence=%llu\n",
-               nf_controller_state_name(state),
-               nf_runtime_result_name(reason),
-               (unsigned long long)sequence);
+    printf("[nanofirewall] backend=route state=%s runtime=%s sequence=%llu\n",
+           nf_controller_state_name(state),
+           nf_runtime_result_name(reason),
+           (unsigned long long)sequence);
+    return 0;
+}
+
+static int publish_packet_status(app_context *app,
+                                 nf_packet_runtime_result result,
+                                 const nf_packet_runtime *runtime,
+                                 uint64_t sequence) {
+    nf_controller_state state = NF_STATE_DEGRADED;
+    if (result == NF_PACKET_RUNTIME_OK &&
+        runtime->tx_session.state == NF_IPFW_TX_VERIFIED)
+        state = NF_STATE_VERIFIED;
+    else if (result == NF_PACKET_RUNTIME_RESTORED)
+        state = NF_STATE_RESTORED;
+
+    int rc = nf_ps5_publish_status_kind(
+        &app->status, state,
+        state == NF_STATE_VERIFIED ?
+            NF_STATUS_POLICY_PACKET_FILTER_V1 :
+            NF_STATUS_POLICY_NONE,
+        sequence);
+    if (rc != 0) {
+        nf_ps5_status_remove(&app->status);
+        return -1;
     }
-    return rc;
+
+    printf("[nanofirewall] backend=ipfw state=%s runtime=%s generation=%llu sequence=%llu\n",
+           nf_controller_state_name(state),
+           nf_packet_runtime_result_name(result),
+           (unsigned long long)runtime->tx_session.generation,
+           (unsigned long long)sequence);
+    return 0;
 }
 
 static int stub_remove(void *ctx,
                        const nf_route *route,
                        nf_restore_token *token) {
-    (void)ctx; (void)route;
+    (void)ctx;
+    (void)route;
     if (token)
         memset(token, 0, sizeof(*token));
     return NF_REMOVE_FAILED_NO_CHANGE;
 }
 
-static int stub_restore(void *ctx, const nf_restore_token *token) {
-    (void)ctx; (void)token;
+static int stub_restore(void *ctx,
+                        const nf_restore_token *token) {
+    (void)ctx;
+    (void)token;
     return -1;
 }
 
@@ -80,15 +146,273 @@ static void sleep_ms(uint32_t milliseconds) {
         .tv_sec = (time_t)(milliseconds / 1000u),
         .tv_nsec = (long)(milliseconds % 1000u) * 1000000L,
     };
-    while (g_running && nanosleep(&requested, &requested) != 0) {
+    while (g_running &&
+           nanosleep(&requested, &requested) != 0) {
         if (errno != EINTR)
             break;
     }
 }
 
+static int policy_needs_dns_bridge(
+    const nf_firewall_policy *policy) {
+    if (!policy)
+        return 0;
+    if (policy->allow_domains.count != 0)
+        return 1;
+    return strcmp(policy->companion_dns_profile, "none") != 0;
+}
+
+static void drain_dns_feed(app_context *app,
+                           nf_packet_runtime *runtime) {
+    if (!app || !runtime || !app->dns_bridge_open)
+        return;
+
+    for (unsigned i = 0; i < 64u; ++i) {
+        char hostname[NF_DOMAIN_PATTERN_MAX + 1u];
+        int received = nf_ps5_nanodns_feed_receive(
+            &app->dns_bridge, hostname);
+        if (received == 0)
+            break;
+        if (received < 0) {
+            puts("[nanofirewall] dns-feed=invalid-record");
+            break;
+        }
+
+        nf_dns_observation_result observed =
+            nf_packet_runtime_observe_dns(
+                runtime, hostname, monotonic_ms(),
+                nf_ps5_nanodns_resolve,
+                &app->dns_bridge);
+        printf("[nanofirewall] dns-observation=%s hostname=%s\n",
+               nf_dns_observation_result_name(observed),
+               hostname);
+    }
+}
+
+static int run_packet_runtime(
+    app_context *app,
+    const nf_firewall_policy *policy,
+    const nf_firmware_version *firmware) {
+    const nf_ipfw_qualification_profile *qualification =
+        nf_ipfw_qualification_current();
+
+    if (!nf_ipfw_qualification_allows_runtime(
+            qualification, firmware->major, firmware->minor)) {
+        puts("[nanofirewall] ipfw=refused-unqualified-firmware-profile");
+        return 11;
+    }
+
+    if (policy_needs_dns_bridge(policy)) {
+        if (nf_ps5_nanodns_bridge_init(
+                &app->dns_bridge, NF_PS5_DNS_FEED_PATH) != 0) {
+            puts("[nanofirewall] nanodns-bridge=init-failed");
+            return 12;
+        }
+        app->dns_bridge_open = 1;
+    }
+
+    nf_ipfw_backend_ps5 backend;
+    memset(&backend, 0, sizeof(backend));
+    backend.fd = -1;
+    nf_ipfw_backend_result opened =
+        nf_ipfw_backend_ps5_open(
+            &backend, qualification,
+            firmware->major, firmware->minor);
+    if (opened != NF_IPFW_BACKEND_OK) {
+        printf("[nanofirewall] ipfw-backend=%s\n",
+               nf_ipfw_backend_result_name(opened));
+        return 13;
+    }
+
+    nf_filter_backend_caps effective_caps =
+        qualification->filter_caps;
+    if (app->dns_bridge_open) {
+        effective_caps.capabilities |=
+            NF_FILTER_CAP_DYNAMIC_DNS_SET |
+            NF_FILTER_CAP_DNS_OBSERVATION;
+    }
+
+    nf_ipfw_tx_backend tx =
+        nf_ipfw_backend_ps5_transaction_ops(&backend);
+    nf_packet_runtime_ops ops = {
+        .collect = collect_packet_wrapper,
+        .dns_companion_available = companion_wrapper,
+        .ctx = app,
+    };
+
+    nf_packet_runtime runtime;
+    if (nf_packet_runtime_init(
+            &runtime, policy, effective_caps, 1,
+            &tx, &ops) != 0) {
+        puts("[nanofirewall] packet-runtime=init-failed");
+        nf_ipfw_backend_ps5_close(&backend);
+        return 14;
+    }
+
+    uint64_t sequence = 1;
+    nf_packet_runtime_result result =
+        nf_packet_runtime_start(&runtime, monotonic_ms());
+    (void)publish_packet_status(app, result, &runtime, sequence++);
+
+    if (result != NF_PACKET_RUNTIME_OK) {
+        printf("[nanofirewall] packet-runtime-start=%s\n",
+               nf_packet_runtime_result_name(result));
+        /*
+         * If the transaction touched managed sets, keep ownership until an
+         * explicit restore below. No silent fallback to route isolation.
+         */
+        if (!runtime.tx_session.owns_sets &&
+            !runtime.tx_session.recovery_compromised) {
+            nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);
+            return 15;
+        }
+    }
+
+    while (g_running) {
+        sleep_ms(policy->runtime.reconcile_ms);
+        if (!g_running)
+            break;
+
+        drain_dns_feed(app, &runtime);
+        result = nf_packet_runtime_tick(
+            &runtime, monotonic_ms());
+        (void)publish_packet_status(
+            app, result, &runtime, sequence++);
+
+        if (result == NF_PACKET_RUNTIME_COMPROMISED) {
+            /*
+             * Stay resident: the kernel state may be ambiguous and the
+             * process still owns the only recovery context.
+             */
+            puts("[nanofirewall] packet-runtime=compromised-staying-resident");
+        }
+    }
+
+    int exit_code = 0;
+    nf_packet_runtime_result restored =
+        nf_packet_runtime_restore(&runtime);
+    if (restored != NF_PACKET_RUNTIME_RESTORED) {
+        puts("[nanofirewall] ipfw-restore=failed-or-compromised");
+        exit_code = 16;
+    } else {
+        (void)publish_packet_status(
+            app, restored, &runtime, sequence++);
+        puts("[nanofirewall] ipfw-restore=complete");
+    }
+
+    nf_packet_runtime_fini(&runtime);
+    nf_ipfw_backend_ps5_close(&backend);
+    return exit_code;
+}
+
+static int run_route_runtime(
+    app_context *app,
+    const nf_firewall_policy *policy,
+    const nf_firmware_version *firmware) {
+    const nf_qualification_profile *qualification =
+        nf_qualification_current();
+
+    nf_backend backend = {
+        .remove_route = stub_remove,
+        .restore_route = stub_restore,
+        .verify_route_isolation = stub_verify,
+        .ctx = NULL,
+    };
+
+    nf_sony_adapter sony;
+    memset(&sony, 0, sizeof(sony));
+    nf_default_route_backend default_backend;
+    memset(&default_backend, 0, sizeof(default_backend));
+    int sony_open = 0;
+
+    if (policy->runtime.mode == NF_MODE_NO_INTERNET) {
+        if (!nf_qualification_allows_mutation(
+                qualification, firmware->major, firmware->minor)) {
+            puts("[nanofirewall] route=refused-unqualified-firmware-profile");
+            return 8;
+        }
+
+        nf_sony_adapter_result opened =
+            nf_sony_adapter_open(
+                &sony, qualification,
+                firmware->major, firmware->minor);
+        if (opened != NF_SONY_ADAPTER_OK) {
+            printf("[nanofirewall] sony-adapter=%s\n",
+                   nf_sony_adapter_result_name(opened));
+            return 6;
+        }
+        sony_open = 1;
+        default_backend.ops = nf_sony_adapter_ops(&sony);
+        default_backend.verify_route_isolation =
+            nf_ps5_verify_route_isolation;
+        default_backend.verify_ctx = &app->snapshot;
+        backend = nf_default_backend_bind(&default_backend);
+    }
+
+    nf_runtime_ops runtime_ops = {
+        .collect = collect_route_wrapper,
+        .publish = publish_route_wrapper,
+        .ctx = app,
+    };
+    nf_runtime runtime;
+    if (nf_runtime_init(
+            &runtime, &policy->runtime,
+            qualification, firmware->major, firmware->minor,
+            &backend, &runtime_ops) != 0) {
+        puts("[nanofirewall] route-runtime=init-failed");
+        if (sony_open)
+            (void)nf_sony_adapter_close(&sony);
+        return 7;
+    }
+
+    nf_runtime_result result = nf_runtime_start(&runtime);
+    if (result == NF_RUNTIME_UNQUALIFIED) {
+        if (sony_open)
+            (void)nf_sony_adapter_close(&sony);
+        return 8;
+    }
+
+    while (g_running) {
+        sleep_ms(policy->runtime.reconcile_ms);
+        if (!g_running)
+            break;
+
+        result = nf_runtime_tick(&runtime);
+        if (policy->runtime.mode == NF_MODE_OBSERVE &&
+            result != NF_RUNTIME_OBSERVE &&
+            result != NF_RUNTIME_SNAPSHOT_FAILED &&
+            result != NF_RUNTIME_STATUS_FAILED)
+            break;
+    }
+
+    int exit_code = 0;
+    if (policy->runtime.mode == NF_MODE_NO_INTERNET &&
+        (runtime.session.has_ipv4_restore ||
+         runtime.session.has_ipv6_restore ||
+         runtime.session.state == NF_STATE_VERIFIED ||
+         runtime.session.state == NF_STATE_DEGRADED)) {
+        nf_runtime_result restored =
+            nf_runtime_restore(&runtime);
+        if (restored != NF_RUNTIME_STOPPED) {
+            puts("[nanofirewall] route-restore=failed-or-compromised");
+            exit_code = 9;
+        } else {
+            puts("[nanofirewall] route-restore=complete");
+        }
+    }
+
+    if (sony_open && nf_sony_adapter_close(&sony) != 0) {
+        puts("[nanofirewall] sceNetTerm=unexpected-result");
+        if (exit_code == 0)
+            exit_code = 10;
+    }
+    return exit_code;
+}
+
 int main(void) {
     puts("nanoFirewall-Encore resident candidate");
-    puts("Current main is mutation-locked until exact firmware qualification.");
+    puts("Current main remains mutation-locked until exact firmware qualification.");
 
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
@@ -96,21 +420,6 @@ int main(void) {
         puts("[nanofirewall] policy=invalid-or-unavailable");
         nf_firewall_policy_free(&policy);
         return 2;
-    }
-    nf_config config = policy.runtime;
-
-    if (config.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
-        config.mode == NF_MODE_ALLOW_INTERNET_EXCEPT ||
-        config.mode == NF_MODE_RULES) {
-        /*
-         * Never reinterpret a selective policy as NO_INTERNET. The current
-         * qualified backend only knows whole-default-route isolation.
-         * Selective modes stay fail-closed until a separate backend is
-         * hardware-qualified for every capability the policy requires.
-         */
-        puts("[nanofirewall] selective-backend=not-qualified");
-        nf_firewall_policy_free(&policy);
-        return 11;
     }
 
     int lock_fd = -1;
@@ -128,17 +437,20 @@ int main(void) {
         nf_firewall_policy_free(&policy);
         return 4;
     }
-    printf("[nanofirewall] firmware=%u.%02u raw=0x%08x\n",
+    printf("[nanofirewall] firmware=%u.%02u raw=0x%08x mode=%d\n",
            (unsigned)firmware.major,
            (unsigned)firmware.minor,
-           raw_firmware);
+           raw_firmware,
+           (int)policy.runtime.mode);
 
     app_context app;
     memset(&app, 0, sizeof(app));
-    nf_ps5_snapshot_source_init(&app.snapshot, &policy.runtime);
-    if (nf_ps5_status_init(&app.status,
-                           NF_PS5_STATUS_PATH,
-                           policy.runtime.reconcile_ms) != 0) {
+    app.dns_bridge.feed_fd = -1;
+    nf_ps5_snapshot_source_init(
+        &app.snapshot, &policy.runtime);
+    if (nf_ps5_status_init(
+            &app.status, NF_PS5_STATUS_PATH,
+            policy.runtime.reconcile_ms) != 0) {
         puts("[nanofirewall] status=init-failed");
         nf_ps5_lock_release(&lock_fd);
         nf_firewall_policy_free(&policy);
@@ -148,125 +460,37 @@ int main(void) {
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    const nf_qualification_profile *qualification =
-        nf_qualification_current();
+    int exit_code;
+    int ipfw_ready = nf_ipfw_qualification_allows_runtime(
+        nf_ipfw_qualification_current(),
+        firmware.major, firmware.minor);
 
-    if (policy.runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
-        policy.runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT ||
-        policy.runtime.mode == NF_MODE_RULES) {
-        puts("[nanofirewall] filter_backend=not-hardware-qualified");
-        puts("[nanofirewall] policy parsed successfully; no fallback to route kill-switch.");
-        nf_ps5_status_remove(&app.status);
-        nf_ps5_lock_release(&lock_fd);
-        nf_firewall_policy_free(&policy);
-        return 11;
-    }
-
-    nf_backend backend = {
-        .remove_route = stub_remove,
-        .restore_route = stub_restore,
-        .verify_route_isolation = stub_verify,
-        .ctx = NULL,
-    };
-
-    nf_sony_adapter sony;
-    memset(&sony, 0, sizeof(sony));
-    nf_default_route_backend default_backend;
-    memset(&default_backend, 0, sizeof(default_backend));
-    int sony_open = 0;
-
-    if (policy.runtime.mode == NF_MODE_NO_INTERNET &&
-        nf_qualification_allows_mutation(
-            qualification, firmware.major, firmware.minor)) {
-        nf_sony_adapter_result opened = nf_sony_adapter_open(
-            &sony, qualification, firmware.major, firmware.minor);
-        if (opened != NF_SONY_ADAPTER_OK) {
-            printf("[nanofirewall] sony_adapter=%s\n",
-                   nf_sony_adapter_result_name(opened));
-            nf_ps5_status_remove(&app.status);
-            nf_ps5_lock_release(&lock_fd);
-            nf_firewall_policy_free(&policy);
-            return 6;
-        }
-        sony_open = 1;
-        default_backend.ops = nf_sony_adapter_ops(&sony);
-        default_backend.verify_route_isolation =
-            nf_ps5_verify_route_isolation;
-        default_backend.verify_ctx = &app.snapshot;
-        backend = nf_default_backend_bind(&default_backend);
-    }
-
-    nf_runtime_ops runtime_ops = {
-        .collect = collect_wrapper,
-        .publish = publish_wrapper,
-        .ctx = &app,
-    };
-    nf_runtime runtime;
-    if (nf_runtime_init(&runtime,
-                        &policy.runtime,
-                        qualification,
-                        firmware.major,
-                        firmware.minor,
-                        &backend,
-                        &runtime_ops) != 0) {
-        puts("[nanofirewall] runtime=init-failed");
-        if (sony_open)
-            (void)nf_sony_adapter_close(&sony);
-        nf_ps5_status_remove(&app.status);
-        nf_ps5_lock_release(&lock_fd);
-        nf_firewall_policy_free(&policy);
-        return 7;
-    }
-
-    nf_runtime_result result = nf_runtime_start(&runtime);
-    if (result == NF_RUNTIME_UNQUALIFIED) {
-        puts("[nanofirewall] strict=refused-unqualified-firmware-profile");
-        nf_ps5_status_remove(&app.status);
-        nf_ps5_lock_release(&lock_fd);
-        nf_firewall_policy_free(&policy);
-        return 8;
-    }
-
-    while (g_running) {
-        sleep_ms(policy.runtime.reconcile_ms);
-        if (!g_running)
-            break;
-
-        result = nf_runtime_tick(&runtime);
+    if (policy.runtime.mode == NF_MODE_OBSERVE) {
+        exit_code = run_route_runtime(
+            &app, &policy, &firmware);
+    } else if (policy.runtime.mode == NF_MODE_NO_INTERNET) {
         /*
-         * Never exit after a possibly successful mutation merely because
-         * verification/status failed: restoration tokens live in this
-         * process. Keep publishing DEGRADED/COMPROMISED until explicit stop.
+         * Prefer the complete packet firewall when qualified. Route
+         * isolation remains an allowed fallback only for this total-WAN-deny
+         * profile.
          */
-        if (policy.runtime.mode == NF_MODE_OBSERVE &&
-            result != NF_RUNTIME_OBSERVE &&
-            result != NF_RUNTIME_SNAPSHOT_FAILED &&
-            result != NF_RUNTIME_STATUS_FAILED) {
-            break;
-        }
+        if (ipfw_ready)
+            exit_code = run_packet_runtime(
+                &app, &policy, &firmware);
+        else
+            exit_code = run_route_runtime(
+                &app, &policy, &firmware);
+    } else {
+        /*
+         * Selective modes need real packet-rule semantics. Never reinterpret
+         * them as NO_INTERNET.
+         */
+        exit_code = run_packet_runtime(
+            &app, &policy, &firmware);
     }
 
-    int exit_code = 0;
-    if (policy.runtime.mode == NF_MODE_NO_INTERNET &&
-        (runtime.session.has_ipv4_restore ||
-         runtime.session.has_ipv6_restore ||
-         runtime.session.state == NF_STATE_VERIFIED ||
-         runtime.session.state == NF_STATE_DEGRADED)) {
-        nf_runtime_result restored = nf_runtime_restore(&runtime);
-        if (restored != NF_RUNTIME_STOPPED) {
-            puts("[nanofirewall] restore=failed-or-compromised");
-            exit_code = 9;
-        } else {
-            puts("[nanofirewall] restore=complete");
-        }
-    }
-
-    if (sony_open && nf_sony_adapter_close(&sony) != 0) {
-        puts("[nanofirewall] sceNetTerm=unexpected-result");
-        if (exit_code == 0)
-            exit_code = 10;
-    }
-
+    if (app.dns_bridge_open)
+        nf_ps5_nanodns_bridge_fini(&app.dns_bridge);
     nf_ps5_status_remove(&app.status);
     nf_ps5_lock_release(&lock_fd);
     nf_firewall_policy_free(&policy);
