@@ -9,10 +9,10 @@ Native PS5 network firewall research/runtime for exploited consoles, initially t
 The target product has three configurable production profiles:
 
 1. **NO INTERNET** — default WAN deny while preserving explicitly trusted LAN.
-2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable IP/CIDR allowlist.
-3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable IP/CIDR denylist; nanoSuite can pair this with nanoDNS-Encore's `nanodns4096.ini` for the domain-side blocklist.
+2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` / `cidr=` allowlist; a basic-web starter profile is included.
+3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` / `cidr=` denylist; a synchronized profile mirrors all 1,719 masks from nanoDNS-Encore `nanodns4096.ini`.
 
-The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. The portable policy engine is bounded to 4,096 dynamic rules and a 256 KiB INI.
+Domain rules are not frozen into static IPs: exact names use TTL-backed dynamic address sets and wildcard allow rules require DNS observation capability. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Domain and packet-rule stores are bounded to 4,096 entries and the INI to 256 KiB.
 
 See [policy modes](docs/POLICY_MODES.md).
 
@@ -40,7 +40,7 @@ The resident path is no longer just a policy model:
 - deterministic standalone candidate packaging and byte-preserving nanoSuite assembly;
 - host ASan/UBSan, GCC `-fanalyzer`, malformed-input/property/fault-injection tests, plus pinned PS5-SDK builds.
 
-The Sony mutation adapter exists, but **cannot bind on current `main`**: the checked-in 13.60 qualification carries no hardware evidence and no enabled capabilities.
+The Sony mutation adapter exists, but **cannot bind on current `main`**: the checked-in 13.60 qualification carries no hardware evidence and no enabled capabilities. Selective modes are also activation-locked until their packet-filter/DNS-observation backend is hardware-qualified; the resident refuses them rather than misapplying `NO_INTERNET`.
 
 ## Built artifacts
 
