@@ -20,6 +20,13 @@ typedef enum {
  * Encodes one semantic plan rule into FreeBSD 11.4 ip_fw_rule bytes.
  * This function does not open a socket and cannot install/delete rules.
  */
+nf_ipfw_encode_result nf_ipfw_encode_rule_ps5_set(
+    const nf_ipfw_plan_rule *plan_rule,
+    uint8_t ipfw_set,
+    uint8_t *buffer,
+    size_t capacity,
+    size_t *encoded_size);
+
 nf_ipfw_encode_result nf_ipfw_encode_rule_ps5(
     const nf_ipfw_plan_rule *plan_rule,
     uint8_t *buffer,
