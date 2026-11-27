@@ -135,10 +135,10 @@ int main(void) {
 
     app_context app;
     memset(&app, 0, sizeof(app));
-    nf_ps5_snapshot_source_init(&app.snapshot, &config);
+    nf_ps5_snapshot_source_init(&app.snapshot, &policy.runtime);
     if (nf_ps5_status_init(&app.status,
                            NF_PS5_STATUS_PATH,
-                           config.reconcile_ms) != 0) {
+                           policy.runtime.reconcile_ms) != 0) {
         puts("[nanofirewall] status=init-failed");
         nf_ps5_lock_release(&lock_fd);
         nf_firewall_policy_free(&policy);
@@ -150,6 +150,17 @@ int main(void) {
 
     const nf_qualification_profile *qualification =
         nf_qualification_current();
+
+    if (policy.runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
+        policy.runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT ||
+        policy.runtime.mode == NF_MODE_RULES) {
+        puts("[nanofirewall] filter_backend=not-hardware-qualified");
+        puts("[nanofirewall] policy parsed successfully; no fallback to route kill-switch.");
+        nf_ps5_status_remove(&app.status);
+        nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
+        return 11;
+    }
 
     nf_backend backend = {
         .remove_route = stub_remove,
@@ -164,7 +175,7 @@ int main(void) {
     memset(&default_backend, 0, sizeof(default_backend));
     int sony_open = 0;
 
-    if (config.mode == NF_MODE_STRICT &&
+    if (policy.runtime.mode == NF_MODE_NO_INTERNET &&
         nf_qualification_allows_mutation(
             qualification, firmware.major, firmware.minor)) {
         nf_sony_adapter_result opened = nf_sony_adapter_open(
@@ -192,7 +203,7 @@ int main(void) {
     };
     nf_runtime runtime;
     if (nf_runtime_init(&runtime,
-                        &config,
+                        &policy.runtime,
                         qualification,
                         firmware.major,
                         firmware.minor,
@@ -217,7 +228,7 @@ int main(void) {
     }
 
     while (g_running) {
-        sleep_ms(config.reconcile_ms);
+        sleep_ms(policy.runtime.reconcile_ms);
         if (!g_running)
             break;
 
@@ -227,7 +238,7 @@ int main(void) {
          * verification/status failed: restoration tokens live in this
          * process. Keep publishing DEGRADED/COMPROMISED until explicit stop.
          */
-        if (config.mode == NF_MODE_OBSERVE &&
+        if (policy.runtime.mode == NF_MODE_OBSERVE &&
             result != NF_RUNTIME_OBSERVE &&
             result != NF_RUNTIME_SNAPSHOT_FAILED &&
             result != NF_RUNTIME_STATUS_FAILED) {
@@ -236,7 +247,7 @@ int main(void) {
     }
 
     int exit_code = 0;
-    if (config.mode == NF_MODE_STRICT &&
+    if (policy.runtime.mode == NF_MODE_NO_INTERNET &&
         (runtime.session.has_ipv4_restore ||
          runtime.session.has_ipv6_restore ||
          runtime.session.state == NF_STATE_VERIFIED ||
