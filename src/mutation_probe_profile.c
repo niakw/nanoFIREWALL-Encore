@@ -23,7 +23,6 @@ int nf_mutation_probe_profile_ready(
            profile->firmware_minor == firmware_minor &&
            profile->evidence_id != 0 &&
            profile->init_known == 1 &&
-           profile->term_known == 1 &&
            profile->get4_known == 1 &&
            profile->get6_known == 1;
 }
