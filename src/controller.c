@@ -122,7 +122,7 @@ static int enforce_plan(nf_session *session,
 
         nf_restore_token token;
         memset(&token, 0, sizeof(token));
-        int remove_rc = backend->remove_route(backend->ctx, i, &token);
+        int remove_rc = backend->remove_route(backend->ctx, route, &token);
         if (remove_rc != NF_REMOVE_OK) {
             if (remove_rc != NF_REMOVE_FAILED_NO_CHANGE) {
                 session->recovery_compromised = 1;
