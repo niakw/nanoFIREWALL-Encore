@@ -109,8 +109,14 @@ static int enforce_plan(nf_session *session,
         memset(&token, 0, sizeof(token));
         int remove_rc = backend->remove_route(backend->ctx, i, &token);
         if (remove_rc != NF_REMOVE_OK) {
-            if (remove_rc != NF_REMOVE_FAILED_NO_CHANGE)
+            if (remove_rc != NF_REMOVE_FAILED_NO_CHANGE) {
                 session->recovery_compromised = 1;
+                /* A backend may still provide pre-mutation restoration data
+                 * for an ambiguous native result. Preserve it for explicit
+                 * recovery, but never clear the compromised flag here. */
+                if (token_valid(&token))
+                    (void)remember_token(session, route->family, &token);
+            }
             session->state = NF_STATE_DEGRADED;
             result->state = session->state;
             return -1;
