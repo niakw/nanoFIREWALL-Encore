@@ -10,7 +10,8 @@
 
 typedef enum {
     NF_STATUS_POLICY_NONE = 0,
-    NF_STATUS_POLICY_ROUTE_ISOLATION_V1 = 1
+    NF_STATUS_POLICY_ROUTE_ISOLATION_V1 = 1,
+    NF_STATUS_POLICY_PACKET_FILTER_V1 = 2
 } nf_status_policy_kind;
 
 typedef struct {
