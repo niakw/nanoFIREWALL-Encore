@@ -13,9 +13,13 @@
 
 typedef enum {
     NF_MODE_OBSERVE = 0,
-    NF_MODE_STRICT = 1,
-    NF_MODE_RULES = 2
+    NF_MODE_NO_INTERNET = 1,
+    NF_MODE_BLOCK_INTERNET_EXCEPT = 2,
+    NF_MODE_ALLOW_INTERNET_EXCEPT = 3,
+    NF_MODE_RULES = 4
 } nf_mode;
+
+#define NF_MODE_STRICT NF_MODE_NO_INTERNET
 
 typedef struct {
     nf_mode mode;
