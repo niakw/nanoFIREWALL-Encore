@@ -11,6 +11,8 @@ nf_verify_result nf_verify_isolated_snapshot(
         return NF_VERIFY_OK;
     case NF_PLAN_INCOMPLETE_INVENTORY:
         return NF_VERIFY_INCOMPLETE;
+    case NF_PLAN_INCONSISTENT_FAMILY_STATE:
+        return NF_VERIFY_INCONSISTENT_FAMILY_STATE;
     case NF_PLAN_UNSUPPORTED_ROUTING_DOMAIN:
         return NF_VERIFY_UNSUPPORTED_ROUTING_DOMAIN;
     case NF_PLAN_UNTRUSTED_CONNECTED_ROUTE:
@@ -28,6 +30,8 @@ const char *nf_verify_result_name(nf_verify_result result) {
     switch (result) {
     case NF_VERIFY_OK: return "OK";
     case NF_VERIFY_INCOMPLETE: return "INCOMPLETE";
+    case NF_VERIFY_INCONSISTENT_FAMILY_STATE:
+        return "INCONSISTENT_FAMILY_STATE";
     case NF_VERIFY_WAN_PATH_PRESENT: return "WAN_PATH_PRESENT";
     case NF_VERIFY_UNSAFE_CONNECTED_PATH: return "UNSAFE_CONNECTED_PATH";
     case NF_VERIFY_UNSUPPORTED_ROUTING_DOMAIN:
