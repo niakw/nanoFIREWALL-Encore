@@ -16,7 +16,7 @@ The goal is WAN isolation while retaining explicitly trusted LAN paths after exp
 
 ## Primary v1 model
 
-1. Build a complete bounded route inventory for every active family.
+1. Build complete bounded IPv4 and IPv6 route inventories plus a complete interface-address inventory. Derive active families from those observations; never accept caller-supplied `IPv4 active` / `IPv6 active` as proof. The routing-domain count must also be known.
 2. Refuse enforcement if there are unsupported address families, route data contradicts the declared active-family state, unknown routes, untrusted connected paths, connected routes whose parsed prefix is not independently correlated with an address actually assigned to the same trusted route interface, multiple routing domains, multiple defaults per family, or any specific gateway escape. Interface name trust alone is insufficient. Private address bytes are used only to construct route-specific scope evidence and never enter the public policy/log representation.
 3. Capture the exact default gateway restoration state before each deletion.
 4. Delete the IPv4 and IPv6 default routes through validated native config calls.
