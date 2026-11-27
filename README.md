@@ -1,12 +1,24 @@
 # nanoFirewall-Encore
 
-Native **route-level WAN isolation** for exploited PS5 consoles, initially targeting firmware **13.60**. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
+Native PS5 network firewall research/runtime for exploited consoles, initially targeting firmware **13.60**. The policy engine is designed like a conventional firewall (ordered rules plus default policies); route isolation remains one enforcement backend/profile, not the whole product. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
 
 **Current status (2026-11-27): the software/offline implementation is complete enough for hardware qualification, but the checked-in firmware profile is deliberately mutation-locked. There is no hardware-qualified firewall release yet. Do not autoload any artifact from current `main`.**
 
+## User policy modes
+
+The target product has three configurable production profiles:
+
+1. **NO INTERNET** — default WAN deny while preserving explicitly trusted LAN.
+2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable IP/CIDR allowlist.
+3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable IP/CIDR denylist; nanoSuite can pair this with nanoDNS-Encore's `nanodns4096.ini` for the domain-side blocklist.
+
+The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. The portable policy engine is bounded to 4,096 dynamic rules and a 256 KiB INI.
+
+See [policy modes](docs/POLICY_MODES.md).
+
 ## Products
 
-- **nanoFirewall-Encore** — independent resident route-isolation payload.
+- **nanoFirewall-Encore** — independent resident firewall payload with pluggable enforcement backends.
 - **nanoDNS-Encore** — independent DNS filtering payload, maintained in its own repository.
 - **nanoSuite-Encore** — packaging product containing the exact independently qualified nanoFirewall + nanoDNS bytes. It is not a third daemon.
 
