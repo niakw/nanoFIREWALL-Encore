@@ -11,6 +11,18 @@ jobs:
       - uses: actions/checkout@v7
       - name: Python contract and packaging tests
         run: python3 -m unittest discover -s tests -v
+      - name: GCC static analyzer on portable core
+        run: |
+          mkdir -p /tmp/nf-analyzer
+          for src in \
+            src/policy.c src/controller.c src/route_snapshot.c \
+            src/default_route_backend.c src/interface_trust.c src/config.c \
+            src/interface_identity.c src/local_scope.c src/status_wire.c \
+            src/verify_snapshot.c src/scope_builder.c src/environment_builder.c \
+            src/interface_addresses.c; do
+            gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -I src \
+              -c "$src" -o "/tmp/nf-analyzer/$(basename "$src" .c).o"
+          done
       - name: Native policy tests with sanitizers
         run: |
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
