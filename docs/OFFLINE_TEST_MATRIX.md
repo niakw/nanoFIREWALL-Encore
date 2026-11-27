@@ -15,6 +15,8 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Persistent restoration-token tests | Yes | Route restoration does not depend on stale snapshot indexes |
 | 1,000 route-recreation stress | Yes | Recreated default routes replace stale restoration state without token accumulation |
 | Normalized IPv4/IPv6 default-route backend fakes | Yes | Gateway bytes and Sony interface identity survive remove→explicit-restore round trips |
+| Live getifaddrs address/prefix evidence | Yes | Address families and contiguous interface prefixes are collected privately; diagnostic emits counts only, no addresses |
+| Exact route-prefix/interface-prefix scope matching | Yes | A trusted connected route is rejected when its prefix is broader/different from the actual interface prefix; matching address choice is deterministic |
 | Interface name/Sony-id/PF_ROUTE-ifindex bijection tests | Yes | Namespace collisions and missing mappings fail closed |
 | Firewall config parser + 20,000 malformed cases | Yes | Unknown/duplicate/embedded-NUL policy cannot silently change strict behavior |
 | End-to-end strict pipeline | Yes | Config → identity → local scope/trust → policy → controller → backend reaches VERIFIED only on a complete safe model |
@@ -31,6 +33,6 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Zero WAN packets | **No** | Requires independent external packet capture |
 | Shutdown/rest/autoload stability | **No** | Requires hardware |
 
-The project must never turn a green offline matrix into a claim of WAN isolation. A console test should be the final hardware qualification stage, not the place where basic policy bugs are discovered.
+Current offline gate is green on `main`: host sanitizers/contract tests and the pinned PS5 SDK build both pass. The project must never turn this green offline matrix into a claim of WAN isolation. A console test should be the final hardware qualification stage, not the place where basic policy bugs are discovered.
 
 - Strict connected-route preservation now requires route-specific prefix/address correlation on the configured interface; interface name trust alone cannot produce `VERIFIED`.
