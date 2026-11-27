@@ -36,5 +36,22 @@ class MutationProbeSafetyTests(unittest.TestCase):
         self.assertIn("read-only-firmware-probes-not-for-autoload", workflow)
         self.assertIn("mutation-locked-runtime-candidate-not-for-autoload", workflow)
 
+    def test_runtime_and_sony_constructor_both_gate_live_mutators(self):
+        runtime = (ROOT / "src" / "runtime_main.c").read_text()
+        adapter = (ROOT / "src" / "sony_adapter.c").read_text()
+        gate = (ROOT / "src" / "qualification_gate.c").read_text()
+
+        self.assertLess(
+            runtime.index("nf_qualification_allows_mutation"),
+            runtime.index("nf_sony_adapter_open"),
+        )
+        self.assertLess(
+            adapter.index("nf_qualification_allows_mutation"),
+            adapter.index('dlopen("libSceNet.sprx"'),
+        )
+        self.assertIn(".capabilities = 0", gate)
+        self.assertIn(".evidence_id = 0", gate)
+        self.assertNotIn(".hardware_qualified = 1", gate)
+
 if __name__ == "__main__":
     unittest.main()
