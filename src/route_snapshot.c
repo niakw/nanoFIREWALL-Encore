@@ -37,12 +37,26 @@ static int layout_valid(const nf_route_wire_layout *l) {
         l->rta_gateway == 0 || (l->rta_gateway & (l->rta_gateway - 1)) != 0 ||
         l->rta_netmask == 0 || (l->rta_netmask & (l->rta_netmask - 1)) != 0)
         return 0;
+    if (l->rta_dst == l->rta_gateway ||
+        l->rta_dst == l->rta_netmask ||
+        l->rta_gateway == l->rta_netmask)
+        return 0;
+    uint32_t required =
+        l->rta_dst | l->rta_gateway | l->rta_netmask;
+    if ((l->rta_known_mask & required) != required)
+        return 0;
+    if (l->af_ipv4 == 0 || l->af_ipv6 == 0 ||
+        l->af_ipv4 == l->af_ipv6)
+        return 0;
     return 1;
 }
 
 static int detail_layout_valid(const nf_route_wire_layout *l) {
     if (!layout_valid(l) || l->ipv4_addr_offset < 2 ||
         l->ipv6_addr_offset < 2 || l->rtf_host == 0)
+        return 0;
+    if (l->ipv4_addr_offset > UINT8_MAX - 4u ||
+        l->ipv6_addr_offset > UINT8_MAX - 16u)
         return 0;
     return 1;
 }
