@@ -12,6 +12,7 @@
 #include <ps5/kernel.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <sys/socket.h>
 #include <net/route.h>
 #include <netinet/in.h>
 #include <stddef.h>
@@ -19,7 +20,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
@@ -217,18 +217,22 @@ int main(void) {
     }
 
     uint32_t gateway4=0xa5a5a5a5u;
-    uint8_t gateway6[16]; memset(gateway6,0xa5,sizeof(gateway6));
+    uint8_t gateway6[16];
+    uint8_t sentinel6[16];
+    memset(gateway6,0xa5,sizeof(gateway6));
+    memset(sentinel6,0xa5,sizeof(sentinel6));
     int get4_raw=sceNetConfigGetDefaultRoute(&gateway4);
     int get6_raw=sceNetConfigGetDefaultRoute6(gateway6);
     default_state before4,before6;
     if(get4_raw!=profile->get4_success_raw ||
        get6_raw!=profile->get6_success_raw ||
        gateway4==0xa5a5a5a5u ||
-       memcmp(gateway6,(uint8_t[16]){[0 ... 15]=0xa5},16)==0 ||
+       memcmp(gateway6,sentinel6,16)==0 ||
        read_default_state(AF_INET,&before4)!=0 || before4.defaults!=1 ||
        read_default_state(AF_INET6,&before6)!=0 || before6.defaults!=1) {
         puts("probe=LOCKED reason=read-only-preflight-mismatch");
         (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        memset(sentinel6,0,sizeof(sentinel6));
         dlclose(module); return 9;
     }
 
@@ -302,6 +306,7 @@ int main(void) {
 
     memset(&gateway4,0,sizeof(gateway4));
     memset(gateway6,0,sizeof(gateway6));
+    memset(sentinel6,0,sizeof(sentinel6));
     dlclose(module);
     return term_raw==profile->term_success_raw ? 0 : 16;
 }
