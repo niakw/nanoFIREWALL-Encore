@@ -32,9 +32,13 @@ class IpfwBackendSafetyTests(unittest.TestCase):
             self.assertIsNone(re.search(r"\bsetsockopt\s*\(",source),str(path))
             self.assertIsNone(re.search(r"\bsocket\s*\(",source),str(path))
 
-    def test_backend_uses_only_ipfw3_control_plane(self):
+    def test_backend_uses_direction_correct_ipfw3_control_plane(self):
         self.assertIn("getsockopt(fd, IPPROTO_IP, IP_FW3",self.source)
-        self.assertNotIn("setsockopt(",self.source)
+        self.assertIn("setsockopt(fd, IPPROTO_IP, IP_FW3",self.source)
+        self.assertIn("static int ctl3_get",self.source)
+        self.assertIn("static int ctl3_set",self.source)
+        self.assertIn("return ctl3_set(backend->fd, request, request_size);",
+                      self.source)
         self.assertNotIn("IP_FW_FLUSH",self.source)
 
 if __name__=="__main__":
