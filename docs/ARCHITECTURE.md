@@ -7,9 +7,13 @@ Prioritize native Sony networking interfaces (libSceNet, libSceNetCtl), not kern
 nanoFirewall-Encore owns route/isolation policy, lifecycle, state, tests and standalone ELF. nanoDNS-Encore owns its current 124 mandatory patterns, resolver and standalone ELF; no duplicated source. nanoSuite-Encore is a packaging product: byte-identical independently released ELFs/INIs, version pair and SHA-256 manifest. No third process or shared writable configuration. Initially keep the suite packaging in this repository; separate distribution repository only if needed.
 
 ## Policy modes
-- observe: resident mode; executes the complete snapshot/classification pipeline continuously but performs no mutations.
-- strict: remove validated routed-WAN paths for IPv4 and IPv6, preserving explicitly identified connected LAN and loopback. No public-DNS exception is created. Reject ambiguous network snapshots. This is a route-isolation policy, not a packet-filter guarantee; on-link destinations inside the preserved connected prefix remain reachable by design.
-- allowlist: deferred; explicit destinations only, no automatic IP grants from DNS answers (shared CDNs/rebinding). Requires independently verified enforcement.
+- `observe`: development/qualification only; no mutations.
+- `no_internet` (legacy alias `strict`): deny WAN by default while preserving explicitly trusted/proven LAN. Route-isolation may be used as a fallback backend for this one profile.
+- `block_internet_except`: deny WAN by default; explicit IP/CIDR allowlist.
+- `allow_internet_except`: allow WAN by default; explicit IP/CIDR denylist. In nanoSuite, `companion_dns_profile=nanodns4096` delegates the domain blocklist to nanoDNS-Encore.
+- `rules`: advanced ordered rules with explicit default policies, protocol, ports, CIDRs and optional interface selection.
+
+The firewall policy model is backend-independent. A backend must advertise every required capability and a policy is rejected if any rule cannot be represented. Domain names are not converted to permanent firewall IPs; nanoDNS owns name policy, nanoFirewall owns network-flow policy.
 
 Do not treat RFC1918 or ULA prefixes as automatically local: trust only identified directly connected networks and explicitly approved LAN paths. Consider alternative routes, on-link public addresses, multiple interfaces, VPNs, proxies and all routing domains. Default route deletion alone is insufficient.
 
