@@ -77,6 +77,11 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./scope-builder-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/interface_addresses.c tests/test_interface_addresses.c \
+            -o interface-address-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./interface-address-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/route_snapshot.c src/interface_trust.c src/scope_builder.c \
             src/local_scope.c src/policy.c src/verify_snapshot.c src/controller.c \
             tests/test_raw_route_pipeline.c -o raw-route-pipeline-tests
