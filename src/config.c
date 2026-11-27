@@ -145,6 +145,8 @@ nf_config_result nf_config_parse(const char *text, size_t length,
                 candidate.mode = NF_MODE_OBSERVE;
             else if (strcmp(value, "strict") == 0)
                 candidate.mode = NF_MODE_STRICT;
+            else if (strcmp(value, "rules") == 0)
+                candidate.mode = NF_MODE_RULES;
             else
                 result = NF_CONFIG_BAD_MODE;
             if (result == NF_CONFIG_OK)
