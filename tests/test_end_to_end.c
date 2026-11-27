@@ -98,11 +98,11 @@ static void complete_strict_flow_roundtrips_exact_state(void) {
     prepare_interfaces(&config,ids,meta,trusted,&trusted_count);
 
     nf_route routes[]={
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,0,0},
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,0,0},
-        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1},
-        {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,0,0},
-        {NF_AF_IPV6,NF_ROUTE_DEFAULT,7,0,1},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,0,0,0},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,0,0,0},
+        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1,0},
+        {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,0,0,0},
+        {NF_AF_IPV6,NF_ROUTE_DEFAULT,7,0,1,0},
     };
     assert(nf_apply_interface_trust(
         routes,5,meta,2,trusted,trusted_count)==NF_TRUST_OK);
@@ -155,9 +155,9 @@ static void untrusted_second_interface_blocks_before_mutation(void) {
     meta[2]=(nf_interface_meta){11,1,1,0,0};
 
     nf_route routes[]={
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,0,0},
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,11,0,0},
-        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,0,0,0},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,11,0,0,0},
+        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1,0},
     };
     assert(nf_apply_interface_trust(
         routes,3,meta,3,trusted,trusted_count)==NF_TRUST_OK);
@@ -198,8 +198,8 @@ static void verification_failure_stays_fail_closed(void) {
     prepare_interfaces(&config,ids,meta,trusted,&trusted_count);
 
     nf_route routes[]={
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,0,0},
-        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,0,0,0},
+        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1,0},
     };
     assert(nf_apply_interface_trust(
         routes,2,meta,2,trusted,trusted_count)==NF_TRUST_OK);
