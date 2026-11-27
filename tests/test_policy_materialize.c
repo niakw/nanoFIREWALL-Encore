@@ -95,6 +95,37 @@ static void dynamic_domain_ips_are_denied_only_while_live(void) {
     nf_dynamic_ipset_free(&set);nf_firewall_policy_free(&p);
 }
 
+static void domain_allowlist_keeps_only_nanodns_udp_upstreams_reachable(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=block_internet_except\n"
+        "companion_dns_profile=nanodns\ntrusted_interface=eth0\n"
+        "[allowlist]\ndomain=example.com\n");
+    nf_route route={NF_AF_IPV4,NF_ROUTE_CONNECTED,7,1,0,1};
+    nf_route_network_detail detail={.prefix_length=24,.valid=1};
+    uint8_t net[4]={192,168,1,0};memcpy(detail.network,net,4);
+
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,&route,&detail,1,NULL,0,&out)==
+           NF_MATERIALIZE_OK);
+
+    nf_flow f={0};
+    f.direction=NF_DIR_OUT;f.family=NF_RULE_AF_IPV4;
+    uint8_t control_d[4]={76,76,2,0};
+    memcpy(f.destination,control_d,4);
+    f.protocol=NF_PROTO_UDP;f.destination_port=53;
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+
+    f.protocol=NF_PROTO_TCP;f.destination_port=443;
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+
+    uint8_t arbitrary[4]={8,8,8,8};
+    memcpy(f.destination,arbitrary,4);
+    f.protocol=NF_PROTO_UDP;f.destination_port=53;
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+
+    nf_rule_set_free(&out);nf_firewall_policy_free(&p);
+}
+
 static void advanced_rules_are_not_rewritten_by_implicit_lan(void) {
     nf_firewall_policy p=parse(
         "[firewall]\nmode=rules\ndefault_in=deny\ndefault_out=allow\n"
@@ -125,6 +156,7 @@ int main(void) {
     trusted_lan_precedes_default_deny();
     dynamic_domain_ips_are_allowed_only_while_live();
     dynamic_domain_ips_are_denied_only_while_live();
+    domain_allowlist_keeps_only_nanodns_udp_upstreams_reachable();
     advanced_rules_are_not_rewritten_by_implicit_lan();
     unproven_local_prefix_fails_closed();
     puts("policy materializer tests: PASS");
