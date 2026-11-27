@@ -36,9 +36,7 @@ No future nanoSuite UI/documentation may present a successful autoload sequence 
 
 Standalone nanoDNS must keep working without nanoFirewall. Standalone nanoFirewall must not depend on nanoDNS.
 
-For the combined suite, a future **read-only local status contract** may allow nanoDNS or a status viewer to report that firewall state is VERIFIED/DEGRADED/ABSENT. That contract must not silently change standalone behavior, grant network access, or treat a stale file as current state. It needs boot/session identity, monotonic freshness and explicit schema/versioning before implementation.
-
-Until such a contract is implemented and hardware-qualified, the operator verifies nanoFirewall state separately.
+The repository now contains a **portable draft read-only status contract** in [STATUS_CONTRACT.md](STATUS_CONTRACT.md) and `src/status_wire.*`. It binds records to boot identity, a live writer PID and monotonic freshness, and rejects corrupt/stale records. It is not yet wired to file I/O or nanoDNS and is not hardware-qualified. Until that integration is explicitly completed, the operator still verifies nanoFirewall state separately.
 
 ## No automatic autoload edits
 
