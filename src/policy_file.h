@@ -5,11 +5,17 @@
 #include "rule_engine.h"
 #include <stddef.h>
 
+#define NF_POLICY_DNS_PROFILE_MAX 63u
+
 typedef struct {
     nf_config runtime;
     nf_rule_set filters;
+    char companion_dns_profile[NF_POLICY_DNS_PROFILE_MAX + 1u];
+    size_t allowlist_count;
+    size_t denylist_count;
     unsigned default_in_explicit:1;
     unsigned default_out_explicit:1;
+    unsigned dns_profile_explicit:1;
 } nf_firewall_policy;
 
 typedef enum {
@@ -27,7 +33,9 @@ typedef enum {
     NF_POLICY_FILE_TOO_MANY_INTERFACES,
     NF_POLICY_FILE_BAD_RECONCILE,
     NF_POLICY_FILE_BAD_RULE,
+    NF_POLICY_FILE_BAD_DNS_PROFILE,
     NF_POLICY_FILE_RULES_REQUIRE_DEFAULTS,
+    NF_POLICY_FILE_MODE_LIST_MISMATCH,
     NF_POLICY_FILE_STRICT_WITHOUT_LAN,
     NF_POLICY_FILE_OOM
 } nf_policy_file_result;
