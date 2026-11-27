@@ -166,7 +166,7 @@ nf_route_parse_result nf_parse_route_snapshot(
         nf_route_kind kind;
         if (is_default)
             kind = NF_ROUTE_DEFAULT;
-        else if ((flags & layout->rtf_gateway) != 0 || gateway.data)
+        else if ((flags & layout->rtf_gateway) != 0)
             kind = NF_ROUTE_GATEWAY_SPECIFIC;
         else
             kind = NF_ROUTE_CONNECTED;
