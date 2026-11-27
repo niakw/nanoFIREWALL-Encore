@@ -16,7 +16,7 @@ The contract binds status to:
 - the firewall controller state;
 - checksum/integrity of the fixed wire record.
 
-A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, and the writer PID is still alive. It must separately require `state == VERIFIED` for a strict-suite display.
+A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, has a nonzero sequence strictly greater than the last accepted sequence, and the writer PID is still alive. `nf_status_validate()` now requires the previous accepted sequence and rejects replay/equality. It must separately require `state == VERIFIED` for a strict-suite display.
 
 ## Boot identity evidence
 
@@ -30,7 +30,7 @@ This is stronger evidence than an assumed clock, but nanoFirewall will still val
 
 The record carries boot seconds/useconds, writer PID, controller state, monotonic milliseconds, sequence and heartbeat interval. It deliberately contains **no addresses, routes, domains or secrets**.
 
-CRC32 is corruption detection only. A privileged local process can forge the file; the contract is not designed to defend against a compromised console.
+CRC32 is corruption detection only. A privileged local process can forge the file; the contract is not designed to defend against a compromised console. Sequence validation detects stale/replayed records from the same boot and writer lifecycle; it is not cryptographic anti-replay against a privileged forger.
 
 ## Publication semantics (future runtime)
 
