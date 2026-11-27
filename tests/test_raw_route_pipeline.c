@@ -4,6 +4,7 @@
 #include "../src/local_scope.h"
 #include "../src/verify_snapshot.h"
 #include "../src/controller.h"
+#include "../src/environment_builder.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -67,6 +68,8 @@ static size_t message(uint8_t *out,uint8_t family,const uint8_t *network,
 typedef struct {
     nf_route *routes;
     size_t count;
+    const nf_interface_address_record *addresses;
+    size_t address_count;
     uint8_t removed[8];
     size_t remove_calls;
 } fake_runtime;
@@ -92,7 +95,11 @@ static int verify_no_wan(void *opaque) {
     nf_route fresh[8]; size_t n=0;
     for(size_t i=0;i<ctx->count;++i)
         if(!ctx->removed[i]) fresh[n++]=ctx->routes[i];
-    nf_environment env={1,1,1,1,0};
+    nf_environment env;
+    if (nf_build_environment(
+            fresh,n,ctx->addresses,ctx->address_count,
+            1,1,1,1,&env)!=NF_ENV_BUILD_OK)
+        return 0;
     return nf_verify_isolated_snapshot(&env,fresh,n)==NF_VERIFY_OK ? 1 : 0;
 }
 
@@ -131,11 +138,17 @@ int main(void) {
     assert(nf_apply_local_scope_evidence(
         routes,count,evidence,evidence_count)==NF_SCOPE_OK);
 
-    nf_environment env={1,1,1,1,0}; nf_plan_summary summary={0};
+    nf_environment env; nf_plan_summary summary={0};
+    assert(nf_build_environment(
+        routes,count,addresses,2,1,1,1,1,&env)==NF_ENV_BUILD_OK);
+    assert(env.ipv4_active && env.ipv6_active);
     assert(nf_plan_strict(&env,routes,count,&summary)==NF_PLAN_OK);
     assert(summary.remove_routes==2);
 
-    fake_runtime runtime={.routes=routes,.count=count};
+    fake_runtime runtime={
+        .routes=routes,.count=count,
+        .addresses=addresses,.address_count=2
+    };
     nf_backend backend={remove_route,restore_route,verify_no_wan,&runtime};
     nf_session session; nf_session_init(&session);
     nf_controller_result result;
