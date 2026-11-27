@@ -20,7 +20,7 @@ jobs:
             src/interface_identity.c src/local_scope.c src/status_wire.c \
             src/verify_snapshot.c src/scope_builder.c src/environment_builder.c \
             src/interface_addresses.c src/native_abi_gate.c src/qualification_gate.c \
-            src/runtime_core.c src/sony_adapter.c src/snapshot_prepare.c; do
+            src/runtime_core.c src/sony_adapter.c src/snapshot_prepare.c src/firmware.c; do
             gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -I src \
               -c "$src" -o "/tmp/nf-analyzer/$(basename "$src" .c).o"
           done
@@ -131,6 +131,10 @@ jobs:
             src/environment_builder.c src/snapshot_prepare.c \
             tests/test_snapshot_prepare.c -o snapshot-prepare-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./snapshot-prepare-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/firmware.c tests/test_firmware.c -o firmware-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./firmware-tests
 
   ps5:
     runs-on: ubuntu-24.04
@@ -155,10 +159,11 @@ jobs:
             sceNetConfigSetDefaultRoute sceNetConfigSetDefaultRoute6 \
             sceNetConfigAddRoute sceNetConfigAddRoute6 \
             sceNetConfigDelRoute sceNetConfigDelRoute6 \
-            sceNetAllocateAllRouteInfo sceNetSysctl sceNetGetNameToIndex; do
+            sceNetAllocateAllRouteInfo sceNetSysctl sceNetGetNameToIndex \
+            sceNetInit sceNetTerm; do
             grep -Fq ".global $symbol" sdk/sce_stubs/libSceNet.c
           done
-      - name: Build read-only PS5 diagnostic and policy core
+      - name: Build probes and mutation-locked resident candidate
         run: make clean all
       - name: Prove read-only ELFs have no linked network-mutator imports
         shell: bash
@@ -178,4 +183,14 @@ jobs:
           path: |
             nanofirewall-diagnostic.elf
             nanofirewall-calibration.elf
+          if-no-files-found: error
+      - name: Prove checked-in runtime qualification is locked
+        run: |
+          grep -Fq '.capabilities = 0' src/qualification_gate.c
+          grep -Fq '.evidence_id = 0' src/qualification_gate.c
+          ! grep -Fq '.hardware_qualified = 1' src/qualification_gate.c
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mutation-locked-runtime-candidate-not-for-autoload
+          path: nanofirewall-runtime-candidate.elf
           if-no-files-found: error
