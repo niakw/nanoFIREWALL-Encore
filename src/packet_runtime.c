@@ -209,13 +209,19 @@ nf_dns_observation_result nf_packet_runtime_observe_dns(
     uint64_t now_ms,
     nf_dns_resolve_fn resolver,
     void *resolver_ctx) {
-    if (!runtime || !runtime->policy ||
-        runtime->policy->runtime.mode !=
-            NF_MODE_BLOCK_INTERNET_EXCEPT)
+    if (!runtime || !runtime->policy)
+        return NF_DNS_OBSERVATION_NOT_ALLOWED;
+
+    const nf_domain_list *domains = NULL;
+    if (runtime->policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT)
+        domains = &runtime->policy->allow_domains;
+    else if (runtime->policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT)
+        domains = &runtime->policy->deny_domains;
+    else
         return NF_DNS_OBSERVATION_NOT_ALLOWED;
 
     return nf_dns_observation_apply(
-        &runtime->policy->allow_domains,
+        domains,
         hostname,
         now_ms,
         resolver,
