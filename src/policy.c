@@ -82,7 +82,7 @@ nf_plan_result nf_plan_strict(const nf_environment *env,
     }
 
     if (local.external_routes == 0)
-        return NF_PLAN_NO_WAN_PATH_FOUND;
+        return NF_PLAN_NO_ROUTED_WAN_PATH_FOUND;
 
     if (summary)
         *summary = local;
@@ -100,7 +100,7 @@ const char *nf_plan_result_name(nf_plan_result result) {
     case NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE: return "UNSUPPORTED_EXTERNAL_ROUTE";
     case NF_PLAN_UNSUPPORTED_ROUTING_DOMAIN: return "UNSUPPORTED_ROUTING_DOMAIN";
     case NF_PLAN_MULTIPLE_DEFAULTS: return "MULTIPLE_DEFAULTS";
-    case NF_PLAN_NO_WAN_PATH_FOUND: return "NO_WAN_PATH_FOUND";
+    case NF_PLAN_NO_ROUTED_WAN_PATH_FOUND: return "NO_WAN_PATH_FOUND";
     default: return "UNKNOWN";
     }
 }
