@@ -30,7 +30,7 @@ typedef enum {
 } nf_dns_observation_result;
 
 nf_dns_observation_result nf_dns_observation_apply(
-    const nf_domain_list *allow_domains,
+    const nf_domain_list *domains,
     const char *observed_hostname,
     uint64_t now_ms,
     nf_dns_resolve_fn resolver,
