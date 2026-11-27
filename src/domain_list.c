@@ -94,6 +94,80 @@ nf_domain_result nf_domain_list_add(nf_domain_list *list,
     return NF_DOMAIN_OK;
 }
 
+
+static int normalize_domain_name(const char *domain,
+                                 char out[NF_DOMAIN_PATTERN_MAX + 1u]) {
+    if (!domain || !out)
+        return 0;
+    size_t length = strlen(domain);
+    while (length && domain[length - 1u] == '.')
+        --length;
+    if (length == 0 || length > NF_DOMAIN_PATTERN_MAX)
+        return 0;
+
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char ch = (unsigned char)domain[i];
+        if (isalnum(ch))
+            out[i] = (char)tolower(ch);
+        else if (ch == '.' || ch == '-' || ch == '_')
+            out[i] = (char)ch;
+        else
+            return 0;
+    }
+    out[length] = '\0';
+    if (out[0] == '.' || out[length - 1u] == '.')
+        return 0;
+    return 1;
+}
+
+static int star_match(const char *pattern, const char *value) {
+    const char *star = NULL;
+    const char *retry = NULL;
+
+    while (*value) {
+        if (*pattern == '*') {
+            star = pattern++;
+            retry = value;
+            continue;
+        }
+        if (*pattern == *value) {
+            ++pattern;
+            ++value;
+            continue;
+        }
+        if (!star)
+            return 0;
+        pattern = star + 1;
+        value = ++retry;
+    }
+
+    while (*pattern == '*')
+        ++pattern;
+    return *pattern == '\0';
+}
+
+int nf_domain_list_match(const nf_domain_list *list,
+                         const char *domain,
+                         size_t *matched_index) {
+    if (matched_index)
+        *matched_index = SIZE_MAX;
+    if (!list || !domain)
+        return 0;
+
+    char normalized[NF_DOMAIN_PATTERN_MAX + 1u];
+    if (!normalize_domain_name(domain, normalized))
+        return 0;
+
+    for (size_t i = 0; i < list->count; ++i) {
+        if (star_match(list->items[i], normalized)) {
+            if (matched_index)
+                *matched_index = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 const char *nf_domain_result_name(nf_domain_result result) {
     switch (result) {
     case NF_DOMAIN_OK: return "OK";
