@@ -65,6 +65,18 @@ def review_readonly(diagnostic_path: str, calibration_path: str) -> dict[str, An
             "defaults": values[2], "connected": values[3],
         }
 
+        scope = one(
+            rf"^route_scope={family} connected=(\\d+) matchable=(\\d+) "
+            rf"unmatched=(\\d+) addresses_logged=0$",
+            diagnostic, f"{family} connected-route scope", re.M)
+        scope_connected, matchable, unmatched = map(int, scope.groups())
+        if scope_connected != values[3]:
+            raise ValueError(f"{family}: route/scope connected counts disagree")
+        if unmatched != 0 or matchable != scope_connected:
+            raise ValueError(
+                f"{family}: connected routes are not all scope-correlatable")
+        route_counts[family.lower()]["scope_matchable"] = matchable
+
     interface_lines = re.findall(
         r"^interface name=([A-Za-z0-9_.-]+) index=(\d+) "
         r"up=([01]) loopback=([01]) point_to_point=([01])$",
