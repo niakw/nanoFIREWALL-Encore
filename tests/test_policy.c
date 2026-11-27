@@ -54,6 +54,12 @@ static void rejects_incomplete_ipv6_inventory(void) {
     assert(nf_plan_strict(&env, routes, 1, NULL) == NF_PLAN_INCOMPLETE_INVENTORY);
 }
 
+static void rejects_unknown_route_family(void) {
+    nf_environment env = {1,1,1,1,0};
+    nf_route route = {(nf_family)99,NF_ROUTE_CONNECTED,2,1,0,1};
+    assert(nf_plan_strict(&env,&route,1,NULL)==NF_PLAN_UNSUPPORTED_FAMILY);
+}
+
 static void rejects_routes_in_family_marked_inactive(void) {
     nf_environment env = {1,0,1,1,0};
     nf_route routes[] = {
@@ -103,6 +109,7 @@ int main(void) {
     rejects_specific_gateway_escape();
     rejects_unapproved_onlink_network();
     rejects_incomplete_ipv6_inventory();
+    rejects_unknown_route_family();
     rejects_routes_in_family_marked_inactive();
     rejects_multiple_routing_domains();
     rejects_unowned_default_route();
