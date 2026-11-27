@@ -190,11 +190,13 @@ int nf_ps5_publish_status(void *opaque,
     if (fd < 0)
         return -1;
 
-    int ok = write_all(fd, wire, sizeof(wire)) == 0 &&
-             fsync(fd) == 0 &&
-             close(fd) == 0;
-    if (!ok) {
-        close(fd);
+    if (write_all(fd, wire, sizeof(wire)) != 0 ||
+        fsync(fd) != 0) {
+        (void)close(fd);
+        unlink(temporary);
+        return -1;
+    }
+    if (close(fd) != 0) {
         unlink(temporary);
         return -1;
     }
