@@ -8,8 +8,8 @@ static int publish(nf_runtime *runtime, nf_runtime_result reason) {
                              runtime->session.state,
                              reason,
                              runtime->sequence) != 0) {
-        if (runtime->config.mode == NF_MODE_STRICT)
-            runtime->session.state = NF_STATE_DEGRADED;
+        /* Publication failure invalidates the external heartbeat, not the
+         * already verified route state. Consumers reject stale status. */
         return -1;
     }
     return 0;
@@ -22,7 +22,7 @@ static nf_runtime_result collect_snapshot(nf_runtime *runtime,
         runtime->ops.collect(runtime->ops.ctx, snapshot) != 0 ||
         (!snapshot->routes && snapshot->route_count)) {
         if (runtime->config.mode == NF_MODE_STRICT)
-            runtime->session.state = NF_STATE_DEGRADED;
+            (void)nf_session_mark_observation_gap(&runtime->session);
         (void)publish(runtime, NF_RUNTIME_SNAPSHOT_FAILED);
         return NF_RUNTIME_SNAPSHOT_FAILED;
     }
@@ -117,16 +117,18 @@ nf_runtime_result nf_runtime_tick(nf_runtime *runtime) {
 
     nf_controller_result result;
     int rc;
-    if (runtime->session.has_ipv4_restore ||
-        runtime->session.has_ipv6_restore ||
-        runtime->session.state == NF_STATE_VERIFIED ||
-        runtime->session.state == NF_STATE_DEGRADED) {
+    if (runtime->session.state == NF_STATE_VERIFIED ||
+        runtime->session.observation_recovery_allowed) {
         rc = nf_session_reconcile_strict(&runtime->session,
                                          &snapshot.env,
                                          snapshot.routes,
                                          snapshot.route_count,
                                          &runtime->backend,
                                          &result);
+    } else if (runtime->session.has_ipv4_restore ||
+               runtime->session.has_ipv6_restore) {
+        runtime->session.state = NF_STATE_DEGRADED;
+        rc = -1;
     } else {
         rc = nf_session_enforce_strict(&runtime->session,
                                        &snapshot.env,
