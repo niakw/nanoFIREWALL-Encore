@@ -98,7 +98,7 @@ static int restore_route(void *opaque,const nf_restore_token *token) {
     if(index>=ctx->count) return -1;
     ctx->removed[index]=0; return 0;
 }
-static int verify_no_wan(void *opaque) {
+static int verify_route_isolation(void *opaque) {
     fake_runtime *ctx=opaque;
     nf_route fresh[8]; size_t n=0;
     for(size_t i=0;i<ctx->count;++i)
@@ -108,7 +108,7 @@ static int verify_no_wan(void *opaque) {
             fresh,n,ctx->addresses,ctx->address_count,
             1,1,1,1,&env)!=NF_ENV_BUILD_OK)
         return 0;
-    return nf_verify_isolated_snapshot(&env,fresh,n)==NF_VERIFY_OK ? 1 : 0;
+    return nf_verify_route_isolated_snapshot(&env,fresh,n)==NF_VERIFY_OK ? 1 : 0;
 }
 
 int main(void) {
@@ -157,7 +157,7 @@ int main(void) {
         .routes=routes,.count=count,
         .addresses=addresses,.address_count=2
     };
-    nf_backend backend={remove_route,restore_route,verify_no_wan,&runtime};
+    nf_backend backend={remove_route,restore_route,verify_route_isolation,&runtime};
     nf_session session; nf_session_init(&session);
     nf_controller_result result;
     assert(nf_session_enforce_strict(
@@ -167,7 +167,7 @@ int main(void) {
     assert(result.removed_count==2);
 
     /* A fresh synthesized snapshot after deletion is independently accepted. */
-    assert(verify_no_wan(&runtime)==1);
+    assert(verify_route_isolation(&runtime)==1);
 
     assert(nf_session_restore(&session,&backend,&result)==0);
     assert(session.state==NF_STATE_RESTORED);
