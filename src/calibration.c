@@ -9,6 +9,7 @@ typedef int (*net_init_fn)(void);
 typedef int (*net_term_fn)(void);
 typedef int (*get_v4_fn)(uint32_t *);
 typedef int (*get_v6_fn)(uint8_t *);
+typedef int (*name_to_index_fn)(uint32_t);
 
 static int bytes_changed(const uint8_t *p, size_t n, uint8_t sentinel) {
     for (size_t i = 0; i < n; ++i)
@@ -28,8 +29,11 @@ int main(void) {
     net_term_fn net_term = (net_term_fn)dlsym(h, "sceNetTerm");
     get_v4_fn get4 = (get_v4_fn)dlsym(h, "sceNetConfigGetDefaultRoute");
     get_v6_fn get6 = (get_v6_fn)dlsym(h, "sceNetConfigGetDefaultRoute6");
-    printf("symbols init=%u term=%u get4=%u get6=%u mutators_resolved=0\n",
-           net_init != NULL, net_term != NULL, get4 != NULL, get6 != NULL);
+    name_to_index_fn name_to_index =
+        (name_to_index_fn)dlsym(h, "sceNetGetNameToIndex");
+    printf("symbols init=%u term=%u get4=%u get6=%u name_to_index=%u mutators_resolved=0\n",
+           net_init != NULL, net_term != NULL, get4 != NULL, get6 != NULL,
+           name_to_index != NULL);
 
     if (!net_init || !net_term || !get4 || !get6) {
         dlclose(h);
@@ -50,6 +54,16 @@ int main(void) {
     int rc6 = get6(v6);
     printf("get_default_v6 raw_rc_signed=%d raw_rc_hex=0x%08x output_changed=%u bytes_logged=0\n",
            rc6, (unsigned)rc6, bytes_changed(v6, sizeof(v6), 0xa5));
+
+    if (name_to_index) {
+        for (uint32_t native_id = 0; native_id < 10; ++native_id) {
+            int raw = name_to_index(native_id);
+            printf("name_to_index native_id=%u raw_rc_signed=%d raw_rc_hex=0x%08x\n",
+                   native_id, raw, (unsigned)raw);
+        }
+    } else {
+        puts("name_to_index scan=skipped reason=symbol-unresolved");
+    }
 
     if (init_rc == 0) {
         int term_rc = net_term();
