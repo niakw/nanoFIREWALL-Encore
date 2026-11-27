@@ -56,6 +56,15 @@ static void duplicate_sections_and_scalar_keys_are_rejected(void) {
     assert(nf_config_parse(interval,strlen(interval),&c)==NF_CONFIG_DUPLICATE_KEY);
 }
 
+static void crlf_is_accepted_but_embedded_cr_is_rejected(void) {
+    nf_config c;
+    const char *crlf="[firewall]\r\nmode=observe\r\n";
+    assert(nf_config_parse(crlf,strlen(crlf),&c)==NF_CONFIG_OK);
+
+    const char embedded[]="[firewall]\nmode=observe\rtrusted_interface=eth0\n";
+    assert(nf_config_parse(embedded,sizeof(embedded)-1,&c)==NF_CONFIG_SYNTAX);
+}
+
 static void embedded_nul_is_rejected(void) {
     const char data[] = "[firewall]\nmode=observe\n\0mode=strict\n";
     nf_config c;
@@ -103,6 +112,7 @@ int main(void) {
     strict_requires_explicit_named_lan();
     unknown_policy_never_falls_back_silently();
     duplicate_sections_and_scalar_keys_are_rejected();
+    crlf_is_accepted_but_embedded_cr_is_rejected();
     embedded_nul_is_rejected();
     interfaces_are_bounded_and_unique();
     reconciliation_interval_is_bounded();
