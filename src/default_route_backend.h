@@ -32,14 +32,12 @@ typedef struct {
 } nf_default_route_ops;
 
 typedef struct {
-    const nf_route *routes;
-    size_t route_count;
     nf_default_route_ops ops;
     int (*verify_no_wan)(void *ctx);
     void *verify_ctx;
 } nf_default_route_backend;
 
-int nf_default_backend_remove(void *ctx, size_t route_index,
+int nf_default_backend_remove(void *ctx, const nf_route *route,
                               nf_restore_token *token);
 int nf_default_backend_restore(void *ctx, const nf_restore_token *token);
 int nf_default_backend_verify(void *ctx);
