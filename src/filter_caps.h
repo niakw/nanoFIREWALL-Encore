@@ -15,7 +15,8 @@ enum {
     NF_FILTER_CAP_INTERFACE      = 1u << 7,
     NF_FILTER_CAP_ORDERED_RULES  = 1u << 8,
     NF_FILTER_CAP_DEFAULT_ALLOW  = 1u << 9,
-    NF_FILTER_CAP_DEFAULT_DENY   = 1u << 10
+    NF_FILTER_CAP_DEFAULT_DENY   = 1u << 10,
+    NF_FILTER_CAP_DYNAMIC_DNS_SET = 1u << 11
 };
 
 typedef struct {
