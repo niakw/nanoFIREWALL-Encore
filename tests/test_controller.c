@@ -238,6 +238,28 @@ static void invalid_plan_never_calls_mutation_backend(void) {
     assert(ctx.remove_calls==0 && ctx.restore_calls==0);
 }
 
+static void corrupted_restore_family_never_falls_through_to_ipv6(void) {
+    fake_ctx ctx=defaults();
+    nf_backend b=backend(&ctx);
+    nf_session s; nf_session_init(&s);
+    nf_controller_result r;
+
+    s.state=NF_STATE_VERIFIED;
+    s.order[0]=(nf_family)99;
+    s.order_count=1;
+    s.has_ipv6_restore=1;
+    memset(&s.ipv6_restore,0,sizeof(s.ipv6_restore));
+    size_t marker=1234;
+    memcpy(s.ipv6_restore.bytes,&marker,sizeof(marker));
+    s.ipv6_restore.length=sizeof(marker);
+
+    assert(nf_session_restore(&s,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
+    assert(s.recovery_compromised);
+    assert(ctx.restore_calls==0);
+    assert(s.has_ipv6_restore);
+}
+
 static void success_without_restore_token_is_degraded(void) {
     nf_environment env; nf_route routes[4]; fixture(&env,routes);
     fake_ctx ctx=defaults(); ctx.invalid_token_at=0;
@@ -262,6 +284,7 @@ int main(void) {
     recreated_default_replaces_stale_restore_token();
     already_isolated_reconcile_can_remain_verified();
     invalid_plan_never_calls_mutation_backend();
+    corrupted_restore_family_never_falls_through_to_ipv6();
     success_without_restore_token_is_degraded();
     puts("controller persistent-session fault-injection tests: PASS");
     return 0;
