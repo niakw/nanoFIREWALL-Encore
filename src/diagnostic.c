@@ -26,6 +26,31 @@ static void inventory(const char *module, const char *const *names, size_t count
     dlclose(handle);
 }
 
+static void native_default_route_contract(void) {
+    static const char *const required[] = {
+        "sceNetConfigGetDefaultRoute",
+        "sceNetConfigDelDefaultRoute",
+        "sceNetConfigSetDefaultRoute",
+        "sceNetConfigGetDefaultRoute6",
+        "sceNetConfigDelDefaultRoute6",
+        "sceNetConfigSetDefaultRoute6",
+    };
+    void *handle = dlopen("libSceNet.sprx", RTLD_LAZY | RTLD_LOCAL);
+    if (!handle) {
+        puts("native_default_route_contract=incomplete reason=module-unresolved");
+        return;
+    }
+    size_t resolved = 0;
+    for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
+        if (dlsym(handle, required[i]))
+            ++resolved;
+    printf("native_default_route_contract=%s resolved=%zu required=%zu calls=0\n",
+           resolved == sizeof(required) / sizeof(required[0]) ?
+           "complete" : "incomplete",
+           resolved, sizeof(required) / sizeof(required[0]));
+    dlclose(handle);
+}
+
 static nf_route_wire_layout native_route_layout(void) {
     nf_route_wire_layout l = {
         .header_size = sizeof(struct rt_msghdr),
@@ -147,6 +172,7 @@ int main(void) {
     puts("nanoFirewall-Encore diagnostic: OBSERVE ONLY; no enforcement");
     inventory("libSceNet.sprx", net, sizeof net / sizeof net[0]);
     inventory("libSceNetCtl.sprx", ctl, sizeof ctl / sizeof ctl[0]);
+    native_default_route_contract();
     printf("route_wire=SDK header=%zu align=%zu version=%u\n",
            sizeof(struct rt_msghdr), sizeof(long), (unsigned)RTM_VERSION);
     route_summary(AF_INET, "IPv4");
