@@ -10,7 +10,7 @@ Current stage: pinned SDK/export audit, read-only bounded route diagnostic, port
 4. Do not infer a trusted LAN from RFC1918/ULA address ranges. Local reachability is explicit configuration/evidence.
 5. Static checks must keep the diagnostic free of direct route mutation and packet-send calls.
 6. Package assembly must preserve exact independently approved bytes and hashes. A diagnostic build is never eligible for nanoSuite.
-7. Keep the bounded PF_ROUTE parser, 20,000-case malformed corpus, exhaustive policy matrix, controller fault injection, exact restoration-token tests and 1,000 route-recreation stress green before enabling a native mutation binding.
+7. Keep the bounded PF_ROUTE parser, 20,000-case malformed corpus, exhaustive policy matrix, controller fault injection, exact restoration-token tests, fresh-snapshot isolation verifier and 1,000 route-recreation stress green before enabling a native mutation binding.
 8. A strict enforcement failure must remain DEGRADED without automatic WAN restoration; restoration is an explicit lifecycle/operator action.
 
 See [offline qualification matrix](OFFLINE_TEST_MATRIX.md).
