@@ -101,7 +101,7 @@ static void rejects_false_success_when_no_wan_path_was_seen(void) {
         {NF_AF_IPV4,NF_ROUTE_LOOPBACK,1,1,0,0},
         {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
     };
-    assert(nf_plan_strict(&env, routes, 2, NULL) == NF_PLAN_NO_WAN_PATH_FOUND);
+    assert(nf_plan_strict(&env, routes, 2, NULL) == NF_PLAN_NO_ROUTED_WAN_PATH_FOUND);
 }
 
 int main(void) {
