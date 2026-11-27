@@ -117,8 +117,10 @@ int main(void) {
 
     nf_interface_address_record addresses[2]={0};
     addresses[0].family=NF_AF_IPV4; addresses[0].route_ifindex=7;
+    addresses[0].prefix_length=24; addresses[0].present=1;
     uint8_t a4[4]={192,168,50,42}; memcpy(addresses[0].address,a4,4);
     addresses[1].family=NF_AF_IPV6; addresses[1].route_ifindex=7;
+    addresses[1].prefix_length=64; addresses[1].present=1;
     uint8_t a6[16]={0xfd,0x12,0x34,0x56,0,0,0,0,0,0,0,0,0,0,0,9};
     memcpy(addresses[1].address,a6,16);
 
