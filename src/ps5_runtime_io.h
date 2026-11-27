@@ -4,6 +4,7 @@
 #include "config.h"
 #include "policy_file.h"
 #include "runtime_core.h"
+#include "status_wire.h"
 #include <stdint.h>
 
 #define NF_PS5_RUNTIME_DIR "/data/nanofirewall"
@@ -31,6 +32,11 @@ int nf_ps5_publish_status(void *ctx,
                           nf_controller_state state,
                           nf_runtime_result reason,
                           uint64_t sequence);
+
+int nf_ps5_publish_status_kind(void *ctx,
+                               nf_controller_state state,
+                               nf_status_policy_kind policy_kind,
+                               uint64_t sequence);
 
 void nf_ps5_status_remove(const nf_ps5_status_context *ctx);
 
