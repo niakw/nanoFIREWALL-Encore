@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define NF_RESTORE_TOKEN_BYTES 64u
+#define NF_SESSION_MAX_TOKENS 2u
 
 typedef enum {
     NF_STATE_OBSERVE = 0,
@@ -34,18 +35,57 @@ typedef struct {
     void *ctx;
 } nf_backend;
 
+/*
+ * Long-lived enforcement state. At most one default route per family is
+ * accepted by the strict planner, so one latest restoration token per family
+ * is sufficient. Tokens survive VERIFIED/DEGRADED states until explicit
+ * restoration.
+ */
+typedef struct {
+    nf_controller_state state;
+    nf_restore_token ipv4_restore;
+    nf_restore_token ipv6_restore;
+    uint8_t has_ipv4_restore;
+    uint8_t has_ipv6_restore;
+    nf_family order[NF_SESSION_MAX_TOKENS];
+    size_t order_count;
+} nf_session;
+
 typedef struct {
     nf_controller_state state;
     size_t removed_count;
-    size_t rollback_failures;
+    size_t restore_failures;
     nf_plan_result plan_result;
 } nf_controller_result;
 
-int nf_apply_strict(const nf_environment *env,
-                    const nf_route *routes,
-                    size_t route_count,
-                    const nf_backend *backend,
-                    nf_controller_result *result);
+void nf_session_init(nf_session *session);
+
+int nf_session_enforce_strict(nf_session *session,
+                              const nf_environment *env,
+                              const nf_route *routes,
+                              size_t route_count,
+                              const nf_backend *backend,
+                              nf_controller_result *result);
+
+/*
+ * Re-evaluate a fresh complete route snapshot. If a default route was
+ * recreated by DHCP/RA, capture its latest restoration state and remove it.
+ * Unsupported escape routes move the session to DEGRADED and are never
+ * presented as VERIFIED.
+ */
+int nf_session_reconcile_strict(nf_session *session,
+                                const nf_environment *env,
+                                const nf_route *routes,
+                                size_t route_count,
+                                const nf_backend *backend,
+                                nf_controller_result *result);
+
+/* Explicit user/lifecycle recovery only. Never called automatically on an
+ * enforcement failure in strict mode, because doing so would reopen WAN. */
+int nf_session_restore(nf_session *session,
+                       const nf_backend *backend,
+                       nf_controller_result *result);
+
 const char *nf_controller_state_name(nf_controller_state state);
 
 #endif
