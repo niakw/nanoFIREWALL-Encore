@@ -13,6 +13,7 @@ static nf_status_record sample(void) {
         .boot_usec=123456u,
         .writer_pid=4242u,
         .state=NF_STATE_VERIFIED,
+        .policy_kind=NF_STATUS_POLICY_ROUTE_ISOLATION_V1,
         .monotonic_ms=500000u,
         .sequence=99u,
         .heartbeat_ms=250u,
@@ -29,6 +30,7 @@ static void valid_same_boot_fresh_live_record_passes(void) {
         wire,sizeof(wire),in.boot_sec,in.boot_usec,500500,1000,0,
         alive,&p,&out)==NF_STATUS_OK);
     assert(out.state==NF_STATE_VERIFIED);
+    assert(out.policy_kind==NF_STATUS_POLICY_ROUTE_ISOLATION_V1);
     assert(out.sequence==99);
 }
 
@@ -97,6 +99,27 @@ static void single_byte_corruption_is_detected(void) {
     }
 }
 
+static void verified_state_requires_explicit_route_isolation_policy(void) {
+    nf_status_record r=sample();
+    uint8_t wire[NF_STATUS_WIRE_SIZE];
+
+    r.policy_kind=NF_STATUS_POLICY_NONE;
+    assert(nf_status_encode(&r,wire)==NF_STATUS_BAD_POLICY_KIND);
+
+    r=sample();
+    r.policy_kind=(nf_status_policy_kind)99;
+    assert(nf_status_encode(&r,wire)==NF_STATUS_BAD_POLICY_KIND);
+
+    r=sample();
+    r.state=NF_STATE_DEGRADED;
+    r.policy_kind=NF_STATUS_POLICY_ROUTE_ISOLATION_V1;
+    assert(nf_status_encode(&r,wire)==NF_STATUS_OK);
+    nf_status_record out={0};
+    assert(nf_status_decode(wire,sizeof(wire),&out)==NF_STATUS_OK);
+    assert(out.state==NF_STATE_DEGRADED);
+    assert(out.policy_kind==NF_STATUS_POLICY_ROUTE_ISOLATION_V1);
+}
+
 static void invalid_record_cannot_be_encoded(void) {
     nf_status_record r=sample();
     uint8_t wire[NF_STATUS_WIRE_SIZE];
@@ -115,6 +138,7 @@ int main(void) {
     future_monotonic_record_is_rejected();
     sequence_must_be_nonzero_and_strictly_newer();
     single_byte_corruption_is_detected();
+    verified_state_requires_explicit_route_isolation_policy();
     invalid_record_cannot_be_encoded();
     puts("nanoSuite firewall status wire tests: PASS");
     return 0;
