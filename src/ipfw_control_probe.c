@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
+#include <net/if.h>
 #include <netinet/ip_fw.h>
 #include <errno.h>
 #include <fcntl.h>
