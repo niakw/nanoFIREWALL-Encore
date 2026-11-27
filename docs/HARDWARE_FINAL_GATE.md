@@ -1,135 +1,182 @@
 # Hardware final gate — firmware 13.60
 
-This is the only remaining qualification boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
+This is the remaining boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
 
 ## Stage 0 — external containment
 
-Before any console probe, enforce WAN denial independently of the PS5 payload. Preserve only the LAN path required to deliver payloads/collect logs. The first mutation test must not rely on nanoFirewall itself for containment.
+Before any console probe, enforce WAN denial independently of the PS5 payload. Preserve only the LAN path required to deliver payloads and collect logs. The first mutation/control-plane tests must not rely on nanoFirewall itself for containment.
 
-Use controlled test endpoints and independent packet capture. Do not probe Sony update/PSN infrastructure.
+Use controlled endpoints and independent packet capture. Do not probe Sony update/PSN infrastructure.
 
 ## Stage 1 — aggregate read-only diagnostic
 
 Run `nanofirewall-diagnostic.elf` manually.
 
-Required evidence:
+Require:
 
-- real firmware is 13.60;
+- real firmware 13.60;
 - `net.fibs == 1`;
-- explicit-FIB IPv4 and IPv6 PF_ROUTE dumps parse successfully;
-- interface names/route indices are stable enough to identify the intended LAN interface;
-- no address/gateway bytes are printed;
-- normal exit and shutdown remain healthy.
+- bounded explicit-FIB IPv4/IPv6 PF_ROUTE dumps parse;
+- interface names/indices identify the intended LAN;
+- no address/gateway bytes are logged;
+- clean exit/shutdown.
 
-Failure at this stage stops qualification.
+Failure stops qualification.
 
-## Stage 2 — read-only native calibration
+## Stage 2 — read-only native + IPFW calibration
 
-Run `nanofirewall-calibration.elf` manually, still under external containment.
+Run both:
 
-Record the sanitized raw results for:
+- `nanofirewall-calibration.elf`;
+- `nanofirewall-ipfw-probe.elf`.
 
-- `sceNetInit`;
-- `sceNetConfigGetDefaultRoute`;
-- `sceNetConfigGetDefaultRoute6`;
-- `sceNetGetNameToIndex` scan;
-- `sceNetTerm` only when the read-only calibration can safely balance the observed Init result.
+Native evidence must cover sanitized raw behavior for `sceNetInit`, IPv4/IPv6 default-route getters, Sony interface-id mapping and a balanced Term when safe.
 
-No gateway bytes are accepted into evidence.
+IPFW evidence must establish, read-only:
 
-The output is reviewed and then, in source control, the **mutation-probe read-only profile** may be enabled for that exact evidence set. Its prerequisites are a recognized Init result, both getter results and interface mapping evidence. `sceNetTerm` is intentionally **not** a prerequisite: when its success value is not already known, the one-shot probe measures it after a recognized successful Init. This avoids a circular qualification requirement. This is not yet production qualification.
+- firewall/one_pass/verbose sysctl readability;
+- raw IP socket availability;
+- legacy `IP_FW_GET` readability;
+- IPFW3 handler discovery;
+- presence of XGET, XADD, XDEL, SET_SWAP and SET_ENABLE handlers;
+- static-rule dump parsing;
+- current enabled-set mask and absence/collision status for reserved sets 29/30.
 
-## Stage 3 — one-shot mutation probe
+No mutation occurs in this stage.
 
-Only after Stage 2 has been reviewed:
+## Stage 3 — locked one-shot control-plane qualification
 
-1. compile the probe with the reviewed read-only profile;
-2. keep independent WAN denial active;
-3. create the exact one-shot arm file documented by the probe;
-4. run `nanofirewall-mutation-probe-locked.elf` manually.
+Only after Stage 2 is reviewed in source control, keep external WAN denial active and create the exact arm token for each manual probe.
 
-The probe consumes the arm file **before** the first mutation. It then:
+### 3A — Sony route fallback probe
 
-- proves exactly one IPv4 and one IPv6 default route before mutation;
-- reads both gateways without logging them;
-- deletes IPv4 default;
-- proves IPv4 default absence;
-- restores the exact IPv4 gateway;
-- proves the same gateway/default route is back;
-- resolves a unique PF_ROUTE-index → Sony-interfaceId mapping for IPv6;
-- deletes IPv6 default;
-- proves IPv6 default absence;
-- restores the exact IPv6 gateway with the resolved Sony interfaceId;
-- proves the same IPv6 gateway/default route is back;
-- records only raw return codes and boolean effects.
+Run `nanofirewall-mutation-probe-locked.elf`.
 
-If restoration is not proven, **stop immediately** and recover by reboot/network reset while external containment remains active. Do not continue to the other family.
+It must delete and exactly restore IPv4, then IPv6, proving effects independently through fresh route/getter observations. Any unproven restoration stops the test.
 
-The observed raw results from Stage 2 + Stage 3 together form the eight-operation native ABI profile: Init, Term and IPv4/IPv6 Get/Del/Set.
+### 3B — IPFW control probe
 
-## Stage 4 — production qualification profile
+Run `nanofirewall-ipfw-control-probe-locked.elf`.
 
-A production profile may be committed only when all of the following are true for firmware 13.60:
+The checked-in profile is disabled and must remain so until Stage 2 IPFW evidence has been reviewed. The probe:
 
-- exact eight-operation native ABI profile complete;
-- read-only route snapshot evidence complete;
-- interface mapping evidence complete;
-- delete and exact restore behavior observed;
-- immutable/non-empty evidence identifier assigned.
+1. verifies exact firmware 13.60 and acquires the resident singleton lock;
+2. requires reserved IPFW sets 29/30 to be empty;
+3. captures their original enabled-set mask;
+4. consumes the one-shot arm token;
+5. disables both reserved sets and verifies that state;
+6. installs a two-rule IPv4/IPv6 synthetic batch into disabled staging set 29;
+7. verifies the exact binary rule representation from a fresh XGET dump;
+8. swaps 29 ↔ 30 and back, verifying each result;
+9. deletes the synthetic rules and verifies both sets are empty;
+10. exercises enable/disable only while both sets are empty;
+11. restores and verifies the exact original set-enable mask.
 
-At that point `nf_qualification_allows_mutation()` may become true for exactly 13.60. It must remain false for all other firmwares.
+Failure triggers best-effort cleanup under external containment. If cleanup is not proven, keep WAN blocked and reboot/recover IPFW before doing anything else.
 
-## Stage 5 — resident strict-mode qualification
+**Stage 3B proves control-plane request semantics only. It does not grant packet-effect qualification.**
 
-With external WAN denial still active, run the resident candidate manually in strict mode.
+## Stage 4 — exact production profiles
 
-Required:
+Production qualification commits may be created only from reviewed hardware evidence.
 
-- singleton enforcement;
-- OBSERVE/strict configuration parsed correctly;
-- IPv4 + IPv6 defaults removed;
-- fresh snapshot reaches VERIFIED;
-- trusted LAN remains reachable;
-- no untrusted connected/specific-gateway path is accepted;
-- status heartbeat is current/boot-bound;
-- DHCP and IPv6 RA route recreation is reconciled;
-- duplicate launch fails safely;
-- transient observation failure can recover only via a fresh complete snapshot;
-- ambiguous mutation remains DEGRADED/COMPROMISED;
-- clean SIGTERM performs explicit exact restoration;
-- crash test does not silently reopen WAN;
-- shutdown/power-on and rest/resume do not regress the console.
+### Route fallback profile
 
-## Stage 6 — independent traffic evidence
+Require the eight measured native operations:
 
-Remove the external WAN deny only for the controlled capture phase.
+- Init / Term;
+- IPv4 Get / Del / Set default route;
+- IPv6 Get / Del / Set default route;
 
-From outside the PS5, prove the expected behavior for:
+plus PF_ROUTE, FIB and interface-mapping evidence.
 
-- IPv4 direct-IP TCP;
-- IPv4 direct-IP UDP;
-- IPv6 direct-IP TCP/UDP where available;
-- ordinary DNS;
-- TCP DNS;
-- alternate public DNS;
+### IPFW packet-filter profile
+
+Require confirmed control-plane capabilities for:
+
+- read sysctls;
+- legacy GET;
+- IPFW3 discovery/XGET;
+- XADD batch;
+- XDEL range;
+- SET_ENABLE;
+- SET_SWAP;
+- exact post-apply dump verification.
+
+At this stage the control plane may be enabled for controlled packet-effect testing, but release/autoload remains forbidden.
+
+## Stage 5 — packet-policy effect qualification
+
+Still under independently controlled networking, qualify the actual IPFW effects with controlled endpoints and external capture.
+
+Prove individually and in ordered combinations:
+
+- default OUT ALLOW;
+- default OUT DENY;
+- default IN behavior where testable;
+- IPv4 exact IP and CIDR;
+- IPv6 exact IP and CIDR;
+- TCP;
+- UDP;
+- source/destination port constraints;
+- first-match rule ordering;
+- interface constraint where supported;
+- atomic staging → verify → swap → active behavior;
+- failed staging/verification never activates a partial policy;
+- rule removal/restoration leaves no managed rules behind.
+
+Only measured capabilities may be set in `nf_ipfw_qualification_profile`.
+
+## Stage 6 — selective profiles + nanoDNS overlay
+
+Qualify real user modes:
+
+- `no_internet`;
+- `block_internet_except`;
+- `allow_internet_except`;
+- `rules`.
+
+For nanoDNS integration prove:
+
+- nanoFirewall works with nanoDNS absent;
+- nanoDNS works with nanoFirewall absent;
+- launch order does not change security claims;
+- exact and wildcard domain matches feed TTL-bounded dynamic IP sets;
+- stale/replayed local DNS feed frames are rejected;
+- CNAME/A/AAAA observations expire correctly;
+- static CIDR intelligence and dynamic DNS-learned addresses coexist without broadening CDN ownership;
+- weekly-preseed /32+/128 rules behave only as explicitly selected policy, not as hidden defaults.
+
+## Stage 7 — lifecycle and bypass capture
+
+Test:
+
+- duplicate launch;
+- clean stop;
+- crash;
+- DHCP/RA changes;
+- rest/resume;
+- shutdown/power-on;
 - already-open sockets;
-- unknown hostnames/cached addresses;
-- nanoDNS alone;
-- nanoFirewall alone;
-- nanoSuite ordering both ways where meaningful.
+- direct IPv4/IPv6 TCP/UDP;
+- ordinary UDP/TCP DNS;
+- alternate DNS;
+- encrypted/embedded resolver traffic where available;
+- cached addresses and unknown hostnames.
 
-The v1 release claim is **route-level WAN isolation**. Do not upgrade that wording to “universal packet firewall” unless packet-level evidence actually supports it.
+Independent capture must show the effect actually claimed by each profile. A packet-firewall claim comes from packet evidence, not merely successful IPFW calls.
 
-## Stage 7 — release and nanoSuite
+## Stage 8 — release and nanoSuite
 
-Only after Stage 5 + Stage 6:
+Only after packet effects + lifecycle + external capture:
 
-- add `NF_QUAL_LIFECYCLE`;
-- add `NF_QUAL_EXTERNAL_CAPTURE`;
-- require `nf_qualification_allows_release() == 1`;
+- set the exact IPFW lifecycle/external-capture qualification bits;
+- keep all unrelated firmware profiles locked;
 - build the exact standalone candidate ZIP;
-- attach a qualification attestation to that exact ZIP SHA-256;
-- publish the standalone nanoFirewall release;
-- only then may `assemble_suite.py` accept it alongside an independently qualified nanoDNS package.
+- attach a hardware qualification attestation to that exact ZIP SHA-256;
+- publish nanoFirewall standalone;
+- only then allow nanoSuite assembly with an independently qualified nanoDNS package.
 
-Packaging, CI and source review never self-certify hardware qualification.
+The route-fallback qualification may coexist with IPFW qualification, but it does not substitute for packet-filter evidence in selective modes.
+
+Packaging, CI, generated IP intelligence and source review never self-certify hardware qualification.
