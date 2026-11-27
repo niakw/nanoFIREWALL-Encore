@@ -9,6 +9,7 @@ DIAGNOSTIC_ELF := nanofirewall-diagnostic.elf
 CALIBRATION_ELF := nanofirewall-calibration.elf
 RUNTIME_CANDIDATE_ELF := nanofirewall-runtime-candidate.elf
 MUTATION_PROBE_ELF := nanofirewall-mutation-probe-locked.elf
+IPFW_PROBE_ELF := nanofirewall-ipfw-probe.elf
 
 DIAGNOSTIC_SOURCES := src/diagnostic.c src/firmware.c src/policy.c src/controller.c \
 	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
@@ -24,7 +25,7 @@ RUNTIME_SOURCES := src/runtime_main.c src/policy.c src/controller.c \
 	src/sony_adapter.c src/snapshot_prepare.c src/firmware.c \
 	src/ps5_snapshot_source.c src/ps5_runtime_io.c src/rule_engine.c src/policy_file.c src/filter_caps.c src/filter_runtime.c
 
-all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF)
+all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF) $(IPFW_PROBE_ELF)
 
 $(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(DIAGNOSTIC_SOURCES)
@@ -39,6 +40,9 @@ $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c
 	$(CC) $(CFLAGS) -o $@ src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c
+
+$(IPFW_PROBE_ELF): src/ipfw_probe.c
+	$(CC) $(CFLAGS) -o $@ src/ipfw_probe.c
 
 clean:
 	rm -f $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) \
