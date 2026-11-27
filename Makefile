@@ -5,11 +5,11 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 
 CFLAGS := -Wall -Wextra -Werror -O2 -std=gnu11
 ELF := nanofirewall-diagnostic.elf
-SOURCES := src/diagnostic.c src/policy.c src/controller.c src/route_snapshot.c src/default_route_backend.c src/interface_trust.c src/config.c
+SOURCES := src/diagnostic.c src/policy.c src/controller.c src/route_snapshot.c src/default_route_backend.c src/interface_trust.c src/config.c src/interface_identity.c
 
 all: $(ELF)
 
-$(ELF): $(SOURCES) src/policy.h src/controller.h src/route_snapshot.h src/default_route_backend.h src/interface_trust.h src/config.h
+$(ELF): $(SOURCES) src/policy.h src/controller.h src/route_snapshot.h src/default_route_backend.h src/interface_trust.h src/config.h src/interface_identity.h
 	$(CC) $(CFLAGS) -o $@ $(SOURCES)
 
 clean:
