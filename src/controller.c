@@ -107,7 +107,10 @@ static int enforce_plan(nf_session *session,
 
         nf_restore_token token;
         memset(&token, 0, sizeof(token));
-        if (backend->remove_route(backend->ctx, i, &token) != 0) {
+        int remove_rc = backend->remove_route(backend->ctx, i, &token);
+        if (remove_rc != NF_REMOVE_OK) {
+            if (remove_rc != NF_REMOVE_FAILED_NO_CHANGE)
+                session->recovery_compromised = 1;
             session->state = NF_STATE_DEGRADED;
             result->state = session->state;
             return -1;
@@ -115,6 +118,7 @@ static int enforce_plan(nf_session *session,
 
         if (!token_valid(&token) ||
             remember_token(session, route->family, &token) != 0) {
+            session->recovery_compromised = 1;
             /*
              * A successful mutation without recoverable state is never safe
              * to paper over. Keep the firewall session degraded and require
@@ -156,7 +160,8 @@ int nf_session_enforce_strict(nf_session *session,
         return -1;
 
     init_result(result, session);
-    if (session->has_ipv4_restore || session->has_ipv6_restore ||
+    if (session->recovery_compromised ||
+        session->has_ipv4_restore || session->has_ipv6_restore ||
         session->order_count != 0) {
         session->state = NF_STATE_DEGRADED;
         result->state = session->state;
@@ -178,6 +183,13 @@ int nf_session_reconcile_strict(nf_session *session,
         return -1;
 
     init_result(result, session);
+    if (session->state != NF_STATE_VERIFIED ||
+        session->recovery_compromised) {
+        if (session->recovery_compromised)
+            session->state = NF_STATE_DEGRADED;
+        result->state = session->state;
+        return -1;
+    }
     return enforce_plan(session, env, routes, route_count,
                         backend, result, 1);
 }
@@ -206,7 +218,8 @@ int nf_session_restore(nf_session *session,
     }
 
     compact_order(session);
-    if (result->restore_failures || session->order_count != 0) {
+    if (result->restore_failures || session->order_count != 0 ||
+        session->recovery_compromised) {
         session->state = NF_STATE_DEGRADED;
         result->state = session->state;
         return -1;
