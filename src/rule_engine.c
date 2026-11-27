@@ -1,6 +1,7 @@
 #include "rule_engine.h"
 
 #include <sys/socket.h>
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
