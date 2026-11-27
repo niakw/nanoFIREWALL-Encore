@@ -59,6 +59,7 @@ typedef struct {
     nf_family order[NF_SESSION_MAX_TOKENS];
     size_t order_count;
     uint8_t recovery_compromised;
+    uint8_t observation_recovery_allowed;
 } nf_session;
 
 typedef struct {
@@ -69,6 +70,11 @@ typedef struct {
 } nf_controller_result;
 
 void nf_session_init(nf_session *session);
+
+/* Drop the VERIFIED claim because a fresh route snapshot could not be
+ * obtained. Automatic reconciliation may later recover only from this
+ * explicitly marked observation gap, never from an enforcement failure. */
+int nf_session_mark_observation_gap(nf_session *session);
 
 int nf_session_enforce_strict(nf_session *session,
                               const nf_environment *env,
