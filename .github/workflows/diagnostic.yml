@@ -46,6 +46,10 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/config.c tests/test_config.c -o config-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./config-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/config.c tests/test_config_fuzz.c -o config-fuzz-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./config-fuzz-tests
 
   ps5:
     runs-on: ubuntu-24.04
