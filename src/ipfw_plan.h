@@ -63,6 +63,9 @@ void nf_ipfw_plan_free(nf_ipfw_plan *plan);
 nf_ipfw_plan_result nf_ipfw_plan_build(const nf_rule_set *policy,
                                        nf_ipfw_plan *plan);
 
+int nf_ipfw_plan_equal(const nf_ipfw_plan *a,
+                       const nf_ipfw_plan *b);
+
 const char *nf_ipfw_plan_result_name(nf_ipfw_plan_result result);
 
 #endif
