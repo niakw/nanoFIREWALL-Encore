@@ -68,9 +68,14 @@ jobs:
           int main(int argc,char **argv){
             if(argc!=2)return 2;
             FILE *f=fopen(argv[1],"rb");if(!f)return 3;
-            if(fseek(f,0,SEEK_END)) return 4;\n  long n=ftell(f);\n  rewind(f);
-            if(n<=0) return 5;\n  char *p=malloc((size_t)n);\n  if(!p) return 6;
-            if(fread(p,1,(size_t)n,f)!=(size_t)n) return 7;\n  fclose(f);
+            if(fseek(f,0,SEEK_END)) return 4;
+            long n=ftell(f);
+            rewind(f);
+            if(n<=0) return 5;
+            char *p=malloc((size_t)n);
+            if(!p) return 6;
+            if(fread(p,1,(size_t)n,f)!=(size_t)n) return 7;
+            fclose(f);
             nf_firewall_policy policy;nf_firewall_policy_init(&policy);
             nf_policy_file_result r=nf_firewall_policy_parse(p,(size_t)n,&policy);
             free(p);nf_firewall_policy_free(&policy);
