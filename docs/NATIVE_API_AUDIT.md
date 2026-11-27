@@ -123,3 +123,10 @@ Reference: [AnyPS5 kern.boottime measurement](https://github.com/boykopovar/AnyP
 ## Manual read-only calibration ELF
 
 `nanofirewall-calibration.elf` is built separately from the aggregate diagnostic. It dynamically resolves only `sceNetInit`, `sceNetTerm`, `sceNetConfigGetDefaultRoute` and `sceNetConfigGetDefaultRoute6`, logs raw return codes plus a boolean indicating whether sentinel output bytes changed, and never logs gateway contents. It also scans Sony interface IDs `0..9` through the read-only `sceNetGetNameToIndex` export and records only the raw integer result, so the first hardware run can compare Sony's interface namespace with the PF_ROUTE indices from the aggregate diagnostic. CI rejects route-mutator imports or string references in this ELF. It is **manual-only, not for autoload**, and still needs firmware 13.60 hardware execution before getter ABI/return semantics are considered measured.
+
+
+## FIB/routing-domain evidence
+
+The PS5 SDK ships FreeBSD 11.4-era networking headers. FreeBSD 11.4 `netstat` reads `net.fibs` and requests a route dump with a seven-element MIB `{CTL_NET, PF_ROUTE, 0, af, NET_RT_DUMP, 0, fibnum}`. The previous diagnostic used the six-element generic form and therefore could not establish complete multi-FIB coverage. The diagnostic now reads `net.fibs` through `sysctlbyname`; only an exact count of one is considered eligible for the current strict model, and the route dump explicitly supplies FIB 0 as the seventh MIB element. Unknown or multiple FIBs are reported and route-isolation qualification stops. This remains read-only evidence and still requires execution on firmware 13.60.
+
+Reference: FreeBSD 11.4 `usr.bin/netstat/route.c` and the `net.fibs`/setfib contract.
