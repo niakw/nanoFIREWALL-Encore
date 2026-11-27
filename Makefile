@@ -1,11 +1,18 @@
 ifndef PS5_PAYLOAD_SDK
-$(error PS5_PAYLOAD_SDK is undefined)
+    $(error PS5_PAYLOAD_SDK is undefined)
 endif
 include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
+
 CFLAGS := -Wall -Wextra -Werror -O2 -std=gnu11
-all: nanofirewall-diagnostic.elf
-nanofirewall-diagnostic.elf: src/diagnostic.c
-	$(CC) $(CFLAGS) -o $@ $<
+ELF := nanofirewall-diagnostic.elf
+SOURCES := src/diagnostic.c src/policy.c
+
+all: $(ELF)
+
+$(ELF): $(SOURCES) src/policy.h
+	$(CC) $(CFLAGS) -o $@ $(SOURCES)
+
 clean:
-	rm -f nanofirewall-diagnostic.elf
+	rm -f $(ELF)
+
 .PHONY: all clean

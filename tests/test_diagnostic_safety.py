@@ -1,0 +1,38 @@
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class DiagnosticSafetyTests(unittest.TestCase):
+    def test_diagnostic_contains_no_route_mutation_calls(self):
+        source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
+        # Symbol names may appear as strings for dlsym inventory, but the
+        # diagnostic must never contain a direct mutating function call.
+        forbidden = [
+            r"\bsceNetConfig(?:Add|Del|Flush|Down|Set)\w*\s*\(",
+            r"\bconnect\s*\(",
+            r"\bsend(?:to)?\s*\(",
+        ]
+        for pattern in forbidden:
+            self.assertIsNone(re.search(pattern, source), pattern)
+
+    def test_both_route_families_are_observed(self):
+        source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
+        self.assertIn('route_size(AF_INET, "IPv4")', source)
+        self.assertIn('route_size(AF_INET6, "IPv6")', source)
+        self.assertIn("no route changes attempted", source)
+
+    def test_strict_policy_does_not_infer_private_prefixes(self):
+        source = (ROOT / "src" / "policy.c").read_text(encoding="utf-8")
+        for token in ("10.", "172.16", "192.168", "fc00", "fd00"):
+            self.assertNotIn(token, source)
+
+    def test_release_claims_remain_explicitly_unvalidated(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn("no hardware validation", readme.lower())
+        self.assertIn("not a firewall", security.lower())
+
+if __name__ == "__main__":
+    unittest.main()
