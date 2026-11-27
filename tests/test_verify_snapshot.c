@@ -38,6 +38,13 @@ static void connected_path_requires_both_proofs(void) {
            NF_VERIFY_UNSAFE_CONNECTED_PATH);
 }
 
+static void unknown_family_never_passes(void) {
+    nf_environment env={1,1,1,1,0};
+    nf_route route={(nf_family)99,NF_ROUTE_CONNECTED,2,1,0,1};
+    assert(nf_verify_isolated_snapshot(&env,&route,1)==
+           NF_VERIFY_UNSUPPORTED_FAMILY);
+}
+
 static void route_in_inactive_family_never_passes(void) {
     nf_environment env={1,0,1,1,0};
     nf_route routes[]={
@@ -71,6 +78,7 @@ int main(void) {
     isolated_dual_stack_passes();
     any_default_or_specific_gateway_fails();
     connected_path_requires_both_proofs();
+    unknown_family_never_passes();
     route_in_inactive_family_never_passes();
     incomplete_or_multi_domain_never_passes();
     removable_wan_is_still_not_isolated();
