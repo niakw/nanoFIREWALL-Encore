@@ -26,6 +26,17 @@ static void names_resolve_to_route_indices_and_native_ids(void) {
     assert(native==1);
 }
 
+static void route_ifindex_zero_is_rejected_but_native_zero_is_valid(void) {
+    nf_interface_identity bad_route[]={{"eth0",4,0,1}};
+    assert(nf_identity_validate(bad_route,1)==NF_IDENTITY_BAD_ROUTE_IFINDEX);
+
+    nf_interface_identity native_zero[]={{"lo0",0,2,1}};
+    assert(nf_identity_validate(native_zero,1)==NF_IDENTITY_OK);
+    uint32_t native=99;
+    assert(nf_route_ifindex_to_native_id(native_zero,1,2,&native)==NF_IDENTITY_OK);
+    assert(native==0);
+}
+
 static void every_namespace_collision_is_rejected(void) {
     nf_interface_identity dup_name[]={{"eth0",1,7,1},{"eth0",4,11,1}};
     assert(nf_identity_validate(dup_name,2)==NF_IDENTITY_DUPLICATE_NAME);
@@ -65,6 +76,7 @@ static void absent_records_do_not_create_identity(void) {
 
 int main(void) {
     names_resolve_to_route_indices_and_native_ids();
+    route_ifindex_zero_is_rejected_but_native_zero_is_valid();
     every_namespace_collision_is_rejected();
     unknown_trusted_name_or_route_fails_closed();
     absent_records_do_not_create_identity();
