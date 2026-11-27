@@ -74,10 +74,18 @@ typedef struct {
     size_t remove_calls;
 } fake_runtime;
 
-static int remove_route(void *opaque,size_t route_index,nf_restore_token *token) {
+static int remove_route(void *opaque,const nf_route *route,nf_restore_token *token) {
     fake_runtime *ctx=opaque;
-    if(route_index>=ctx->count || ctx->routes[route_index].kind!=NF_ROUTE_DEFAULT)
-        return -1;
+    if(!route || route->kind!=NF_ROUTE_DEFAULT)
+        return NF_REMOVE_FAILED_NO_CHANGE;
+    size_t route_index=(size_t)-1;
+    for(size_t i=0;i<ctx->count;++i) {
+        if(ctx->routes[i].kind==NF_ROUTE_DEFAULT &&
+           ctx->routes[i].family==route->family) {
+            route_index=i; break;
+        }
+    }
+    if(route_index==(size_t)-1) return NF_REMOVE_FAILED_NO_CHANGE;
     ctx->removed[route_index]=1; ++ctx->remove_calls;
     memcpy(token->bytes,&route_index,sizeof(route_index));
     token->length=sizeof(route_index);
