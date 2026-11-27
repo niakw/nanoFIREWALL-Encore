@@ -41,6 +41,12 @@ static int publish_wrapper(void *opaque,
                            uint64_t sequence) {
     app_context *app = opaque;
     int rc = nf_ps5_publish_status(&app->status, state, reason, sequence);
+    if (rc != 0) {
+        /* Fail closed for external consumers: do not leave a previously
+         * VERIFIED heartbeat visible after publication has failed. */
+        nf_ps5_status_remove(&app->status);
+        return rc;
+    }
     if (rc == 0) {
         printf("[nanofirewall] state=%s runtime=%s sequence=%llu\n",
                nf_controller_state_name(state),
