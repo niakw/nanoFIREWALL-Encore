@@ -23,6 +23,10 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./controller-tests
           cc -Wall -Wextra -Werror -std=c11 -O2 src/policy.c tests/test_policy_properties.c -o policy-properties
           ./policy-properties
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/route_snapshot.c tests/test_route_snapshot.c -o route-snapshot-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./route-snapshot-tests
 
   ps5:
     runs-on: ubuntu-24.04
