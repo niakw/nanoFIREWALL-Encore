@@ -112,8 +112,9 @@ static nf_ipfw_encode_result emit_ports(writer *w,
     return NF_IPFW_ENCODE_OK;
 }
 
-nf_ipfw_encode_result nf_ipfw_encode_rule_ps5(
+nf_ipfw_encode_result nf_ipfw_encode_rule_ps5_set(
     const nf_ipfw_plan_rule *plan_rule,
+    uint8_t ipfw_set,
     uint8_t *buffer,
     size_t capacity,
     size_t *encoded_size) {
@@ -128,8 +129,12 @@ nf_ipfw_encode_result nf_ipfw_encode_rule_ps5(
         capacity=NF_IPFW_ENCODE_MAX_BYTES;
 
     memset(buffer,0,capacity);
+    if (ipfw_set >= RESVD_SET)
+        return NF_IPFW_ENCODE_BAD_INPUT;
+
     struct ip_fw_rule *rule=(struct ip_fw_rule *)buffer;
     rule->rulenum=plan_rule->rule_number;
+    rule->set=ipfw_set;
 
     writer w={
         .base=(uint8_t *)rule->cmd,
@@ -193,6 +198,15 @@ nf_ipfw_encode_result nf_ipfw_encode_rule_ps5(
         return NF_IPFW_ENCODE_OVERFLOW;
     *encoded_size=total;
     return NF_IPFW_ENCODE_OK;
+}
+
+nf_ipfw_encode_result nf_ipfw_encode_rule_ps5(
+    const nf_ipfw_plan_rule *plan_rule,
+    uint8_t *buffer,
+    size_t capacity,
+    size_t *encoded_size) {
+    return nf_ipfw_encode_rule_ps5_set(
+        plan_rule, 0, buffer, capacity, encoded_size);
 }
 
 const char *nf_ipfw_encode_result_name(nf_ipfw_encode_result result) {
