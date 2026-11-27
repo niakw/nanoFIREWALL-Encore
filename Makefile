@@ -4,19 +4,37 @@ endif
 include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 
 CFLAGS := -Wall -Wextra -Werror -O2 -std=gnu11
-ELF := nanofirewall-diagnostic.elf
+
+DIAGNOSTIC_ELF := nanofirewall-diagnostic.elf
 CALIBRATION_ELF := nanofirewall-calibration.elf
-SOURCES := src/diagnostic.c src/policy.c src/controller.c src/route_snapshot.c src/default_route_backend.c src/interface_trust.c src/config.c src/interface_identity.c src/local_scope.c src/status_wire.c src/verify_snapshot.c src/scope_builder.c src/interface_addresses.c src/native_abi_gate.c src/environment_builder.c
+RUNTIME_CANDIDATE_ELF := nanofirewall-runtime-candidate.elf
 
-all: $(ELF) $(CALIBRATION_ELF)
+DIAGNOSTIC_SOURCES := src/diagnostic.c src/policy.c src/controller.c \
+	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
+	src/config.c src/interface_identity.c src/local_scope.c src/status_wire.c \
+	src/verify_snapshot.c src/scope_builder.c src/interface_addresses.c \
+	src/native_abi_gate.c src/environment_builder.c
 
-$(ELF): $(SOURCES) src/policy.h src/controller.h src/route_snapshot.h src/default_route_backend.h src/interface_trust.h src/config.h src/interface_identity.h src/local_scope.h src/status_wire.h src/verify_snapshot.h src/scope_builder.h src/interface_addresses.h src/native_abi_gate.h src/environment_builder.h
-	$(CC) $(CFLAGS) -o $@ $(SOURCES)
+RUNTIME_SOURCES := src/runtime_main.c src/policy.c src/controller.c \
+	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
+	src/config.c src/local_scope.c src/status_wire.c src/verify_snapshot.c \
+	src/scope_builder.c src/interface_addresses.c src/environment_builder.c \
+	src/native_abi_gate.c src/qualification_gate.c src/runtime_core.c \
+	src/sony_adapter.c src/snapshot_prepare.c src/firmware.c \
+	src/ps5_snapshot_source.c src/ps5_runtime_io.c
+
+all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF)
+
+$(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
+	$(CC) $(CFLAGS) -o $@ $(DIAGNOSTIC_SOURCES)
 
 $(CALIBRATION_ELF): src/calibration.c
 	$(CC) $(CFLAGS) -o $@ $<
 
+$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES)
+	$(CC) $(CFLAGS) -o $@ $(RUNTIME_SOURCES)
+
 clean:
-	rm -f $(ELF) $(CALIBRATION_ELF)
+	rm -f $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF)
 
 .PHONY: all clean
