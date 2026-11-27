@@ -2,6 +2,7 @@
 #include "route_snapshot.h"
 #include "interface_addresses.h"
 #include "firmware.h"
+#include "scope_builder.h"
 
 #include <ps5/kernel.h>
 #include <sys/types.h>
@@ -9,6 +10,7 @@
 #include <sys/sysctl.h>
 #include <net/route.h>
 #include <net/if.h>
+#include <netinet/in.h>
 #include <ifaddrs.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -149,6 +151,9 @@ static nf_route_wire_layout native_route_layout(void) {
         .rta_known_mask = RTA_DST | RTA_GATEWAY | RTA_NETMASK | RTA_GENMASK |
                           RTA_IFP | RTA_IFA | RTA_AUTHOR | RTA_BRD,
         .rtf_gateway = RTF_GATEWAY,
+        .ipv4_addr_offset = offsetof(struct sockaddr_in, sin_addr),
+        .ipv6_addr_offset = offsetof(struct sockaddr_in6, sin6_addr),
+        .rtf_host = RTF_HOST,
     };
     return l;
 }
@@ -215,7 +220,11 @@ static void route_summary(int family, const char *name, int fib) {
     }
 
     nf_route *routes = calloc(capacity ? capacity : 1u, sizeof(*routes));
-    if (!routes) {
+    nf_route_network_detail *details =
+        calloc(capacity ? capacity : 1u, sizeof(*details));
+    if (!routes || !details) {
+        free(details);
+        free(routes);
         free(buffer);
         printf("route_snapshot=%s fib=%d route_array=allocation-failed\n",
                name, fib);
@@ -225,7 +234,8 @@ static void route_summary(int family, const char *name, int fib) {
     nf_route_wire_layout layout = native_route_layout();
     size_t count = 0;
     nf_route_parse_result result =
-        nf_parse_route_snapshot(buffer, actual, &layout, routes, capacity, &count);
+        nf_parse_route_snapshot_detailed(
+            buffer, actual, &layout, routes, details, capacity, &count);
 
     if (result == NF_ROUTE_PARSE_OK) {
         size_t defaults = 0, connected = 0, specific = 0, other = 0;
@@ -239,11 +249,42 @@ static void route_summary(int family, const char *name, int fib) {
         }
         printf("route_snapshot=%s fib=%d bytes=%zu records=%zu defaults=%zu connected=%zu gateway_specific=%zu other=%zu parse=OK\n",
                name, fib, actual, count, defaults, connected, specific, other);
+
+        nf_interface_address_record addresses[MAX_INTERFACE_ADDRESS_RECORDS];
+        size_t address_count = 0;
+        nf_address_result address_result = nf_collect_interface_address_records(
+            addresses, MAX_INTERFACE_ADDRESS_RECORDS, &address_count);
+        size_t matchable = 0, unmatched = 0;
+        if (address_result == NF_ADDR_OK) {
+            for (size_t i = 0; i < count; ++i) {
+                if (routes[i].kind != NF_ROUTE_CONNECTED)
+                    continue;
+                nf_route route = routes[i];
+                route.trusted_lan = 1;
+                nf_scope_evidence evidence;
+                size_t evidence_count = 0;
+                nf_scope_build_result scope = nf_build_scope_evidence(
+                    &route, &details[i], 1,
+                    addresses, address_count,
+                    &evidence, 1, &evidence_count);
+                if (scope == NF_SCOPE_BUILD_OK && evidence_count == 1)
+                    ++matchable;
+                else
+                    ++unmatched;
+                memset(&evidence, 0, sizeof(evidence));
+            }
+        } else {
+            unmatched = connected;
+        }
+        memset(addresses, 0, sizeof(addresses));
+        printf("route_scope=%s connected=%zu matchable=%zu unmatched=%zu addresses_logged=0\n",
+               name, connected, matchable, unmatched);
     } else {
         printf("route_snapshot=%s fib=%d bytes=%zu parse=%s\n",
                name, fib, actual, nf_route_parse_result_name(result));
     }
 
+    free(details);
     free(routes);
     free(buffer);
 }
