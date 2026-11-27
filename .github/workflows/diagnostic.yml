@@ -21,7 +21,7 @@ jobs:
             src/verify_snapshot.c src/scope_builder.c src/environment_builder.c \
             src/interface_addresses.c src/native_abi_gate.c src/qualification_gate.c \
             src/runtime_core.c src/sony_adapter.c src/snapshot_prepare.c src/firmware.c \
-            src/mutation_probe_profile.c src/rule_engine.c src/domain_list.c src/policy_file.c src/filter_caps.c src/filter_runtime.c; do
+            src/mutation_probe_profile.c src/rule_engine.c src/domain_list.c src/dynamic_ipset.c src/policy_file.c src/filter_caps.c src/policy_requirements.c src/filter_runtime.c; do
             gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -I src \
               -c "$src" -o "/tmp/nf-analyzer/$(basename "$src" .c).o"
           done
@@ -164,6 +164,17 @@ jobs:
             src/rule_engine.c src/filter_caps.c src/filter_runtime.c \
             tests/test_filter_runtime.c -o filter-runtime-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./filter-runtime-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/dynamic_ipset.c tests/test_dynamic_ipset.c \
+            -o dynamic-ipset-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./dynamic-ipset-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c \
+            src/filter_caps.c src/policy_requirements.c \
+            tests/test_policy_requirements.c -o policy-requirement-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-requirement-tests
 
   ps5:
     runs-on: ubuntu-24.04
