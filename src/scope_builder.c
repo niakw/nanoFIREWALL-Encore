@@ -53,16 +53,24 @@ nf_scope_build_result nf_build_scope_evidence(
             return NF_SCOPE_BUILD_MISSING_ROUTE_DETAIL;
 
         size_t bytes = family_bytes(route->family);
+        if (details[i].prefix_length > bytes * 8u)
+            return NF_SCOPE_BUILD_BAD_ADDRESS_PREFIX;
+
         const nf_interface_address_record *match = NULL;
         for (size_t j = 0; j < address_count; ++j) {
-            if (addresses[j].family != route->family ||
+            if (!addresses[j].present ||
+                addresses[j].family != route->family ||
                 addresses[j].route_ifindex != route->interface_id)
                 continue;
-            if (address_in_prefix(details[i].network, addresses[j].address,
-                                  bytes, details[i].prefix_length)) {
+            if (addresses[j].prefix_length > bytes * 8u)
+                return NF_SCOPE_BUILD_BAD_ADDRESS_PREFIX;
+            if (addresses[j].prefix_length != details[i].prefix_length)
+                continue;
+            if (!address_in_prefix(details[i].network, addresses[j].address,
+                                   bytes, details[i].prefix_length))
+                continue;
+            if (!match || memcmp(addresses[j].address, match->address, bytes) < 0)
                 match = &addresses[j];
-                break;
-            }
         }
         if (!match)
             return NF_SCOPE_BUILD_NO_MATCHING_INTERFACE_ADDRESS;
@@ -87,6 +95,7 @@ const char *nf_scope_build_result_name(nf_scope_build_result result) {
     switch (result) {
     case NF_SCOPE_BUILD_OK: return "OK";
     case NF_SCOPE_BUILD_BAD_INPUT: return "BAD_INPUT";
+    case NF_SCOPE_BUILD_BAD_ADDRESS_PREFIX: return "BAD_ADDRESS_PREFIX";
     case NF_SCOPE_BUILD_MISSING_ROUTE_DETAIL: return "MISSING_ROUTE_DETAIL";
     case NF_SCOPE_BUILD_NO_MATCHING_INTERFACE_ADDRESS:
         return "NO_MATCHING_INTERFACE_ADDRESS";
