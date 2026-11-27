@@ -26,7 +26,7 @@ static void valid_same_boot_fresh_live_record_passes(void) {
     pid_ctx p={4242};
     assert(nf_status_encode(&in,wire)==NF_STATUS_OK);
     assert(nf_status_validate(
-        wire,sizeof(wire),in.boot_sec,in.boot_usec,500500,1000,
+        wire,sizeof(wire),in.boot_sec,in.boot_usec,500500,1000,0,
         alive,&p,&out)==NF_STATUS_OK);
     assert(out.state==NF_STATE_VERIFIED);
     assert(out.sequence==99);
@@ -38,7 +38,7 @@ static void old_boot_is_rejected_even_if_pid_is_reused(void) {
     pid_ctx p={4242};
     assert(nf_status_encode(&in,wire)==NF_STATUS_OK);
     assert(nf_status_validate(
-        wire,sizeof(wire),in.boot_sec+10,in.boot_usec,500100,1000,
+        wire,sizeof(wire),in.boot_sec+10,in.boot_usec,500100,1000,0,
         alive,&p,NULL)==NF_STATUS_WRONG_BOOT);
 }
 
@@ -48,10 +48,10 @@ static void stale_or_dead_writer_is_rejected(void) {
     pid_ctx live={4242}, dead={7};
     assert(nf_status_encode(&in,wire)==NF_STATUS_OK);
     assert(nf_status_validate(
-        wire,sizeof(wire),in.boot_sec,in.boot_usec,510000,1000,
+        wire,sizeof(wire),in.boot_sec,in.boot_usec,510000,1000,0,
         alive,&live,NULL)==NF_STATUS_STALE);
     assert(nf_status_validate(
-        wire,sizeof(wire),in.boot_sec,in.boot_usec,500100,1000,
+        wire,sizeof(wire),in.boot_sec,in.boot_usec,500100,1000,0,
         alive,&dead,NULL)==NF_STATUS_DEAD_WRITER);
 }
 
@@ -61,8 +61,27 @@ static void future_monotonic_record_is_rejected(void) {
     pid_ctx p={4242};
     assert(nf_status_encode(&in,wire)==NF_STATUS_OK);
     assert(nf_status_validate(
-        wire,sizeof(wire),in.boot_sec,in.boot_usec,499999,1000,
+        wire,sizeof(wire),in.boot_sec,in.boot_usec,499999,1000,0,
         alive,&p,NULL)==NF_STATUS_TIME_WENT_BACKWARDS);
+}
+
+static void sequence_must_be_nonzero_and_strictly_newer(void) {
+    nf_status_record in=sample(), out={0};
+    uint8_t wire[NF_STATUS_WIRE_SIZE];
+    pid_ctx p={4242};
+
+    in.sequence=0;
+    assert(nf_status_encode(&in,wire)==NF_STATUS_BAD_SEQUENCE);
+
+    in=sample();
+    assert(nf_status_encode(&in,wire)==NF_STATUS_OK);
+    assert(nf_status_validate(
+        wire,sizeof(wire),in.boot_sec,in.boot_usec,500100,1000,99,
+        alive,&p,&out)==NF_STATUS_REPLAYED_SEQUENCE);
+    assert(nf_status_validate(
+        wire,sizeof(wire),in.boot_sec,in.boot_usec,500100,1000,98,
+        alive,&p,&out)==NF_STATUS_OK);
+    assert(out.sequence==99);
 }
 
 static void single_byte_corruption_is_detected(void) {
@@ -94,6 +113,7 @@ int main(void) {
     old_boot_is_rejected_even_if_pid_is_reused();
     stale_or_dead_writer_is_rejected();
     future_monotonic_record_is_rejected();
+    sequence_must_be_nonzero_and_strictly_newer();
     single_byte_corruption_is_detected();
     invalid_record_cannot_be_encoded();
     puts("nanoSuite firewall status wire tests: PASS");
