@@ -1,6 +1,7 @@
 #include "../src/policy_file.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void no_internet_is_total_wan_deny_profile(void) {
@@ -127,6 +128,41 @@ static void domains_are_bounded_normalized_and_fail_closed(void) {
     nf_firewall_policy_free(&p);
 }
 
+static char *read_file(const char *path, size_t *length) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return NULL;
+    assert(fseek(fp, 0, SEEK_END) == 0);
+    long size = ftell(fp);
+    assert(size > 0);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
+    char *data = malloc((size_t)size);
+    assert(data);
+    assert(fread(data, 1, (size_t)size, fp) == (size_t)size);
+    fclose(fp);
+    *length = (size_t)size;
+    return data;
+}
+
+static void generated_nanodns4096_profile_parses_all_domains(void) {
+    size_t length = 0;
+    char *data = read_file(
+        "profiles/allow-internet-except-nanodns4096.ini", &length);
+    assert(data);
+
+    nf_firewall_policy p;
+    nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(data, length, &p) == NF_POLICY_FILE_OK);
+    assert(p.runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT);
+    assert(p.deny_domains.count == 1719);
+    assert(p.denylist_count == 1719);
+    assert(p.filters.rule_count == 0);
+    assert(strcmp(p.companion_dns_profile, "nanodns4096") == 0);
+    assert(strcmp(p.deny_domains.items[0], "*playstation*") == 0);
+    nf_firewall_policy_free(&p);
+    free(data);
+}
+
 int main(void) {
     no_internet_is_total_wan_deny_profile();
     block_except_is_default_deny_plus_allowlist();
@@ -135,6 +171,7 @@ int main(void) {
     advanced_rules_still_require_explicit_defaults();
     bad_dns_profile_is_rejected();
     domains_are_bounded_normalized_and_fail_closed();
+    generated_nanodns4096_profile_parses_all_domains();
     puts("policy file tests: PASS");
     return 0;
 }
