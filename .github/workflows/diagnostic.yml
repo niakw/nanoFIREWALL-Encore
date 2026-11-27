@@ -39,8 +39,27 @@ jobs:
           sudo apt-get install -y clang-18 lld-18
           make -C sdk DESTDIR="$RUNNER_TEMP/ps5-sdk" clean install
           echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-sdk" >> "$GITHUB_ENV"
+      - name: Verify pinned SDK networking exports
+        run: |
+          for symbol in \
+            sceNetConfigGetDefaultRoute sceNetConfigGetDefaultRoute6 \
+            sceNetConfigDelDefaultRoute sceNetConfigDelDefaultRoute6 \
+            sceNetConfigAddRoute sceNetConfigAddRoute6 \
+            sceNetConfigDelRoute sceNetConfigDelRoute6 \
+            sceNetAllocateAllRouteInfo sceNetSysctl; do
+            grep -Fq ".global $symbol" sdk/sce_stubs/libSceNet.c
+          done
       - name: Build read-only PS5 diagnostic and policy core
         run: make clean all
+      - name: Prove diagnostic has no linked network-mutator imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          if readelf -Ws nanofirewall-diagnostic.elf |
+             grep -E 'UND.*sceNetConfig(Add|Del|Set|Flush|Down|Up|Clean)'; then
+            echo 'Diagnostic unexpectedly links a network mutation API.' >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: read-only-diagnostic-not-for-autoload
