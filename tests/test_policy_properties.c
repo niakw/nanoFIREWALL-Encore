@@ -9,7 +9,7 @@ static int route_is_safe_when_ok(const nf_environment *env, const nf_route *r) {
     case NF_ROUTE_LOOPBACK:
         return 1;
     case NF_ROUTE_CONNECTED:
-        return r->trusted_lan != 0;
+        return r->trusted_lan != 0 && r->local_scope_verified != 0;
     case NF_ROUTE_DEFAULT:
         return r->mutable_by_native_backend != 0;
     case NF_ROUTE_GATEWAY_SPECIFIC:
@@ -36,13 +36,15 @@ int main(void) {
     for (int trust0 = 0; trust0 <= 1; ++trust0)
     for (int trust1 = 0; trust1 <= 1; ++trust1)
     for (int own0 = 0; own0 <= 1; ++own0)
-    for (int own1 = 0; own1 <= 1; ++own1) {
+    for (int own1 = 0; own1 <= 1; ++own1)
+    for (int scope0 = 0; scope0 <= 1; ++scope0)
+    for (int scope1 = 0; scope1 <= 1; ++scope1) {
         nf_environment env = {(unsigned char)v4,(unsigned char)v6,
                               (unsigned char)c4,(unsigned char)c6,
                               (unsigned char)multi};
         nf_route routes[2] = {
-            {NF_AF_IPV4, kinds[k0], 2, (unsigned char)trust0, (unsigned char)own0},
-            {NF_AF_IPV6, kinds[k1], 2, (unsigned char)trust1, (unsigned char)own1},
+            {NF_AF_IPV4, kinds[k0], 2, (unsigned char)trust0, (unsigned char)own0, (unsigned char)scope0},
+            {NF_AF_IPV6, kinds[k1], 2, (unsigned char)trust1, (unsigned char)own1, (unsigned char)scope1},
         };
         nf_plan_summary summary = {0};
         nf_plan_result result = nf_plan_strict(&env, routes, 2, &summary);

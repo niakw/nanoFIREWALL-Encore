@@ -86,6 +86,7 @@ static void classifies_without_auto_trusting_lan(void) {
     assert(out[1].kind == NF_ROUTE_CONNECTED);
     assert(out[1].trusted_lan == 0);
     assert(out[1].mutable_by_native_backend == 0);
+    assert(out[1].local_scope_verified == 0);
 }
 
 static void link_layer_gateway_field_without_gateway_flag_stays_connected(void) {

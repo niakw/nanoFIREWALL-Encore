@@ -1,6 +1,7 @@
 #include "../src/config.h"
 #include "../src/interface_identity.h"
 #include "../src/interface_trust.h"
+#include "../src/local_scope.h"
 #include "../src/default_route_backend.h"
 #include "../src/controller.h"
 
@@ -109,6 +110,11 @@ static void complete_strict_flow_roundtrips_exact_state(void) {
     assert(routes[0].kind==NF_ROUTE_LOOPBACK);
     assert(routes[1].trusted_lan==1);
     assert(routes[3].trusted_lan==1);
+    nf_scope_evidence scope[] = {
+        {.route_index=1,.family=NF_AF_IPV4,.interface_id=7,.network={192,168,1,0},.interface_address={192,168,1,10},.prefix_length=24},
+        {.route_index=3,.family=NF_AF_IPV6,.interface_id=7,.network={0xfd,0x12,0x34,0x56,0,0,0,0},.interface_address={0xfd,0x12,0x34,0x56,0,0,0,0,0,0,0,0,0,0,0x01,0x23},.prefix_length=64},
+    };
+    assert(nf_apply_local_scope_evidence(routes,5,scope,2)==NF_SCOPE_OK);
 
     nf_environment env={1,1,1,1,0};
     nf_plan_summary summary={0};
@@ -162,6 +168,8 @@ static void untrusted_second_interface_blocks_before_mutation(void) {
     assert(nf_apply_interface_trust(
         routes,3,meta,3,trusted,trusted_count)==NF_TRUST_OK);
     assert(routes[1].trusted_lan==0);
+    nf_scope_evidence scope = {.route_index=0,.family=NF_AF_IPV4,.interface_id=7,.network={192,168,1,0},.interface_address={192,168,1,10},.prefix_length=24};
+    assert(nf_apply_local_scope_evidence(routes,3,&scope,1)==NF_SCOPE_OK);
 
     nf_environment env={1,0,1,1,0};
     e2e_ctx ctx={.ids=ids,.id_count=2,.verify_result=1};
@@ -203,6 +211,8 @@ static void verification_failure_stays_fail_closed(void) {
     };
     assert(nf_apply_interface_trust(
         routes,2,meta,2,trusted,trusted_count)==NF_TRUST_OK);
+    nf_scope_evidence scope = {.route_index=0,.family=NF_AF_IPV4,.interface_id=7,.network={192,168,1,0},.interface_address={192,168,1,10},.prefix_length=24};
+    assert(nf_apply_local_scope_evidence(routes,2,&scope,1)==NF_SCOPE_OK);
 
     nf_environment env={1,0,1,1,0};
     e2e_ctx ctx={

@@ -24,3 +24,5 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Shutdown/rest/autoload stability | **No** | Requires hardware |
 
 The project must never turn a green offline matrix into a claim of WAN isolation. A console test should be the final hardware qualification stage, not the place where basic policy bugs are discovered.
+
+- Strict connected-route preservation now requires route-specific prefix/address correlation on the configured interface; interface name trust alone cannot produce `VERIFIED`.
