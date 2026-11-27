@@ -66,8 +66,8 @@ def review_readonly(diagnostic_path: str, calibration_path: str) -> dict[str, An
         }
 
         scope = one(
-            rf"^route_scope={family} connected=(\\d+) matchable=(\\d+) "
-            rf"unmatched=(\\d+) addresses_logged=0$",
+            rf"^route_scope={family} connected=(\d+) matchable=(\d+) "
+            rf"unmatched=(\d+) addresses_logged=0$",
             diagnostic, f"{family} connected-route scope", re.M)
         scope_connected, matchable, unmatched = map(int, scope.groups())
         if scope_connected != values[3]:
