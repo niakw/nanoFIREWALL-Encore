@@ -131,16 +131,19 @@ static void ambiguous_remove_failure_permanently_blocks_restored_claim(void) {
     assert(s.order_count==0);
 }
 
-static void noncompromised_degraded_session_can_recover_on_reconcile(void) {
+static void noncompromised_observation_gap_can_recover_on_reconcile(void) {
     nf_environment env; nf_route routes[4]; fixture(&env,routes);
-    fake_ctx ctx=defaults(); ctx.verify_result=0;
+    fake_ctx ctx=defaults();
     nf_backend b=backend(&ctx);
     nf_session s; nf_session_init(&s);
     nf_controller_result r;
-    assert(nf_session_enforce_strict(&s,&env,routes,4,&b,&r)==-1);
-    assert(s.state==NF_STATE_DEGRADED);
 
-    ctx.verify_result=1;
+    assert(nf_session_enforce_strict(&s,&env,routes,4,&b,&r)==0);
+    assert(s.state==NF_STATE_VERIFIED);
+    assert(nf_session_mark_observation_gap(&s)==0);
+    assert(s.state==NF_STATE_DEGRADED);
+    assert(s.observation_recovery_allowed);
+
     nf_route isolated[]={
         {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
         {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1},
@@ -148,6 +151,7 @@ static void noncompromised_degraded_session_can_recover_on_reconcile(void) {
     int removes=ctx.remove_calls;
     assert(nf_session_reconcile_strict(&s,&env,isolated,2,&b,&r)==0);
     assert(s.state==NF_STATE_VERIFIED);
+    assert(!s.observation_recovery_allowed);
     assert(ctx.remove_calls==removes);
 }
 
@@ -312,7 +316,7 @@ int main(void) {
     success_keeps_tokens_until_explicit_restore();
     partial_apply_failure_does_not_reopen_wan();
     ambiguous_remove_failure_permanently_blocks_restored_claim();
-    noncompromised_degraded_session_can_recover_on_reconcile();
+    noncompromised_observation_gap_can_recover_on_reconcile();
     verification_failure_is_fail_closed_until_explicit_restore();
     restore_failure_preserves_token_for_retry();
     recreated_default_replaces_stale_restore_token();
