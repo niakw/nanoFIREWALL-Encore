@@ -14,7 +14,9 @@ static size_t name(uint8_t *p,const char *s){
         const char *dot=strchr(cur,'.');
         size_t n=dot?(size_t)(dot-cur):strlen(cur);
         p[out++]=(uint8_t)n;memcpy(p+out,cur,n);out+=n;
-        if(!dot)break;cur=dot+1;
+        if(!dot)
+            break;
+        cur=dot+1;
     }
     p[out++]=0;return out;
 }
