@@ -1,0 +1,212 @@
+#include "ps5_runtime_io.h"
+
+#include "status_wire.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+static int write_all(int fd, const uint8_t *data, size_t length) {
+    while (length) {
+        ssize_t n = write(fd, data, length);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return -1;
+        }
+        if (n == 0)
+            return -1;
+        data += (size_t)n;
+        length -= (size_t)n;
+    }
+    return 0;
+}
+
+static int runtime_dir_is_safe(void) {
+    struct stat st;
+    if (lstat(NF_PS5_RUNTIME_DIR, &st) != 0)
+        return -1;
+    return S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode) ? 0 : -1;
+}
+
+int nf_ps5_load_config(const char *path, nf_config *config) {
+    if (!path || !config || runtime_dir_is_safe() != 0)
+        return -1;
+
+    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    if (fd < 0)
+        return -1;
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size <= 0 ||
+        (uint64_t)st.st_size > NF_CONFIG_MAX_BYTES) {
+        close(fd);
+        return -1;
+    }
+
+    size_t length = (size_t)st.st_size;
+    char *buffer = malloc(length);
+    if (!buffer) {
+        close(fd);
+        return -1;
+    }
+
+    size_t offset = 0;
+    while (offset < length) {
+        ssize_t n = read(fd, buffer + offset, length - offset);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0) {
+            free(buffer);
+            close(fd);
+            return -1;
+        }
+        offset += (size_t)n;
+    }
+    close(fd);
+
+    nf_config_result result = nf_config_parse(buffer, length, config);
+    memset(buffer, 0, length);
+    free(buffer);
+    return result == NF_CONFIG_OK ? 0 : -1;
+}
+
+int nf_ps5_lock_acquire(const char *path, int *fd_out) {
+    if (!path || !fd_out || runtime_dir_is_safe() != 0)
+        return -1;
+
+    int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return -1;
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+
+    struct flock lock;
+    memset(&lock, 0, sizeof(lock));
+    lock.l_type = F_WRLCK;
+    lock.l_whence = SEEK_SET;
+    if (fcntl(fd, F_SETLK, &lock) != 0) {
+        close(fd);
+        return -1;
+    }
+
+    *fd_out = fd;
+    return 0;
+}
+
+void nf_ps5_lock_release(int *fd) {
+    if (!fd || *fd < 0)
+        return;
+    struct flock lock;
+    memset(&lock, 0, sizeof(lock));
+    lock.l_type = F_UNLCK;
+    lock.l_whence = SEEK_SET;
+    (void)fcntl(*fd, F_SETLK, &lock);
+    close(*fd);
+    *fd = -1;
+}
+
+int nf_ps5_status_init(nf_ps5_status_context *ctx,
+                       const char *path,
+                       uint32_t heartbeat_ms) {
+    if (!ctx || !path || heartbeat_ms < 50u || heartbeat_ms > 5000u ||
+        runtime_dir_is_safe() != 0)
+        return -1;
+
+    memset(ctx, 0, sizeof(*ctx));
+    if (snprintf(ctx->path, sizeof(ctx->path), "%s", path) < 0 ||
+        strlen(path) >= sizeof(ctx->path))
+        return -1;
+
+    int mib[] = {CTL_KERN, KERN_BOOTTIME};
+    struct timeval boot;
+    size_t size = sizeof(boot);
+    memset(&boot, 0, sizeof(boot));
+    if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+               &boot, &size, NULL, 0) != 0 ||
+        size != sizeof(boot) || boot.tv_sec <= 0 ||
+        boot.tv_usec < 0 || boot.tv_usec >= 1000000)
+        return -1;
+
+    ctx->boot_sec = (uint64_t)boot.tv_sec;
+    ctx->boot_usec = (uint64_t)boot.tv_usec;
+    ctx->heartbeat_ms = heartbeat_ms;
+    return 0;
+}
+
+int nf_ps5_publish_status(void *opaque,
+                          nf_controller_state state,
+                          nf_runtime_result reason,
+                          uint64_t sequence) {
+    nf_ps5_status_context *ctx = opaque;
+    (void)reason;
+    if (!ctx || sequence == 0 || runtime_dir_is_safe() != 0)
+        return -1;
+
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 || now.tv_sec < 0)
+        return -1;
+
+    nf_status_record record = {
+        .boot_sec = ctx->boot_sec,
+        .boot_usec = ctx->boot_usec,
+        .writer_pid = (uint32_t)getpid(),
+        .state = state,
+        .policy_kind = state == NF_STATE_VERIFIED ?
+            NF_STATUS_POLICY_ROUTE_ISOLATION_V1 :
+            NF_STATUS_POLICY_NONE,
+        .monotonic_ms =
+            (uint64_t)now.tv_sec * 1000u +
+            (uint64_t)now.tv_nsec / 1000000u,
+        .sequence = sequence,
+        .heartbeat_ms = ctx->heartbeat_ms,
+    };
+
+    uint8_t wire[NF_STATUS_WIRE_SIZE];
+    if (nf_status_encode(&record, wire) != NF_STATUS_OK)
+        return -1;
+
+    char temporary[320];
+    int n = snprintf(temporary, sizeof(temporary),
+                     "%s.tmp.%u", ctx->path, record.writer_pid);
+    if (n < 0 || (size_t)n >= sizeof(temporary))
+        return -1;
+
+    int fd = open(temporary,
+                  O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW,
+                  0600);
+    if (fd < 0)
+        return -1;
+
+    int ok = write_all(fd, wire, sizeof(wire)) == 0 &&
+             fsync(fd) == 0 &&
+             close(fd) == 0;
+    if (!ok) {
+        close(fd);
+        unlink(temporary);
+        return -1;
+    }
+
+    if (rename(temporary, ctx->path) != 0) {
+        unlink(temporary);
+        return -1;
+    }
+    return 0;
+}
+
+void nf_ps5_status_remove(const nf_ps5_status_context *ctx) {
+    if (ctx && ctx->path[0])
+        (void)unlink(ctx->path);
+}
