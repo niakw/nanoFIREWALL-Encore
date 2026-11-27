@@ -260,6 +260,57 @@ static void detailed_noncanonical_network_and_bad_mask_fail(void) {
         data,n,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_BAD_NETMASK);
 }
 
+static void detailed_prefix_matrix_accepts_all_canonical_lengths(void) {
+    nf_route_wire_layout l=layout();
+    for(uint8_t family_index=0; family_index<2; ++family_index) {
+        uint8_t family=family_index==0?AF4_T:AF6_T;
+        unsigned max_prefix=family==AF4_T?32u:128u;
+        for(unsigned prefix=1; prefix<=max_prefix; ++prefix) {
+            uint8_t data[256], network[16]={0};
+            /* Keep the destination non-zero while remaining canonical for
+             * every tested prefix. */
+            network[0]=0x80;
+            size_t n=detailed_route_message(
+                data,family,network,(uint8_t)prefix,0,0,7);
+            nf_route route; nf_route_network_detail detail; size_t count=0;
+            assert(nf_parse_route_snapshot_detailed(
+                data,n,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_OK);
+            assert(count==1);
+            assert(route.kind==NF_ROUTE_CONNECTED);
+            assert(detail.valid);
+            assert(detail.prefix_length==prefix);
+        }
+    }
+}
+
+static void detailed_short_bsd_netmask_is_zero_extended(void) {
+    nf_route_wire_layout l=layout();
+    uint8_t data[256]={0};
+    data[H_VERSION]=5; data[H_TYPE]=4;
+    uint16_t index=7; memcpy(data+H_INDEX,&index,sizeof(index));
+    uint32_t addrs=RTA_DST_T|RTA_MASK_T;
+    memcpy(data+H_ADDRS,&addrs,sizeof(addrs));
+    uint8_t network[4]={192,168,50,0};
+    size_t off=H_SIZE;
+    off+=ip_sockaddr_write(data+off,AF4_T,network);
+
+    /* sockaddr netmask with only the three /24 mask bytes present after the
+     * IPv4 address offset. Missing trailing bytes are BSD-style zeroes. */
+    uint8_t *mask=data+off;
+    memset(mask,0,8);
+    mask[0]=7; /* addr offset 4 + three mask bytes */
+    mask[1]=0;
+    mask[4]=0xff; mask[5]=0xff; mask[6]=0xff;
+    off+=8;
+    uint16_t len=(uint16_t)off; memcpy(data+H_MSG_LEN,&len,sizeof(len));
+
+    nf_route route; nf_route_network_detail detail; size_t count=0;
+    assert(nf_parse_route_snapshot_detailed(
+        data,off,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_OK);
+    assert(count==1 && detail.valid && detail.prefix_length==24);
+    assert(memcmp(detail.network,network,4)==0);
+}
+
 static void rejects_malformed_and_unknown_input(void) {
     uint8_t data[128];
     nf_route out[2];
@@ -323,6 +374,8 @@ int main(void) {
     detailed_ipv4_and_ipv6_networks_are_canonical();
     detailed_host_route_without_mask_gets_full_prefix();
     detailed_noncanonical_network_and_bad_mask_fail();
+    detailed_prefix_matrix_accepts_all_canonical_lengths();
+    detailed_short_bsd_netmask_is_zero_extended();
     rejects_malformed_and_unknown_input();
     malformed_corpus_never_overruns();
     puts("route snapshot parser tests: PASS");
