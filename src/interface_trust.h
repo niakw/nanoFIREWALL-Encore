@@ -25,8 +25,10 @@ typedef enum {
 /*
  * Classify connected routes using independently discovered interface
  * metadata. Loopback routes are always local. Other connected routes are
- * trusted only when their interface ID was explicitly resolved from a
- * configured trusted interface name.
+ * eligible for trust only when their interface ID was explicitly resolved from a
+ * configured trusted interface name. This function does NOT prove the route's
+ * address scope; strict mode additionally requires route-specific prefix/address
+ * correlation through local_scope.
  */
 nf_trust_result nf_apply_interface_trust(
     nf_route *routes,

@@ -46,9 +46,9 @@ static int map_ifindex(void *o, uint32_t route_ifindex, uint32_t *native_id) {
 static int verify(void *o) { return ((fake_native*)o)->verify; }
 
 static nf_default_route_backend fixture(fake_native *f, nf_route routes[4]) {
-    routes[0]=(nf_route){NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0};
+    routes[0]=(nf_route){NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1};
     routes[1]=(nf_route){NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1};
-    routes[2]=(nf_route){NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0};
+    routes[2]=(nf_route){NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1};
     routes[3]=(nf_route){NF_AF_IPV6,NF_ROUTE_DEFAULT,7,0,1};
     nf_default_route_backend b = {
         .routes=routes,.route_count=4,

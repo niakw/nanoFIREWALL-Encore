@@ -155,7 +155,7 @@ static void recreated_default_replaces_stale_restore_token(void) {
     /* Fresh complete snapshot after DHCP: only a recreated IPv4 default. */
     nf_environment env2={1,0,1,1,0};
     nf_route fresh[]={
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
         {NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1}
     };
     ctx.token_value_base=900;
@@ -177,8 +177,8 @@ static void already_isolated_reconcile_can_remain_verified(void) {
 
     nf_environment env2={1,1,1,1,0};
     nf_route isolated[]={
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0},
-        {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0}
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
+        {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1}
     };
     assert(nf_session_reconcile_strict(&s,&env2,isolated,2,&b,&r)==0);
     assert(r.plan_result==NF_PLAN_NO_WAN_PATH_FOUND);

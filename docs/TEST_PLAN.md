@@ -6,7 +6,7 @@ Current stage: pinned SDK/export audit, read-only bounded route diagnostic, port
 
 1. Build with the pinned PS5 SDK; the diagnostic and policy core must compile with warnings as errors.
 2. Run Python contract/packaging tests and native policy tests under AddressSanitizer + UndefinedBehaviorSanitizer.
-3. Reject an incomplete IPv4/IPv6 inventory, untrusted connected paths, multiple routing domains, non-default gateway escape routes and any route the backend cannot prove it owns.
+3. Reject an incomplete IPv4/IPv6 inventory, untrusted connected paths, connected paths lacking route-specific prefix/address correlation on the trusted interface, multiple routing domains, non-default gateway escape routes and any route the backend cannot prove it owns.
 4. Do not infer a trusted LAN from RFC1918/ULA address ranges. Local reachability is explicit configuration/evidence.
 5. Static checks must keep the diagnostic free of direct route mutation and packet-send calls.
 6. Package assembly must preserve exact independently approved bytes and hashes. A diagnostic build is never eligible for nanoSuite.

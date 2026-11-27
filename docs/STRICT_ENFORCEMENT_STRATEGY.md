@@ -17,7 +17,7 @@ The goal is WAN isolation while retaining explicitly trusted LAN paths after exp
 ## Primary v1 model
 
 1. Build a complete bounded route inventory for every active family.
-2. Refuse enforcement if there are unknown routes, untrusted connected paths, multiple routing domains, multiple defaults per family, or any specific gateway escape.
+2. Refuse enforcement if there are unknown routes, untrusted connected paths, connected routes whose prefix is not independently correlated with an address on the trusted interface, multiple routing domains, multiple defaults per family, or any specific gateway escape. Interface name trust alone is insufficient.
 3. Capture the exact default gateway restoration state before each deletion.
 4. Delete the IPv4 and IPv6 default routes through validated native config calls.
 5. Verify from a fresh independent route snapshot that no WAN route remains.

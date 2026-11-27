@@ -37,11 +37,11 @@ static int verify_no_wan(void *opaque) {
 int main(void) {
     nf_environment env = {1,0,1,1,0};
     nf_route with_default[] = {
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
         {NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1},
     };
     nf_route isolated[] = {
-        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0},
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
     };
 
     stress_ctx ctx = {.generation=1,.verify=1};

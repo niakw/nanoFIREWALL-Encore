@@ -44,6 +44,8 @@ nf_plan_result nf_plan_strict(const nf_environment *env,
              */
             if (!r->trusted_lan)
                 return NF_PLAN_UNTRUSTED_CONNECTED_ROUTE;
+            if (!r->local_scope_verified)
+                return NF_PLAN_UNVERIFIED_CONNECTED_SCOPE;
             local.keep_routes++;
             break;
         case NF_ROUTE_DEFAULT: {
@@ -86,6 +88,7 @@ const char *nf_plan_result_name(nf_plan_result result) {
     case NF_PLAN_OK: return "OK";
     case NF_PLAN_INCOMPLETE_INVENTORY: return "INCOMPLETE_INVENTORY";
     case NF_PLAN_UNTRUSTED_CONNECTED_ROUTE: return "UNTRUSTED_CONNECTED_ROUTE";
+    case NF_PLAN_UNVERIFIED_CONNECTED_SCOPE: return "UNVERIFIED_CONNECTED_SCOPE";
     case NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE: return "UNSUPPORTED_EXTERNAL_ROUTE";
     case NF_PLAN_UNSUPPORTED_ROUTING_DOMAIN: return "UNSUPPORTED_ROUTING_DOMAIN";
     case NF_PLAN_MULTIPLE_DEFAULTS: return "MULTIPLE_DEFAULTS";

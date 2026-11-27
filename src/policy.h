@@ -27,6 +27,7 @@ typedef struct {
     uint32_t interface_id;
     uint8_t trusted_lan;
     uint8_t mutable_by_native_backend;
+    uint8_t local_scope_verified;
 } nf_route;
 
 typedef struct {
@@ -41,6 +42,7 @@ typedef enum {
     NF_PLAN_OK = 0,
     NF_PLAN_INCOMPLETE_INVENTORY,
     NF_PLAN_UNTRUSTED_CONNECTED_ROUTE,
+    NF_PLAN_UNVERIFIED_CONNECTED_SCOPE,
     NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE,
     NF_PLAN_UNSUPPORTED_ROUTING_DOMAIN,
     NF_PLAN_MULTIPLE_DEFAULTS,
