@@ -14,7 +14,11 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Failure/state-machine injection | Yes | Partial application/verification failure enters DEGRADED without silently restoring WAN |
 | Persistent restoration-token tests | Yes | Route restoration does not depend on stale snapshot indexes |
 | 1,000 route-recreation stress | Yes | Recreated default routes replace stale restoration state without token accumulation |
-| Normalized IPv4/IPv6 default-route backend fakes | Yes | Gateway bytes/interface identity survive remove→explicit-restore round trips |
+| Normalized IPv4/IPv6 default-route backend fakes | Yes | Gateway bytes and Sony interface identity survive remove→explicit-restore round trips |
+| Interface name/Sony-id/PF_ROUTE-ifindex bijection tests | Yes | Namespace collisions and missing mappings fail closed |
+| Firewall config parser + 20,000 malformed cases | Yes | Unknown/duplicate/embedded-NUL policy cannot silently change strict behavior |
+| End-to-end strict pipeline | Yes | Config → identity → local scope/trust → policy → controller → backend reaches VERIFIED only on a complete safe model |
+| Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected before a suite can call firewall state live |
 | Sony function signature/permission | **No** | Requires firmware 13.60 runtime evidence |
 | Route mutation side effects | **No** | Requires hardware observation |
 | DHCP/RA-style route recreation model | Yes | Controller reconciliation semantics are deterministic offline |
