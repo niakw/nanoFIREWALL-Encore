@@ -23,6 +23,7 @@ void nf_rule_set_free(nf_rule_set *set){
 nf_rule_result nf_rule_set_add(nf_rule_set *set,const nf_filter_rule *rule){
     if(!set||!rule)return NF_RULE_BAD_INPUT;
     if(!valid_action(rule->action))return NF_RULE_BAD_ACTION;
+    if(set->rule_count>=NF_RULE_MAX_ENTRIES)return NF_RULE_TOO_MANY;
     if(rule->direction!=NF_DIR_IN&&rule->direction!=NF_DIR_OUT)return NF_RULE_BAD_DIRECTION;
     if(rule->family!=NF_RULE_AF_ANY&&rule->family!=NF_RULE_AF_IPV4&&rule->family!=NF_RULE_AF_IPV6)return NF_RULE_BAD_FAMILY;
     if(rule->protocol!=NF_PROTO_ANY&&rule->protocol!=NF_PROTO_TCP&&rule->protocol!=NF_PROTO_UDP&&rule->protocol!=NF_PROTO_ICMP&&rule->protocol!=NF_PROTO_ICMPV6)return NF_RULE_BAD_PROTOCOL;
@@ -119,5 +120,5 @@ nf_rule_result nf_parse_rule_line(const char *text,nf_filter_rule *r){
     return NF_RULE_OK;
 }
 const char *nf_rule_result_name(nf_rule_result x){
-    switch(x){case NF_RULE_OK:return"OK";case NF_RULE_BAD_INPUT:return"BAD_INPUT";case NF_RULE_BAD_ACTION:return"BAD_ACTION";case NF_RULE_BAD_DIRECTION:return"BAD_DIRECTION";case NF_RULE_BAD_FAMILY:return"BAD_FAMILY";case NF_RULE_BAD_PROTOCOL:return"BAD_PROTOCOL";case NF_RULE_BAD_CIDR:return"BAD_CIDR";case NF_RULE_BAD_PORT:return"BAD_PORT";case NF_RULE_BAD_INTERFACE:return"BAD_INTERFACE";case NF_RULE_OOM:return"OOM";default:return"UNKNOWN";}
+    switch(x){case NF_RULE_OK:return"OK";case NF_RULE_BAD_INPUT:return"BAD_INPUT";case NF_RULE_BAD_ACTION:return"BAD_ACTION";case NF_RULE_BAD_DIRECTION:return"BAD_DIRECTION";case NF_RULE_BAD_FAMILY:return"BAD_FAMILY";case NF_RULE_BAD_PROTOCOL:return"BAD_PROTOCOL";case NF_RULE_BAD_CIDR:return"BAD_CIDR";case NF_RULE_BAD_PORT:return"BAD_PORT";case NF_RULE_BAD_INTERFACE:return"BAD_INTERFACE";case NF_RULE_TOO_MANY:return"TOO_MANY";case NF_RULE_OOM:return"OOM";default:return"UNKNOWN";}
 }
