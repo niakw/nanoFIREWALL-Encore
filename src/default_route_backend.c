@@ -145,18 +145,18 @@ int nf_default_backend_restore(void *opaque, const nf_restore_token *token) {
     return -1;
 }
 
-int nf_default_backend_verify(void *opaque) {
+int nf_default_backend_verify_route_isolation(void *opaque) {
     nf_default_route_backend *backend = opaque;
-    if (!backend || !backend->verify_no_wan)
+    if (!backend || !backend->verify_route_isolation)
         return -1;
-    return backend->verify_no_wan(backend->verify_ctx);
+    return backend->verify_route_isolation(backend->verify_ctx);
 }
 
 nf_backend nf_default_backend_bind(nf_default_route_backend *backend) {
     nf_backend b = {
         .remove_route = nf_default_backend_remove,
         .restore_route = nf_default_backend_restore,
-        .verify_no_wan = nf_default_backend_verify,
+        .verify_route_isolation = nf_default_backend_verify_route_isolation,
         .ctx = backend,
     };
     return b;
