@@ -71,26 +71,26 @@ int nf_default_backend_remove(void *opaque, size_t route_index,
     nf_default_route_backend *backend = opaque;
     if (!backend || !token || !backend->routes ||
         route_index >= backend->route_count)
-        return -1;
+        return NF_REMOVE_FAILED_NO_CHANGE;
 
     const nf_route *route = &backend->routes[route_index];
     if (route->kind != NF_ROUTE_DEFAULT ||
         !route->mutable_by_native_backend)
-        return -1;
+        return NF_REMOVE_FAILED_NO_CHANGE;
 
     if (route->family == NF_AF_IPV4) {
         uint32_t gateway;
         if (!backend->ops.get_default_v4 || !backend->ops.del_default_v4 ||
             !backend->ops.set_default_v4)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (backend->ops.get_default_v4(backend->ops.ctx, &gateway) != 0)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (token_build(token, route->family, 0,
                         (const uint8_t *)&gateway, sizeof(gateway)) != 0)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (backend->ops.del_default_v4(backend->ops.ctx) != 0) {
             memset(token, 0, sizeof(*token));
-            return -1;
+            return NF_REMOVE_FAILED_UNKNOWN;
         }
         return 0;
     }
@@ -101,24 +101,24 @@ int nf_default_backend_remove(void *opaque, size_t route_index,
         if (!backend->ops.get_default_v6 || !backend->ops.del_default_v6 ||
             !backend->ops.set_default_v6 ||
             !backend->ops.route_ifindex_to_native_id)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (backend->ops.route_ifindex_to_native_id(
                 backend->ops.ctx, route->interface_id,
                 &native_interface_id) != 0)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (backend->ops.get_default_v6(backend->ops.ctx, gateway) != 0)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (token_build(token, route->family, native_interface_id,
                         gateway, sizeof(gateway)) != 0)
-            return -1;
+            return NF_REMOVE_FAILED_NO_CHANGE;
         if (backend->ops.del_default_v6(backend->ops.ctx) != 0) {
             memset(token, 0, sizeof(*token));
-            return -1;
+            return NF_REMOVE_FAILED_UNKNOWN;
         }
         return 0;
     }
 
-    return -1;
+    return NF_REMOVE_FAILED_NO_CHANGE;
 }
 
 int nf_default_backend_restore(void *opaque, const nf_restore_token *token) {
