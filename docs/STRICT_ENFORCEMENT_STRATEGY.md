@@ -22,7 +22,7 @@ The goal is WAN isolation while retaining explicitly trusted LAN paths after exp
 4. Delete the IPv4 and IPv6 default routes through validated native config calls.
 5. Verify from a fresh independent route snapshot that no WAN route remains. The portable `nf_verify_isolated_snapshot()` contract now standardizes this check: `VERIFIED` requires complete active-family inventories, no default/specific/other WAN route, and only connected routes that passed both interface trust and route-specific local-scope evidence.
 6. Remain resident and reconcile fresh snapshots. A recreated default route replaces the stale restoration token and is removed again.
-7. On ambiguity or failed verification, enter DEGRADED **without automatically restoring WAN**.
+7. On ambiguity or failed verification, enter DEGRADED **without automatically restoring WAN**. Native removal results are normalized as success, proven-no-change failure, or ambiguous failure. An ambiguous mutation outcome marks recovery as compromised; the same session can never later claim `RESTORED` or self-promote back to `VERIFIED`.
 8. Restore only through an explicit stop/recovery path, using the latest captured gateway state.
 
 The portable implementation and fault-injection model already implement steps 2, 3, 5-state handling, 6-state replacement, 7 and 8. The live Sony binding remains disabled pending firmware 13.60 evidence.
