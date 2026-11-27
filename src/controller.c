@@ -6,24 +6,31 @@ static int token_valid(const nf_restore_token *token) {
            token->length <= NF_RESTORE_TOKEN_BYTES;
 }
 
+static int valid_family(nf_family family) {
+    return family == NF_AF_IPV4 || family == NF_AF_IPV6;
+}
+
 static nf_restore_token *token_slot(nf_session *session, nf_family family) {
+    if (!session || !valid_family(family)) return NULL;
     return family == NF_AF_IPV4 ?
            &session->ipv4_restore : &session->ipv6_restore;
 }
 
 static uint8_t *token_flag(nf_session *session, nf_family family) {
+    if (!session || !valid_family(family)) return NULL;
     return family == NF_AF_IPV4 ?
            &session->has_ipv4_restore : &session->has_ipv6_restore;
 }
 
 static int session_has_family(const nf_session *session, nf_family family) {
+    if (!session || !valid_family(family)) return 0;
     return family == NF_AF_IPV4 ?
            session->has_ipv4_restore : session->has_ipv6_restore;
 }
 
 static int remember_token(nf_session *session, nf_family family,
                           const nf_restore_token *token) {
-    if (!session || !token_valid(token))
+    if (!session || !valid_family(family) || !token_valid(token))
         return -1;
 
     nf_restore_token *slot = token_slot(session, family);
@@ -40,15 +47,23 @@ static int remember_token(nf_session *session, nf_family family,
     return 0;
 }
 
-static void clear_family(nf_session *session, nf_family family) {
-    memset(token_slot(session, family), 0, sizeof(nf_restore_token));
-    *token_flag(session, family) = 0;
+static int clear_family(nf_session *session, nf_family family) {
+    nf_restore_token *slot = token_slot(session, family);
+    uint8_t *flag = token_flag(session, family);
+    if (!slot || !flag) return -1;
+    memset(slot, 0, sizeof(*slot));
+    *flag = 0;
+    return 0;
 }
 
 static void compact_order(nf_session *session) {
     size_t out = 0;
     for (size_t i = 0; i < session->order_count; ++i) {
         nf_family family = session->order[i];
+        if (!valid_family(family)) {
+            session->recovery_compromised = 1;
+            continue;
+        }
         if (session_has_family(session, family))
             session->order[out++] = family;
     }
@@ -212,6 +227,11 @@ int nf_session_restore(nf_session *session,
 
     for (size_t n = session->order_count; n > 0; --n) {
         nf_family family = session->order[n - 1];
+        if (!valid_family(family)) {
+            ++result->restore_failures;
+            session->recovery_compromised = 1;
+            continue;
+        }
         nf_restore_token *token = token_slot(session, family);
         if (!session_has_family(session, family))
             continue;
@@ -220,7 +240,10 @@ int nf_session_restore(nf_session *session,
             ++result->restore_failures;
             continue;
         }
-        clear_family(session, family);
+        if (clear_family(session, family) != 0) {
+            ++result->restore_failures;
+            session->recovery_compromised = 1;
+        }
     }
 
     compact_order(session);
