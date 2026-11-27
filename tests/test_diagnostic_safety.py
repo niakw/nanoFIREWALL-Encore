@@ -17,6 +17,13 @@ class DiagnosticSafetyTests(unittest.TestCase):
         for pattern in forbidden:
             self.assertIsNone(re.search(pattern, source), pattern)
 
+    def test_route_inventory_is_explicitly_fib_aware(self):
+        self.assertIn('sysctlbyname("net.fibs"', source := (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8"))
+        self.assertIn("NET_RT_DUMP, 0, fib", source)
+        self.assertIn("if (fibs == 1)", source)
+        self.assertIn("multiple-routing-domains", source)
+        self.assertNotIn("int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0};", source)
+
     def test_both_route_families_are_observed(self):
         source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
         self.assertIn('route_summary(AF_INET, "IPv4")', source)
