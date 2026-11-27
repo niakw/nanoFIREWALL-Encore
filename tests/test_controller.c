@@ -5,6 +5,7 @@
 
 typedef struct {
     int fail_remove_at;
+    int unknown_remove_at;
     int fail_restore_at;
     int invalid_token_at;
     int verify_result;
@@ -18,7 +19,8 @@ typedef struct {
 static int remove_route(void *opaque, size_t idx, nf_restore_token *token) {
     fake_ctx *c = opaque;
     int call = c->remove_calls++;
-    if (call == c->fail_remove_at) return -1;
+    if (call == c->fail_remove_at) return NF_REMOVE_FAILED_NO_CHANGE;
+    if (call == c->unknown_remove_at) return NF_REMOVE_FAILED_UNKNOWN;
     c->removed[call] = idx;
     if (call != c->invalid_token_at) {
         size_t identity = c->token_value_base + idx;
@@ -59,6 +61,7 @@ static fake_ctx defaults(void) {
     fake_ctx c;
     memset(&c, 0, sizeof(c));
     c.fail_remove_at = -1;
+    c.unknown_remove_at = -1;
     c.fail_restore_at = -1;
     c.invalid_token_at = -1;
     c.verify_result = 1;
@@ -102,6 +105,43 @@ static void partial_apply_failure_does_not_reopen_wan(void) {
     ctx.fail_remove_at=-1;
     assert(nf_session_restore(&s,&b,&r)==0);
     assert(ctx.restore_calls==1);
+}
+
+static void ambiguous_remove_failure_permanently_blocks_restored_claim(void) {
+    nf_environment env; nf_route routes[4]; fixture(&env,routes);
+    fake_ctx ctx=defaults(); ctx.unknown_remove_at=1;
+    nf_backend b=backend(&ctx);
+    nf_session s; nf_session_init(&s);
+    nf_controller_result r;
+
+    assert(nf_session_enforce_strict(&s,&env,routes,4,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
+    assert(s.recovery_compromised);
+    assert(s.has_ipv4_restore);
+    assert(nf_session_restore(&s,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
+    assert(ctx.restore_calls==1);
+    assert(s.order_count==0);
+}
+
+static void degraded_session_cannot_self_promote_on_reconcile(void) {
+    nf_environment env; nf_route routes[4]; fixture(&env,routes);
+    fake_ctx ctx=defaults(); ctx.verify_result=0;
+    nf_backend b=backend(&ctx);
+    nf_session s; nf_session_init(&s);
+    nf_controller_result r;
+    assert(nf_session_enforce_strict(&s,&env,routes,4,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
+
+    ctx.verify_result=1;
+    nf_route isolated[]={
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
+        {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1},
+    };
+    int removes=ctx.remove_calls;
+    assert(nf_session_reconcile_strict(&s,&env,isolated,2,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
+    assert(ctx.remove_calls==removes);
 }
 
 static void verification_failure_is_fail_closed_until_explicit_restore(void) {
@@ -206,12 +246,17 @@ static void success_without_restore_token_is_degraded(void) {
     nf_controller_result r;
     assert(nf_session_enforce_strict(&s,&env,routes,4,&b,&r)==-2);
     assert(s.state==NF_STATE_DEGRADED);
+    assert(s.recovery_compromised);
     assert(ctx.restore_calls==0);
+    assert(nf_session_restore(&s,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
 }
 
 int main(void) {
     success_keeps_tokens_until_explicit_restore();
     partial_apply_failure_does_not_reopen_wan();
+    ambiguous_remove_failure_permanently_blocks_restored_claim();
+    degraded_session_cannot_self_promote_on_reconcile();
     verification_failure_is_fail_closed_until_explicit_restore();
     restore_failure_preserves_token_for_retry();
     recreated_default_replaces_stale_restore_token();
