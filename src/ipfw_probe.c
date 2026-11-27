@@ -26,6 +26,75 @@ static void probe_sysctl(const char *name) {
            rc == 0 && size == sizeof(value));
 }
 
+
+static void probe_ipfw3_soptcodes(int fd) {
+    ipfw_obj_lheader header;
+    memset(&header, 0, sizeof(header));
+    header.opheader.opcode = IP_FW_DUMP_SOPTCODES;
+    header.size = sizeof(header);
+
+    socklen_t length = (socklen_t)sizeof(header);
+    errno = 0;
+    int first_rc = getsockopt(fd, IPPROTO_IP, IP_FW3, &header, &length);
+    int first_errno = errno;
+    printf("ipfw3_soptcodes_probe rc=%d errno=%d required=%u count=%u object_size=%u\n",
+           first_rc, first_errno, header.size, header.count, header.objsize);
+
+    if (first_rc == 0 && header.size == sizeof(header)) {
+        puts("ipfw3_soptcodes_present=1 handlers=0");
+        return;
+    }
+
+    if (header.size < sizeof(header) || header.size > 4096u) {
+        printf("ipfw3_soptcodes_present=0 bounded_size_ok=0\n");
+        return;
+    }
+
+    uint8_t buffer[4096];
+    memset(buffer, 0, sizeof(buffer));
+    ipfw_obj_lheader *request = (ipfw_obj_lheader *)buffer;
+    request->opheader.opcode = IP_FW_DUMP_SOPTCODES;
+    request->size = header.size;
+
+    length = (socklen_t)header.size;
+    errno = 0;
+    int rc = getsockopt(fd, IPPROTO_IP, IP_FW3, buffer, &length);
+    int saved_errno = errno;
+    if (rc != 0 || length < sizeof(*request) ||
+        request->size > length ||
+        request->objsize != sizeof(ipfw_sopt_info) ||
+        request->count >
+            (request->size - sizeof(*request)) / sizeof(ipfw_sopt_info)) {
+        printf("ipfw3_soptcodes_present=0 rc=%d errno=%d bytes=%u\n",
+               rc, saved_errno, (unsigned)length);
+        memset(buffer, 0, sizeof(buffer));
+        return;
+    }
+
+    int has_xget = 0;
+    int has_xadd = 0;
+    int has_xdel = 0;
+    int has_set_swap = 0;
+    int has_set_enable = 0;
+    const ipfw_sopt_info *items =
+        (const ipfw_sopt_info *)(request + 1);
+    for (uint32_t i = 0; i < request->count; ++i) {
+        switch (items[i].opcode) {
+        case IP_FW_XGET: has_xget = 1; break;
+        case IP_FW_XADD: has_xadd = 1; break;
+        case IP_FW_XDEL: has_xdel = 1; break;
+        case IP_FW_SET_SWAP: has_set_swap = 1; break;
+        case IP_FW_SET_ENABLE: has_set_enable = 1; break;
+        default: break;
+        }
+    }
+
+    printf("ipfw3_soptcodes_present=1 handlers=%u xget=%d xadd=%d xdel=%d set_swap=%d set_enable=%d\n",
+           request->count, has_xget, has_xadd, has_xdel,
+           has_set_swap, has_set_enable);
+    memset(buffer, 0, sizeof(buffer));
+}
+
 int main(void) {
     puts("nanoFirewall-Encore IPFW probe: READ ONLY / MANUAL ONLY");
     puts("No firewall mutation calls are made.");
@@ -59,6 +128,8 @@ int main(void) {
     int rc = getsockopt(fd, IPPROTO_IP, IP_FW_GET, buffer, &length);
     printf("ipfw_get rc=%d errno=%d bytes=%u\n",
            rc, errno, (unsigned)length);
+
+    probe_ipfw3_soptcodes(fd);
 
     memset(buffer, 0, sizeof(buffer));
     (void)close(fd);
