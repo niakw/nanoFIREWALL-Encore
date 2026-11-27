@@ -24,7 +24,13 @@ See [policy modes](docs/POLICY_MODES.md).
 
 ## What is implemented
 
-The resident path is no longer just a policy model:
+The resident path is no longer just a policy model. The primary selective-enforcement design is a qualification-gated **IPFW packet-filter backend**; route isolation remains the independent NO-INTERNET fallback. Implemented pieces include:
+
+- ordered first-match firewall rules with explicit default IN/OUT policies;
+- IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
+- atomic IPFW staging/active-set transactions with binary dump verification;
+- bounded domain policy, TTL-backed dynamic IP sets and a replay-checked local nanoDNS observation bridge;
+- weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
 
 - bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;
 - interface/address discovery without logging IP/gateway bytes;
@@ -44,16 +50,18 @@ The Sony mutation adapter exists, but **cannot bind on current `main`**: the che
 
 ## Built artifacts
 
-Running `make` with the pinned PS5 payload SDK builds four deliberately distinct artifacts:
+Running `make` with the pinned PS5 payload SDK builds six deliberately distinct artifacts:
 
 | Artifact | Purpose | Mutates routes? | Autoload now? |
 |---|---|---:|---:|
 | `nanofirewall-diagnostic.elf` | Aggregate symbols/interfaces/FIB/route diagnostic | No | **No** |
 | `nanofirewall-calibration.elf` | Manual read-only native lifecycle/getter calibration | No | **No** |
 | `nanofirewall-runtime-candidate.elf` | Final resident architecture; current profile is mutation-locked | Gate prevents it | **No** |
-| `nanofirewall-mutation-probe-locked.elf` | One-shot hardware qualification bridge | Only after a separately reviewed read-only profile + explicit one-shot arm file | **Never autoload** |
+| `nanofirewall-mutation-probe-locked.elf` | One-shot Sony default-route qualification bridge | Only after reviewed read-only evidence + one-shot arm file | **Never autoload** |
+| `nanofirewall-ipfw-probe.elf` | Read-only IPFW/sysctl/handler capability inventory | No | **No** |
+| `nanofirewall-ipfw-control-probe-locked.elf` | One-shot IPFW XADD/XDEL/SET_SWAP/SET_ENABLE control-plane qualification on reserved disabled sets | Only after reviewed read-only IPFW evidence + one-shot arm file | **Never autoload** |
 
-The mutation probe is built to keep it compile-checked, but it is **not uploaded as an installation artifact** and is excluded from standalone/nanoSuite packaging.
+Both mutation/control probes are built only to keep their code compile-checked. They are **not uploaded as installation artifacts** and are excluded from standalone/nanoSuite packaging.
 
 ## Safety boundary
 
@@ -72,13 +80,14 @@ This prevents SDK stubs, emulator behavior, guessed `0 == success`, another firm
 
 The remaining work cannot honestly be proven without the user's firmware-13.60 console:
 
-1. run the two read-only probes while externally isolated;
-2. review their sanitized outputs and populate the read-only probe profile;
-3. run the one-shot mutation probe under independent WAN deny to measure and restore IPv4 then IPv6;
-4. encode the exact native ABI evidence into the production qualification profile;
-5. validate resident strict mode, DHCP/RA recreation, duplicate launch, rest/resume and clean stop;
-6. capture traffic externally to establish the real route-isolation/no-WAN result;
-7. only then create a hardware-qualified standalone release/attestation and allow nanoSuite assembly.
+1. run the aggregate/native calibration and read-only IPFW probes while externally isolated;
+2. review sanitized evidence and unlock only the matching one-shot qualification profiles;
+3. run the Sony route mutation probe for the NO-INTERNET fallback and the IPFW control probe for XADD/XDEL/SET_SWAP/SET_ENABLE semantics;
+4. populate exact 13.60 production qualification profiles from observed effects only;
+5. validate resident IPFW packet policies: default ALLOW/DENY, rule order, IPv4/IPv6, TCP/UDP, ports, CIDRs, dynamic DNS sets and transaction rollback;
+6. validate the route-isolation fallback, lifecycle, duplicate launch, rest/resume and clean stop;
+7. capture traffic externally for direct-IP, DNS-bypass, cached-address and selective-policy cases;
+8. only then create a hardware-qualified standalone release/attestation and allow nanoSuite assembly.
 
 See [hardware final gate](docs/HARDWARE_FINAL_GATE.md), [test plan](docs/TEST_PLAN.md) and [security model](SECURITY.md).
 
@@ -97,6 +106,6 @@ The diagnostic/calibration ELFs have CI checks that reject linked route mutators
 
 After-exploit autoload is the intended production installation path **after hardware qualification**. nanoFirewall cannot protect the console before the exploit/payload is active or when activation fails.
 
-Its v1 security property is **validated route-level WAN isolation while preserving explicitly proven connected LAN paths**. That is stronger than DNS blocking and covers direct-IP routed traffic, but it is not automatically equivalent to a universal packet firewall: reachable on-link destinations inside a preserved connected prefix remain reachable by design.
+The intended production property is a **rule-driven packet firewall** when the IPFW backend is hardware-qualified: ordered ALLOW/DENY rules, explicit defaults, IPv4/IPv6, CIDR, protocol and ports, with nanoDNS providing hostname policy and live TTL address learning. The older route-isolation path remains a narrower NO-INTERNET fallback. Neither backend may claim protection before exploit/autoload or before independent hardware capture proves its real effects.
 
 See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STRICT_ENFORCEMENT_STRATEGY.md), [offline qualification matrix](docs/OFFLINE_TEST_MATRIX.md), [native API audit](docs/NATIVE_API_AUDIT.md), [autoload contract](docs/AUTOLOAD.md), [status contract](docs/STATUS_CONTRACT.md) and [packaging contract](docs/PACKAGING.md).
