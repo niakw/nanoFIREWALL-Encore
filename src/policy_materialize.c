@@ -59,6 +59,39 @@ static nf_materialize_result add_local_pair(
     return add(set, &in);
 }
 
+static nf_materialize_result add_nanodns_upstream_rules(
+    nf_rule_set *set) {
+    static const uint8_t upstreams[][4] = {
+        {76,76,2,0},
+        {76,76,10,0},
+        {94,140,14,140},
+        {94,140,14,141},
+    };
+
+    for (size_t i = 0; i < sizeof(upstreams) / sizeof(upstreams[0]); ++i) {
+        nf_filter_rule rule;
+        memset(&rule, 0, sizeof(rule));
+        rule.action = NF_ACTION_ALLOW;
+        rule.direction = NF_DIR_OUT;
+        rule.family = NF_RULE_AF_IPV4;
+        rule.protocol = NF_PROTO_UDP;
+        rule.source.any = 1;
+        rule.source.family = NF_RULE_AF_ANY;
+        rule.source_ports.any = 1;
+        rule.destination.family = NF_RULE_AF_IPV4;
+        rule.destination.prefix_length = 32;
+        memcpy(rule.destination.address, upstreams[i], 4);
+        rule.destination_ports.first = 53;
+        rule.destination_ports.last = 53;
+        rule.any_interface = 1;
+
+        nf_materialize_result result = add(set, &rule);
+        if (result != NF_MATERIALIZE_OK)
+            return result;
+    }
+    return NF_MATERIALIZE_OK;
+}
+
 static nf_materialize_result add_policy_rules(
     nf_rule_set *set,
     const nf_rule_set *source) {
@@ -153,8 +186,23 @@ nf_materialize_result nf_materialize_policy(
         }
     }
 
-    nf_materialize_result result =
-        add_policy_rules(&candidate, &policy->filters);
+    nf_materialize_result result = NF_MATERIALIZE_OK;
+
+    /*
+     * Domain-backed BLOCK mode needs nanoDNS to remain able to resolve exact
+     * concrete names. Permit only nanoDNS-Encore's current unfiltered UDP/53
+     * upstreams; this does not authorize subsequent web connections.
+     */
+    if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT &&
+        policy->allow_domains.count != 0) {
+        result = add_nanodns_upstream_rules(&candidate);
+        if (result != NF_MATERIALIZE_OK) {
+            nf_rule_set_free(&candidate);
+            return result;
+        }
+    }
+
+    result = add_policy_rules(&candidate, &policy->filters);
     if (result != NF_MATERIALIZE_OK) {
         nf_rule_set_free(&candidate);
         return result;
