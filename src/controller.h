@@ -26,8 +26,8 @@ typedef enum {
 } nf_controller_state;
 
 /*
- * Opaque, backend-owned restoration data. A successful remove_route() MUST
- * populate a non-empty token before it mutates the live route. It returns
+ * Opaque, backend-owned restoration data. A successful remove_route() receives the exact route from the current validated
+ * snapshot and MUST populate a non-empty token before it mutates the live route. It returns
  * NF_REMOVE_FAILED_NO_CHANGE only when it can prove no mutation happened;
  * ambiguous native outcomes return NF_REMOVE_FAILED_UNKNOWN. The controller
  * never interprets or logs token bytes.
@@ -38,7 +38,7 @@ typedef struct {
 } nf_restore_token;
 
 typedef struct {
-    int (*remove_route)(void *ctx, size_t route_index, nf_restore_token *token);
+    int (*remove_route)(void *ctx, const nf_route *route, nf_restore_token *token);
     int (*restore_route)(void *ctx, const nf_restore_token *token);
     int (*verify_no_wan)(void *ctx);
     void *ctx;
