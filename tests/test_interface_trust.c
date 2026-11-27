@@ -31,6 +31,9 @@ static void unlisted_connected_path_stays_untrusted(void) {
     assert(nf_apply_interface_trust(routes,3,meta,2,trusted,1)==NF_TRUST_OK);
     assert(routes[0].trusted_lan==1);
     assert(routes[1].trusted_lan==0);
+    /* Scope proof is a separate stage; prove only the trusted route here so
+     * the second connected route remains the intended rejection cause. */
+    routes[0].local_scope_verified=1;
     nf_environment env={1,0,1,1,0};
     assert(nf_plan_strict(&env,routes,3,NULL)==NF_PLAN_UNTRUSTED_CONNECTED_ROUTE);
 }
