@@ -1,4 +1,4 @@
-# nanoSuite firewall status contract — draft v1
+# nanoSuite firewall status contract — draft v2
 
 This is a **local status-reporting contract**, not an authorization boundary and not yet wired into nanoDNS. Its purpose is to prevent the combined suite from mistaking a stale file for a live verified firewall.
 
@@ -14,9 +14,10 @@ The contract binds status to:
 - a monotonic heartbeat timestamp;
 - a strictly increasing writer sequence;
 - the firewall controller state;
+- an explicit assurance/policy kind (`ROUTE_ISOLATION_V1`), so `VERIFIED` cannot be interpreted as a generic packet-firewall guarantee;
 - checksum/integrity of the fixed wire record.
 
-A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, has a nonzero sequence strictly greater than the last accepted sequence, and the writer PID is still alive. `nf_status_validate()` now requires the previous accepted sequence and rejects replay/equality. It must separately require `state == VERIFIED` for a strict-suite display.
+A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, has a nonzero sequence strictly greater than the last accepted sequence, and the writer PID is still alive. `nf_status_validate()` now requires the previous accepted sequence and rejects replay/equality. It must separately require `state == VERIFIED` **and** `policy_kind == ROUTE_ISOLATION_V1` for a strict-suite display. A VERIFIED record with `NONE`, an unknown policy kind, or a replayed sequence is invalid.
 
 ## Boot identity evidence
 
@@ -28,7 +29,7 @@ This is stronger evidence than an assumed clock, but nanoFirewall will still val
 
 `src/status_wire.*` serializes a fixed 64-byte little-endian record explicitly; it does not write a C struct directly. Reserved bytes must be zero and the first 60 bytes are protected by CRC32 against torn/corrupt reads.
 
-The record carries boot seconds/useconds, writer PID, controller state, monotonic milliseconds, sequence and heartbeat interval. It deliberately contains **no addresses, routes, domains or secrets**.
+The record carries boot seconds/useconds, writer PID, controller state, **policy kind**, monotonic milliseconds, sequence and heartbeat interval. Schema version 2 consumes one byte that was reserved in draft v1; all other reserved bytes must remain zero. It deliberately contains **no addresses, routes, domains or secrets**.
 
 CRC32 is corruption detection only. A privileged local process can forge the file; the contract is not designed to defend against a compromised console. Sequence validation detects stale/replayed records from the same boot and writer lifecycle; it is not cryptographic anti-replay against a privileged forger.
 
@@ -42,4 +43,4 @@ No file I/O is implemented by the current diagnostic.
 
 Standalone nanoDNS stays independent. A future opt-in suite mode may read this contract only to **report** firewall state or refuse to call the overall suite “strict”. It must not reinterpret ABSENT/DEGRADED as permission to bypass its own mandatory DNS rules.
 
-No nanoDNS runtime change is made by this draft.
+No nanoDNS runtime change is made by this draft. `ROUTE_ISOLATION_V1` means the route-level contract documented by nanoFirewall: complete supported routing evidence with no remaining routed-WAN path. It is deliberately **not** a claim that every possible packet to every public/on-link destination is blocked.
