@@ -120,19 +120,35 @@ static int required_handlers_present(int fd){
 static nf_ipfw_plan synthetic_plan(void){
     static nf_ipfw_plan_rule rules[2];memset(rules,0,sizeof(rules));
     for(size_t i=0;i<2;++i){
-        nf_ipfw_plan_rule *r=&rules[i];r->rule_number=(uint16_t)(64970u+i*10u);
-#define PUSH(code) nf_ipfw_plan_op *op=&r->ops[r->op_count++];op->opcode=(code)
-        PUSH(NF_IPFW_OP_DIRECTION);op->value.direction=NF_DIR_OUT;
-        PUSH(NF_IPFW_OP_FAMILY);op->value.family=i?NF_RULE_AF_IPV6:NF_RULE_AF_IPV4;
-        PUSH(NF_IPFW_OP_PROTOCOL);op->value.protocol=NF_PROTO_TCP;
-        PUSH(NF_IPFW_OP_SOURCE);op->value.cidr.family=i?NF_RULE_AF_IPV6:NF_RULE_AF_IPV4;
+        nf_ipfw_plan_rule *r=&rules[i];
+        r->rule_number=(uint16_t)(64970u+i*10u);
+        nf_ipfw_plan_op *op;
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_DIRECTION;
+        op->value.direction=NF_DIR_OUT;
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_FAMILY;
+        op->value.family=i?NF_RULE_AF_IPV6:NF_RULE_AF_IPV4;
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_PROTOCOL;
+        op->value.protocol=NF_PROTO_TCP;
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_SOURCE;
+        op->value.cidr.family=i?NF_RULE_AF_IPV6:NF_RULE_AF_IPV4;
         op->value.cidr.prefix_length=i?128u:32u;op->value.cidr.any=0;
-        PUSH(NF_IPFW_OP_SOURCE_PORT);op->value.ports=(nf_port_range){1,1,0};
-        PUSH(NF_IPFW_OP_DESTINATION);op->value.cidr.family=i?NF_RULE_AF_IPV6:NF_RULE_AF_IPV4;
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_SOURCE_PORT;
+        op->value.ports=(nf_port_range){1,1,0};
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_DESTINATION;
+        op->value.cidr.family=i?NF_RULE_AF_IPV6:NF_RULE_AF_IPV4;
         op->value.cidr.prefix_length=i?128u:32u;op->value.cidr.any=0;
-        PUSH(NF_IPFW_OP_DESTINATION_PORT);op->value.ports=(nf_port_range){1,1,0};
-        PUSH(NF_IPFW_OP_ACTION);op->value.action=NF_ACTION_DENY;
-#undef PUSH
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_DESTINATION_PORT;
+        op->value.ports=(nf_port_range){1,1,0};
+
+        op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_ACTION;
+        op->value.action=NF_ACTION_DENY;
     }
     return (nf_ipfw_plan){rules,2,2};
 }
