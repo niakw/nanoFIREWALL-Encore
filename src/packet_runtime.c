@@ -62,7 +62,8 @@ static nf_packet_runtime_result check_requirements(
 
     int companion = 0;
     if (runtime->policy->dns_profile_explicit ||
-        runtime->policy->deny_domains.count)
+        runtime->policy->deny_domains.count ||
+        runtime->policy->allow_domains.count)
         companion = companion_available(runtime);
 
     nf_policy_requirement_result requirements =
