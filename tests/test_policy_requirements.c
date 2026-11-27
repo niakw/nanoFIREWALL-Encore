@@ -55,6 +55,12 @@ static void nanodns_mirror_requires_live_companion(void) {
     nf_filter_backend_caps caps=packet_caps();
     assert(nf_policy_requirements_check(&p,&caps,0)==
            NF_POLICY_REQ_DNS_COMPANION_REQUIRED);
+    assert(nf_policy_requirements_check(&p,&caps,1)==
+           NF_POLICY_REQ_DYNAMIC_DNS_SET_REQUIRED);
+    caps.capabilities|=NF_FILTER_CAP_DYNAMIC_DNS_SET;
+    assert(nf_policy_requirements_check(&p,&caps,1)==
+           NF_POLICY_REQ_DNS_OBSERVATION_REQUIRED);
+    caps.capabilities|=NF_FILTER_CAP_DNS_OBSERVATION;
     assert(nf_policy_requirements_check(&p,&caps,1)==NF_POLICY_REQ_OK);
     nf_firewall_policy_free(&p);
 }
