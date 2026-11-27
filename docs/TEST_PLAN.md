@@ -1,20 +1,22 @@
 # Qualification plan
 
-Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident runtime, snapshot source, controller, exact-restoration backend, qualification-gated Sony adapter and packaging gates are implemented. Hardware evidence is still absent, so the checked-in production qualification remains locked.
+Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident rule engine, IPFW planning/encoding/transaction backend, nanoDNS dynamic-address bridge, route-isolation fallback, qualification probes and packaging gates are implemented. Hardware evidence is still absent, so packet-filter and route production mutation/autoload remain locked.
 
 ## Offline gate — required on the exact HEAD
 
-1. Build all four PS5 targets with the pinned SDK and warnings as errors:
+1. Build all six PS5 targets with the pinned SDK and warnings as errors:
    - read-only diagnostic;
    - read-only calibration;
    - mutation-locked resident candidate;
-   - locked manual mutation probe.
+   - locked Sony route mutation probe;
+   - read-only IPFW capability probe;
+   - locked IPFW control-plane probe.
 2. Keep Python packaging/security contracts, GCC `-fanalyzer`, ASan/UBSan C tests and the pinned PS5 build green on the same commit.
 3. Reject incomplete/inconsistent IPv4/IPv6 state, unknown/multiple routing domains, multiple defaults, specific gateway escapes, unsupported families, untrusted connected routes and connected routes without route-prefix/address proof.
 4. Never infer LAN safety from RFC1918/ULA alone.
 5. Keep diagnostic/calibration free of route-mutator imports/references.
-6. Keep the checked-in production qualification and mutation-probe profile disabled.
-7. Keep the mutation probe out of standalone/nanoSuite packages and installation artifacts.
+6. Keep the checked-in route/IPFW production qualification and both one-shot probe profiles disabled.
+7. Keep both mutation/control probes out of standalone/nanoSuite packages and installation artifacts.
 8. Keep the bounded PF_ROUTE malformed corpus, policy property matrix, config fuzzing, restoration-token tests, fresh-snapshot verifier, raw-route integration and 1,000 route-recreation stress green.
 9. Keep resident runtime fault injection green:
    - OBSERVE executes the real snapshot pipeline and never mutates;
@@ -25,6 +27,10 @@ Current stage: **software/offline implementation complete enough for firmware-13
    - status failure never creates a trustworthy external VERIFIED assertion;
    - explicit restoration preserves/retries tokens correctly.
 10. Keep firmware decoding and exact native ABI return normalization tested; no generic `rc == 0` assumption.
+11. Keep ordered packet-rule tests green for default IN/OUT actions, IPv4/IPv6 CIDR, protocol, ports, interfaces and first-match semantics.
+12. Keep IPFW plan/encoder/request/dump/transaction tests green for XADD batch, XDEL range, SET_ENABLE, SET_SWAP, binary verification and failed-stage rollback.
+13. Keep nanoDNS overlay tests green for exact/wildcard domains, replay-checked local feed, A/AAAA/CNAME parsing, TTL expiry, dynamic ALLOW in default-DENY mode and dynamic DENY in default-ALLOW mode.
+14. Keep weekly IP-intelligence tests green: explicit SIE ASN holder provenance, canonical global prefixes, churn ceilings, multi-resolver observations and bounded optional /32+/128 preseed.
 
 See [OFFLINE_TEST_MATRIX.md](OFFLINE_TEST_MATRIX.md).
 
@@ -44,15 +50,19 @@ On firmware 13.60 behind an independently enforced WAN deny:
 
 ### 2. Read-only calibration
 
-Run `nanofirewall-calibration.elf` manually.
+Run `nanofirewall-calibration.elf` and `nanofirewall-ipfw-probe.elf` manually.
 
 Measure sanitized raw behavior for `sceNetInit`, IPv4/IPv6 default-route getters and Sony interface-id mapping. A balanced `sceNetTerm` result may also be recorded when it is safe to interpret the Init result. Do not log gateway bytes.
 
 Review this evidence before enabling the separate mutation-probe profile. That profile deliberately does **not** require Term to be known; the one-shot probe can measure Term after a recognized successful Init, avoiding a qualification loop.
 
-### 3. One-shot mutation qualification
+### 3. One-shot control qualification
 
-Still under independent WAN deny, run the separately armed manual mutation probe.
+Still under independent WAN deny, run the separately armed Sony route probe **and** the separately locked IPFW control probe.
+
+The IPFW probe must use only empty reserved sets 29/30, disable them before installing synthetic rules, verify XADD/XDEL/SET_SWAP with fresh binary dumps, exercise SET_ENABLE only while the sets are empty, and restore the exact original enabled-set mask. It proves control-plane semantics only.
+
+For the route probe:
 
 It must prove, in sequence:
 
@@ -67,7 +77,7 @@ It must prove, in sequence:
 
 If restoration is not proven, abort immediately and recover externally/reboot.
 
-### 4. Production native profile
+### 4. Production route and IPFW profiles
 
 Only reviewed hardware evidence may fill the production profile. The v1 ABI gate requires **eight measured operations**:
 
@@ -76,13 +86,18 @@ Only reviewed hardware evidence may fill the production profile. The v1 ABI gate
 - IPv4 Get/Del/Set default route;
 - IPv6 Get/Del/Set default route.
 
-The broader mutation gate also requires exact firmware identity, route-snapshot evidence, interface mapping, mutation and exact-restoration evidence.
+The broader route gate also requires exact firmware identity, route-snapshot evidence, interface mapping, mutation and exact-restoration evidence.
 
-### 5. Resident strict mode
+The IPFW production profile separately requires observed XGET/XADD/XDEL/SET_ENABLE/SET_SWAP behavior plus exact dump verification. Packet-effect capability bits remain unset until external traffic tests prove them.
+
+### 5. Resident packet policy and route fallback
 
 With independent containment still active:
 
-- start the resident manually in strict mode;
+- test `no_internet`, `block_internet_except`, `allow_internet_except` and `rules`;
+- prove default ALLOW/DENY, IPv4/IPv6, TCP/UDP, CIDR, port and ordered-rule effects through IPFW;
+- prove nanoDNS live TTL address learning and static IP-intelligence coexistence;
+- separately start the resident route fallback in strict/no-internet mode;
 - require VERIFIED from a fresh post-apply snapshot;
 - prove trusted LAN remains reachable;
 - test DHCP/RA recreation;
@@ -105,7 +120,7 @@ Only after the above succeeds, test controlled routed-WAN traffic without the ex
 - already-open sockets;
 - nanoDNS alone, nanoFirewall alone and combined ordering.
 
-The release property is **route-level WAN isolation**, not a universal packet-filter guarantee.
+The selective release property is an externally proven **packet-filter policy** for the capabilities actually qualified on 13.60. The route backend has a separate, narrower route-isolation claim.
 
 ### 7. Release
 
