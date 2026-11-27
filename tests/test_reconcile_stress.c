@@ -12,9 +12,10 @@ typedef struct {
     int verify;
 } stress_ctx;
 
-static int remove_route(void *opaque, size_t route_index, nf_restore_token *token) {
+static int remove_route(void *opaque, const nf_route *route,
+                        nf_restore_token *token) {
     stress_ctx *c = opaque;
-    (void)route_index;
+    assert(route && route->kind==NF_ROUTE_DEFAULT);
     ++c->removes;
     uint64_t g = c->generation;
     memcpy(token->bytes, &g, sizeof(g));
