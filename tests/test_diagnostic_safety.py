@@ -26,8 +26,8 @@ class DiagnosticSafetyTests(unittest.TestCase):
 
     def test_both_route_families_are_observed(self):
         source = (ROOT / "src" / "diagnostic.c").read_text(encoding="utf-8")
-        self.assertIn('route_summary(AF_INET, "IPv4")', source)
-        self.assertIn('route_summary(AF_INET6, "IPv6")', source)
+        self.assertIn('route_summary(AF_INET, "IPv4", 0)', source)
+        self.assertIn('route_summary(AF_INET6, "IPv6", 0)', source)
         self.assertIn("no route changes attempted", source)
 
     def test_diagnostic_route_output_is_aggregate_only(self):
