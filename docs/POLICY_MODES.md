@@ -12,21 +12,21 @@ Default WAN policy: **deny**. Explicitly proven LAN remains reachable. This is t
 
 `mode=block_internet_except`
 
-Default WAN policy: **deny**. Destinations in `[allowlist]` are allowed. The simple list syntax accepts canonical IPv4/IPv6 CIDRs. Advanced protocol/port/interface rules remain available through `mode=rules`.
+Default WAN policy: **deny**. `[allowlist]` accepts repeated `domain=...` and canonical `cidr=...` entries. Exact domains can populate a TTL-backed dynamic address set; wildcard domains additionally require DNS observation. CIDRs are direct L3 policy. Advanced protocol/port/interface rules remain available through `mode=rules`.
 
-A website/domain cannot be converted safely into one permanent firewall IP because CDNs, DNS rotation and shared IPs change over time. nanoSuite may combine this mode with a DNS-side allow policy, but firewall permission is still determined by the qualified network backend.
+A website/domain is never frozen into one permanent IP because CDNs, DNS rotation and shared IPs change. The selective-policy core keeps DNS-backed addresses TTL-bound and requires explicit backend capabilities (`DYNAMIC_DNS_SET`, plus `DNS_OBSERVATION` for wildcards). If those capabilities are unavailable, activation fails closed.
 
 ## 3. ALLOW INTERNET EXCEPT
 
 `mode=allow_internet_except`
 
-Default WAN policy: **allow**. Destinations in `[denylist]` are denied. For domain blocking, the recommended companion is nanoDNS-Encore.
+Default WAN policy: **allow**. `[denylist]` accepts repeated `domain=...` and `cidr=...` entries. Domain blocking is paired with nanoDNS-Encore; CIDRs remain direct L3 exclusions.
 
 The profile value:
 
 `companion_dns_profile=nanodns4096`
 
-means nanoSuite should pair the firewall policy with nanoDNS-Encore's `nanodns4096.ini`. It does **not** make nanoFirewall pretend DNS names are static IP addresses.
+means nanoSuite must pair the firewall policy with nanoDNS-Encore's `nanodns4096.ini`. The checked-in `profiles/allow-internet-except-nanodns4096.ini` mirrors all **1,719** override masks in order and records the nanoDNS source blob SHA. It does **not** turn hostnames into permanent static IPs.
 
 Current source reference:
 - repository: `niakw/nanoDNS-Encore`
@@ -54,3 +54,30 @@ rule=deny,out,ipv6,any,*,*,2001:db8::/32,*,*
 ```
 
 The portable engine supports up to 4,096 dynamically allocated rules and a bounded 256 KiB INI. A backend must advertise every capability required by a policy; unsupported rules are rejected fail-closed rather than partially applied.
+
+
+## INI list syntax
+
+Selective profiles accept repeated entries such as:
+
+```ini
+[allowlist]
+domain=google.com
+domain=*.wikipedia.org
+cidr=1.1.1.1/32
+
+[denylist]
+domain=*playstation*
+domain=*.sony.com
+cidr=203.0.113.0/24
+```
+
+Domain patterns are normalized to lowercase, deduplicated and bounded to 4,096 entries. The accepted v1 subset matches the current extended nanoDNS inventory: exact hostnames plus `*` wildcards. URLs, paths, a bare global `*`, malformed names and normalized duplicates are rejected.
+
+`tools/import_nanodns_profile.py` deterministically imports the `[overrides]` section of nanoDNS, accepts only `0.0.0.0` block targets, preserves ordering, and refuses unsupported or duplicate masks. The synchronized profile currently references source blob `e18943982073877622ce92767e1dfc20c818814e` and contains exactly 1,719 `domain=` entries.
+
+## Current enforcement boundary
+
+The policy model, parser, rule engine, backend capability compiler, TTL-backed DNS address set and materializer are implemented. **Current `main` still refuses selective modes in the resident payload until a selective PS5 backend is hardware-qualified.** They can never silently fall through to `NO_INTERNET`.
+
+`nanofirewall-ipfw-probe.elf` is a read-only console capability probe for that backend decision. It does not install or remove rules.
