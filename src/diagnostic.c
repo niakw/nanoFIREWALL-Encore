@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "route_snapshot.h"
+#include "interface_addresses.h"
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -17,6 +18,7 @@
 
 #define MAX_ROUTE_SNAPSHOT_BYTES (1024u * 1024u)
 #define MAX_ROUTE_RECORDS 4096u
+#define MAX_INTERFACE_ADDRESS_RECORDS 128u
 
 static void inventory(const char *module, const char *const *names, size_t count) {
     void *handle = dlopen(module, RTLD_LAZY | RTLD_LOCAL);
@@ -103,6 +105,26 @@ static void interface_summary(void) {
 
     printf("interfaces_count=%zu addresses_logged=0\n", seen_count);
     freeifaddrs(list);
+}
+
+
+static void interface_address_evidence_summary(void) {
+    nf_interface_address_record records[MAX_INTERFACE_ADDRESS_RECORDS];
+    size_t count = 0;
+    nf_address_result result = nf_collect_interface_address_records(
+        records, MAX_INTERFACE_ADDRESS_RECORDS, &count);
+    if (result == NF_ADDR_OK) {
+        size_t ipv4 = 0, ipv6 = 0;
+        for (size_t i = 0; i < count; ++i) {
+            if (records[i].family == NF_AF_IPV4) ++ipv4;
+            else if (records[i].family == NF_AF_IPV6) ++ipv6;
+        }
+        printf("interface_address_evidence=OK records=%zu ipv4=%zu ipv6=%zu addresses_logged=0\n",
+               count, ipv4, ipv6);
+    } else {
+        printf("interface_address_evidence=%s records=0 addresses_logged=0\n",
+               nf_address_result_name(result));
+    }
 }
 
 static nf_route_wire_layout native_route_layout(void) {
@@ -228,6 +250,7 @@ int main(void) {
     inventory("libSceNetCtl.sprx", ctl, sizeof ctl / sizeof ctl[0]);
     native_default_route_contract();
     interface_summary();
+    interface_address_evidence_summary();
     printf("route_wire=SDK header=%zu align=%zu version=%u\n",
            sizeof(struct rt_msghdr), sizeof(long), (unsigned)RTM_VERSION);
     route_summary(AF_INET, "IPv4");
