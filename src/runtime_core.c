@@ -59,6 +59,11 @@ nf_runtime_result nf_runtime_start(nf_runtime *runtime) {
 
     if (runtime->config.mode == NF_MODE_OBSERVE) {
         runtime->session.state = NF_STATE_OBSERVE;
+        nf_runtime_snapshot snapshot;
+        nf_runtime_result collected = collect_snapshot(runtime, &snapshot);
+        if (collected != NF_RUNTIME_OK)
+            return collected;
+        ++runtime->cycles;
         return publish(runtime, NF_RUNTIME_OBSERVE) == 0 ?
                NF_RUNTIME_OBSERVE : NF_RUNTIME_STATUS_FAILED;
     }
@@ -99,6 +104,10 @@ nf_runtime_result nf_runtime_tick(nf_runtime *runtime) {
         return NF_RUNTIME_ENFORCEMENT_FAILED;
 
     if (runtime->config.mode == NF_MODE_OBSERVE) {
+        nf_runtime_snapshot snapshot;
+        nf_runtime_result collected = collect_snapshot(runtime, &snapshot);
+        if (collected != NF_RUNTIME_OK)
+            return collected;
         ++runtime->cycles;
         return publish(runtime, NF_RUNTIME_OBSERVE) == 0 ?
                NF_RUNTIME_OBSERVE : NF_RUNTIME_STATUS_FAILED;
