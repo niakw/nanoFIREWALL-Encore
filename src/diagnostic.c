@@ -132,7 +132,9 @@ int main(void) {
     static const char *const net[] = {
         "sceNetConfigGetDefaultRoute", "sceNetConfigGetDefaultRoute6",
         "sceNetConfigDelDefaultRoute", "sceNetConfigDelDefaultRoute6",
-        "sceNetConfigDelDefaultRouteDev", "sceNetConfigAddRoute",
+        "sceNetConfigSetDefaultRoute", "sceNetConfigSetDefaultRoute6",
+        "sceNetConfigDelDefaultRouteDev", "sceNetConfigSetDefaultRouteDev",
+        "sceNetConfigAddRoute",
         "sceNetConfigAddRoute6", "sceNetConfigAddRouteWithInterface",
         "sceNetConfigDelRoute", "sceNetConfigDelRoute6",
         "sceNetAllocateAllRouteInfo", "sceNetConfigRoutingShowRoutingConfig",
