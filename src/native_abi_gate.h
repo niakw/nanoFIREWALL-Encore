@@ -3,10 +3,12 @@
 
 #include <stdint.h>
 
-#define NF_NATIVE_ABI_PROFILE_SCHEMA 1u
+#define NF_NATIVE_ABI_PROFILE_SCHEMA 2u
 
 typedef enum {
-    NF_NATIVE_OP_GET_DEFAULT4 = 0,
+    NF_NATIVE_OP_NET_INIT = 0,
+    NF_NATIVE_OP_NET_TERM,
+    NF_NATIVE_OP_GET_DEFAULT4,
     NF_NATIVE_OP_DEL_DEFAULT4,
     NF_NATIVE_OP_SET_DEFAULT4,
     NF_NATIVE_OP_GET_DEFAULT6,
@@ -33,9 +35,12 @@ typedef enum {
     NF_NATIVE_ABI_INCOMPLETE
 } nf_native_abi_result;
 
-/* Strict v1 requires a complete firmware-13.60 hardware profile before any
- * route mutation backend is allowed to bind. Getter-only calibration may fill
- * some entries but can never satisfy this gate by itself. */
+/*
+ * Strict v1 requires a complete firmware-13.60 hardware profile before the
+ * mutation backend may bind. This includes sceNetInit/sceNetTerm and all six
+ * default-route Get/Del/Set operations. Read-only calibration can never
+ * self-qualify a mutation profile.
+ */
 nf_native_abi_result nf_native_abi_validate_for_1360(
     const nf_native_abi_profile *profile);
 

@@ -4,10 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
+static int rc_init = 1, rc_term = 2;
 static int rc_get4 = 11, rc_del4 = 12, rc_set4 = 13;
 static int rc_get6 = 21, rc_del6 = 22, rc_set6 = 23;
 static int map_values[NF_SONY_INTERFACE_SCAN_MAX];
 
+static int net_init(void) { return rc_init; }
+static int net_term(void) { return rc_term; }
 static int get4(uint32_t *g) { *g = 0x11223344u; return rc_get4; }
 static int del4(void) { return rc_del4; }
 static int set4(const uint32_t *g) { return g ? rc_set4 : -999; }
@@ -39,8 +42,8 @@ static nf_qualification_profile qualified(void) {
             .hardware_qualified=1,
             .firmware_major=13,
             .firmware_minor=60,
-            .success_known={1,1,1,1,1,1},
-            .success_raw={11,12,13,21,22,23},
+            .success_known={1,1,1,1,1,1,1,1},
+            .success_raw={1,2,11,12,13,21,22,23},
         },
     };
 }
@@ -49,6 +52,7 @@ static nf_sony_adapter fake_adapter(void) {
     nf_sony_adapter a;
     memset(&a, 0, sizeof(a));
     a.qualification = qualified();
+    a.net_init=net_init; a.net_term=net_term; a.net_initialized=1;
     a.get4=get4; a.del4=del4; a.set4=set4;
     a.get6=get6; a.del6=del6; a.set6=set6;
     a.name_to_index=name_to_index;

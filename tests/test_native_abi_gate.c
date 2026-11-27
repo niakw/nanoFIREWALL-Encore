@@ -20,7 +20,11 @@ static void absent_or_partial_evidence_cannot_enable_mutation(void) {
     nf_native_abi_profile p={0};
     p.schema=NF_NATIVE_ABI_PROFILE_SCHEMA;
     p.firmware_major=13; p.firmware_minor=60;
-    /* Read-only calibration might establish getter behavior only. */
+    /* Read-only calibration might establish lifecycle/getter behavior only. */
+    p.success_known[NF_NATIVE_OP_NET_INIT]=1;
+    p.success_raw[NF_NATIVE_OP_NET_INIT]=0;
+    p.success_known[NF_NATIVE_OP_NET_TERM]=1;
+    p.success_raw[NF_NATIVE_OP_NET_TERM]=0;
     p.success_known[NF_NATIVE_OP_GET_DEFAULT4]=1;
     p.success_raw[NF_NATIVE_OP_GET_DEFAULT4]=1;
     assert(nf_native_abi_validate_for_1360(&p)==

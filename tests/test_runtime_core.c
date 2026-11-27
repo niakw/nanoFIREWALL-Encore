@@ -94,8 +94,8 @@ static nf_qualification_profile qualification(void) {
             .hardware_qualified = 1,
             .firmware_major = 13,
             .firmware_minor = 60,
-            .success_known = {1,1,1,1,1,1},
-            .success_raw = {101,102,103,104,105,106},
+            .success_known = {1,1,1,1,1,1,1,1},
+            .success_raw = {99,100,101,102,103,104,105,106},
         },
     };
 }
