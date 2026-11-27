@@ -75,6 +75,12 @@ jobs:
             src/local_scope.c src/scope_builder.c tests/test_scope_builder.c \
             -o scope-builder-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./scope-builder-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/route_snapshot.c src/interface_trust.c src/scope_builder.c \
+            src/local_scope.c src/policy.c src/verify_snapshot.c src/controller.c \
+            tests/test_raw_route_pipeline.c -o raw-route-pipeline-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./raw-route-pipeline-tests
 
   ps5:
     runs-on: ubuntu-24.04
