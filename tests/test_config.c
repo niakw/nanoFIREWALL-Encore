@@ -40,6 +40,28 @@ static void unknown_policy_never_falls_back_silently(void) {
     assert(nf_config_parse(mode,strlen(mode),&c)==NF_CONFIG_BAD_MODE);
 }
 
+static void duplicate_sections_and_scalar_keys_are_rejected(void) {
+    nf_config c;
+    const char *sections=
+        "[firewall]\nmode=observe\n"
+        "[firewall]\nreconcile_ms=250\n";
+    assert(nf_config_parse(sections,strlen(sections),&c)==NF_CONFIG_DUPLICATE_SECTION);
+
+    const char *mode=
+        "[firewall]\nmode=observe\nmode=strict\ntrusted_interface=eth0\n";
+    assert(nf_config_parse(mode,strlen(mode),&c)==NF_CONFIG_DUPLICATE_KEY);
+
+    const char *interval=
+        "[firewall]\nreconcile_ms=250\nreconcile_ms=500\n";
+    assert(nf_config_parse(interval,strlen(interval),&c)==NF_CONFIG_DUPLICATE_KEY);
+}
+
+static void embedded_nul_is_rejected(void) {
+    const char data[] = "[firewall]\nmode=observe\n\0mode=strict\n";
+    nf_config c;
+    assert(nf_config_parse(data,sizeof(data)-1,&c)==NF_CONFIG_SYNTAX);
+}
+
 static void interfaces_are_bounded_and_unique(void) {
     nf_config c;
     const char *dup=
@@ -80,6 +102,8 @@ int main(void) {
     defaults_are_observe_only();
     strict_requires_explicit_named_lan();
     unknown_policy_never_falls_back_silently();
+    duplicate_sections_and_scalar_keys_are_rejected();
+    embedded_nul_is_rejected();
     interfaces_are_bounded_and_unique();
     reconciliation_interval_is_bounded();
     oversized_input_is_rejected_before_copy();
