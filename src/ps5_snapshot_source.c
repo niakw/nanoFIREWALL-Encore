@@ -1,0 +1,237 @@
+#include "ps5_snapshot_source.h"
+
+#include "snapshot_prepare.h"
+#include "verify_snapshot.h"
+
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <net/route.h>
+#include <netinet/in.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/sysctl.h>
+
+static nf_route_wire_layout native_layout(void) {
+    nf_route_wire_layout layout = {
+        .header_size = sizeof(struct rt_msghdr),
+        .off_msglen = offsetof(struct rt_msghdr, rtm_msglen),
+        .off_version = offsetof(struct rt_msghdr, rtm_version),
+        .off_type = offsetof(struct rt_msghdr, rtm_type),
+        .off_index = offsetof(struct rt_msghdr, rtm_index),
+        .off_flags = offsetof(struct rt_msghdr, rtm_flags),
+        .off_addrs = offsetof(struct rt_msghdr, rtm_addrs),
+        .sockaddr_align = sizeof(long),
+        .version = RTM_VERSION,
+        .type_get = RTM_GET,
+        .af_ipv4 = AF_INET,
+        .af_ipv6 = AF_INET6,
+        .rta_dst = RTA_DST,
+        .rta_gateway = RTA_GATEWAY,
+        .rta_netmask = RTA_NETMASK,
+        .rta_known_mask = RTA_DST | RTA_GATEWAY | RTA_NETMASK |
+                          RTA_GENMASK | RTA_IFP | RTA_IFA |
+                          RTA_AUTHOR | RTA_BRD,
+        .rtf_gateway = RTF_GATEWAY,
+        .ipv4_addr_offset = offsetof(struct sockaddr_in, sin_addr),
+        .ipv6_addr_offset = offsetof(struct sockaddr_in6, sin6_addr),
+        .rtf_host = RTF_HOST,
+    };
+    return layout;
+}
+
+static int routing_domain_count(uint32_t *count) {
+    int fibs = 0;
+    size_t size = sizeof(fibs);
+    if (!count ||
+        sysctlbyname("net.fibs", &fibs, &size, NULL, 0) != 0 ||
+        size != sizeof(fibs) || fibs < 1)
+        return -1;
+    *count = (uint32_t)fibs;
+    return 0;
+}
+
+static int collect_family(nf_ps5_snapshot_source *source,
+                          int family,
+                          uint32_t fib,
+                          size_t *total) {
+    int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0, (int)fib};
+    size_t bytes = 0;
+    if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+               NULL, &bytes, NULL, 0) != 0)
+        return -1;
+    if (bytes == 0)
+        return 0;
+    if (bytes > NF_PS5_MAX_ROUTE_DUMP_BYTES ||
+        *total >= NF_PS5_MAX_ROUTES)
+        return -1;
+
+    uint8_t *buffer = malloc(bytes);
+    if (!buffer)
+        return -1;
+
+    size_t actual = bytes;
+    if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+               buffer, &actual, NULL, 0) != 0 ||
+        actual > bytes) {
+        free(buffer);
+        return -1;
+    }
+
+    nf_route_wire_layout layout = native_layout();
+    size_t produced = 0;
+    size_t capacity = NF_PS5_MAX_ROUTES - *total;
+    nf_route_parse_result parsed = nf_parse_route_snapshot_detailed(
+        buffer, actual, &layout,
+        source->routes + *total,
+        source->details + *total,
+        capacity, &produced);
+    free(buffer);
+
+    if (parsed != NF_ROUTE_PARSE_OK)
+        return -1;
+    *total += produced;
+    return 0;
+}
+
+static int collect_interface_meta(nf_ps5_snapshot_source *source) {
+    struct ifaddrs *list = NULL;
+    if (getifaddrs(&list) != 0)
+        return -1;
+
+    size_t count = 0;
+    for (const struct ifaddrs *ifa = list; ifa; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_name || !*ifa->ifa_name)
+            continue;
+        unsigned int index = if_nametoindex(ifa->ifa_name);
+        if (index == 0) {
+            freeifaddrs(list);
+            return -1;
+        }
+
+        size_t existing = count;
+        for (size_t i = 0; i < count; ++i) {
+            if (source->interfaces[i].interface_id == index) {
+                existing = i;
+                break;
+            }
+        }
+
+        if (existing == count) {
+            if (count >= NF_PS5_MAX_INTERFACES) {
+                freeifaddrs(list);
+                return -1;
+            }
+            source->interfaces[count] = (nf_interface_meta){
+                .interface_id = index,
+                .present = 1,
+                .up = (ifa->ifa_flags & IFF_UP) != 0,
+                .loopback = (ifa->ifa_flags & IFF_LOOPBACK) != 0,
+                .point_to_point = (ifa->ifa_flags & IFF_POINTOPOINT) != 0,
+            };
+            ++count;
+        } else {
+            nf_interface_meta *meta = &source->interfaces[existing];
+            meta->up = meta->up || ((ifa->ifa_flags & IFF_UP) != 0);
+            meta->loopback =
+                meta->loopback || ((ifa->ifa_flags & IFF_LOOPBACK) != 0);
+            meta->point_to_point =
+                meta->point_to_point ||
+                ((ifa->ifa_flags & IFF_POINTOPOINT) != 0);
+        }
+    }
+
+    freeifaddrs(list);
+    source->interface_count = count;
+    return count > 0 ? 0 : -1;
+}
+
+static int resolve_trusted_interfaces(nf_ps5_snapshot_source *source) {
+    source->trusted_count = 0;
+    for (size_t i = 0; i < source->config.trusted_interface_count; ++i) {
+        unsigned int index =
+            if_nametoindex(source->config.trusted_interfaces[i]);
+        if (index == 0)
+            return -1;
+        for (size_t j = 0; j < source->trusted_count; ++j)
+            if (source->trusted_route_ifindices[j] == index)
+                return -1;
+        source->trusted_route_ifindices[source->trusted_count++] = index;
+    }
+    return 0;
+}
+
+void nf_ps5_snapshot_source_init(nf_ps5_snapshot_source *source,
+                                 const nf_config *config) {
+    if (!source)
+        return;
+    memset(source, 0, sizeof(*source));
+    if (config)
+        source->config = *config;
+}
+
+int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
+    nf_ps5_snapshot_source *source = opaque;
+    if (!source || !snapshot)
+        return -1;
+
+    uint32_t fibs = 0;
+    if (routing_domain_count(&fibs) != 0)
+        return -1;
+
+    memset(source->routes, 0, sizeof(source->routes));
+    memset(source->details, 0, sizeof(source->details));
+    memset(source->interfaces, 0, sizeof(source->interfaces));
+    memset(source->addresses, 0, sizeof(source->addresses));
+    source->route_count = 0;
+    source->interface_count = 0;
+    source->address_count = 0;
+    source->trusted_count = 0;
+
+    if (fibs == 1) {
+        if (collect_family(source, AF_INET, 0, &source->route_count) != 0 ||
+            collect_family(source, AF_INET6, 0, &source->route_count) != 0)
+            return -1;
+    }
+
+    if (collect_interface_meta(source) != 0 ||
+        resolve_trusted_interfaces(source) != 0)
+        return -1;
+
+    if (nf_collect_interface_address_records(
+            source->addresses, NF_PS5_MAX_ADDRESSES,
+            &source->address_count) != NF_ADDR_OK)
+        return -1;
+
+    if (nf_prepare_snapshot(
+            source->routes,
+            source->details,
+            source->route_count,
+            source->interfaces,
+            source->interface_count,
+            source->trusted_route_ifindices,
+            source->trusted_count,
+            source->addresses,
+            source->address_count,
+            fibs,
+            &source->environment) != NF_PREPARE_OK)
+        return -1;
+
+    snapshot->env = source->environment;
+    snapshot->routes = source->routes;
+    snapshot->route_count = source->route_count;
+    return 0;
+}
+
+int nf_ps5_verify_route_isolation(void *opaque) {
+    nf_ps5_snapshot_source *source = opaque;
+    nf_runtime_snapshot snapshot;
+    if (nf_ps5_collect_snapshot(source, &snapshot) != 0)
+        return -1;
+    return nf_verify_route_isolated_snapshot(
+               &snapshot.env,
+               snapshot.routes,
+               snapshot.route_count) == NF_VERIFY_OK ? 1 : 0;
+}
