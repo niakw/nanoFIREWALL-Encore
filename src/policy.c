@@ -1,5 +1,9 @@
 #include "policy.h"
 
+static int family_supported(nf_family family) {
+    return family == NF_AF_IPV4 || family == NF_AF_IPV6;
+}
+
 static int family_active(const nf_environment *env, nf_family family) {
     return family == NF_AF_IPV4 ? env->ipv4_active : env->ipv6_active;
 }
@@ -27,6 +31,8 @@ nf_plan_result nf_plan_strict(const nf_environment *env,
     for (size_t i = 0; i < route_count; ++i) {
         const nf_route *r = &routes[i];
 
+        if (!family_supported(r->family))
+            return NF_PLAN_UNSUPPORTED_FAMILY;
         if (!family_active(env, r->family))
             return NF_PLAN_INCONSISTENT_FAMILY_STATE;
         if (!family_complete(env, r->family))
@@ -88,6 +94,7 @@ const char *nf_plan_result_name(nf_plan_result result) {
     case NF_PLAN_OK: return "OK";
     case NF_PLAN_INCOMPLETE_INVENTORY: return "INCOMPLETE_INVENTORY";
     case NF_PLAN_INCONSISTENT_FAMILY_STATE: return "INCONSISTENT_FAMILY_STATE";
+    case NF_PLAN_UNSUPPORTED_FAMILY: return "UNSUPPORTED_FAMILY";
     case NF_PLAN_UNTRUSTED_CONNECTED_ROUTE: return "UNTRUSTED_CONNECTED_ROUTE";
     case NF_PLAN_UNVERIFIED_CONNECTED_SCOPE: return "UNVERIFIED_CONNECTED_SCOPE";
     case NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE: return "UNSUPPORTED_EXTERNAL_ROUTE";
