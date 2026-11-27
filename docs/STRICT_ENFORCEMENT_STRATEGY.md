@@ -21,7 +21,7 @@ The goal is WAN isolation while retaining explicitly trusted LAN paths after exp
 3. Capture the exact default gateway restoration state before each deletion.
 4. Delete the IPv4 and IPv6 default routes through validated native config calls.
 5. Verify from a fresh independent route snapshot that no WAN route remains. The portable `nf_verify_isolated_snapshot()` contract now standardizes this check: `VERIFIED` requires complete active-family inventories, no default/specific/other WAN route, and only connected routes that passed both interface trust and route-specific local-scope evidence.
-6. Remain resident and reconcile fresh snapshots. A recreated default route replaces the stale restoration token and is removed again.
+6. Remain resident and reconcile fresh snapshots. The controller passes the exact route object from each freshly validated snapshot into the backend (never a stale array index). A recreated default route replaces the stale restoration token and is removed again.
 7. On ambiguity or failed verification, enter DEGRADED **without automatically restoring WAN**. Native removal results are normalized as success, proven-no-change failure, or ambiguous failure. An ambiguous mutation outcome marks recovery as compromised; the same session can never later claim `RESTORED` or self-promote back to `VERIFIED`. If the backend captured a valid gateway token before the ambiguous native call, that token is retained so explicit recovery can still attempt restoration, but the compromised state remains visible.
 8. Restore only through an explicit stop/recovery path, using the latest captured gateway state.
 
