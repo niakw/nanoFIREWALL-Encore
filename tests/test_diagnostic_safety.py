@@ -53,8 +53,9 @@ class DiagnosticSafetyTests(unittest.TestCase):
     def test_release_claims_remain_explicitly_unvalidated(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
-        self.assertIn("no hardware validation", readme.lower())
-        self.assertIn("not a firewall", security.lower())
+        self.assertIn("no hardware-qualified firewall release", readme.lower())
+        self.assertIn("not yet a hardware-qualified firewall release", security.lower())
+        self.assertIn("checked-in firmware-13.60 qualification profile is deliberately locked", security.lower())
 
 if __name__ == "__main__":
     unittest.main()
