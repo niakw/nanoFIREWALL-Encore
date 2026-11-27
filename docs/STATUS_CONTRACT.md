@@ -33,11 +33,11 @@ The record carries boot seconds/useconds, writer PID, controller state, **policy
 
 CRC32 is corruption detection only. A privileged local process can forge the file; the contract is not designed to defend against a compromised console. Sequence validation detects stale/replayed records from the same boot and writer lifecycle; it is not cryptographic anti-replay against a privileged forger.
 
-## Publication semantics (future runtime)
+## Publication semantics (implemented resident runtime)
 
-The writer should create a temporary file with restrictive permissions, write exactly 64 bytes, fsync as appropriate, and atomically rename it into the status path. It should publish state transitions and periodic heartbeats. On clean exit it should publish RESTORED or remove the file after restoration. A consumer must still validate boot/freshness/PID and never trust file existence alone.
+The resident runtime implements this contract in `src/ps5_runtime_io.c`: it creates a restrictive temporary regular file, writes exactly 64 bytes, fsyncs, closes, then atomically renames it into `/data/nanofirewall/status.bin`. It publishes state transitions/heartbeats through `runtime_core`, binds the record to `KERN_BOOTTIME` and the live PID, and removes the status file on clean exit after restoration handling.
 
-No file I/O is implemented by the current diagnostic.
+The read-only diagnostic does not publish status. A consumer must still validate boot/freshness/PID/sequence/policy kind and never trust file existence alone.
 
 ## nanoDNS integration
 

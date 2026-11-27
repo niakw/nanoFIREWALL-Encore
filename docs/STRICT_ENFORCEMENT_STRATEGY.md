@@ -25,7 +25,7 @@ The goal is routed-WAN isolation while retaining explicitly trusted LAN paths af
 7. On ambiguity or failed verification, enter DEGRADED **without automatically restoring WAN**. Native removal results are normalized as success, proven-no-change failure, or ambiguous failure. An ambiguous mutation outcome marks recovery as compromised; the same session can never later claim `RESTORED` or self-promote back to `VERIFIED`. If the backend captured a valid gateway token before the ambiguous native call, that token is retained so explicit recovery can still attempt restoration, but the compromised state remains visible.
 8. Restore only through an explicit stop/recovery path, using the latest captured gateway state.
 
-The portable implementation and fault-injection model already implement steps 2, 3, 5-state handling, 6-state replacement, 7 and 8. The live Sony binding remains disabled pending firmware 13.60 evidence.
+The resident implementation now contains the snapshot preparation pipeline, persistent controller, exact restoration backend, fresh-snapshot verifier, firmware qualification gate and Sony adapter needed for steps 1–8. The checked-in Sony binding remains **activation-locked** pending firmware-13.60 hardware evidence; the missing work is qualification of the native effects/lifecycle, not another offline controller design.
 
 ## Important limitation: recreation race
 

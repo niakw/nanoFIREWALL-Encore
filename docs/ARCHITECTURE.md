@@ -14,7 +14,7 @@ nanoFirewall-Encore owns route/isolation policy, lifecycle, state, tests and sta
 Do not treat RFC1918 or ULA prefixes as automatically local: trust only identified directly connected networks and explicitly approved LAN paths. Consider alternative routes, on-link public addresses, multiple interfaces, VPNs, proxies and all routing domains. Default route deletion alone is insufficient.
 
 ## Coordination
-Both binaries must run independently. No launch order assumption for Payload Manager. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. Eventually publish status locally with explicit states OBSERVE / APPLYING / VERIFIED / DEGRADED / RESTORED, never infer verified state from a successful API return alone. Optional versioned local status handshake; independent default behavior does not require IPC. Do not modify nanoDNS until the contract is stable.
+Both binaries must run independently. No launch order assumption for Payload Manager. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and route-isolation policy kind; it never infers VERIFIED from a successful native API return alone. nanoDNS remains independent and does not yet consume this optional status contract.
 
 ## Lifecycle
 
