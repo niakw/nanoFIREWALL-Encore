@@ -14,7 +14,7 @@ See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STR
 
 ## Build the diagnostic (not a firewall)
 
-Use ps5-payload-dev/sdk at the revision recorded in docs/NATIVE_API_AUDIT.md. Set PS5_PAYLOAD_SDK to the installed SDK and run make. The diagnostic inventories native symbols without invoking them, reads bounded IPv4/IPv6 PF_ROUTE snapshots, parses them fail-closed, and prints aggregate route counts without addresses. It writes to stdout and exits. No route mutations or privileged patches are performed. CI builds are not console evidence.
+Use ps5-payload-dev/sdk at the revision recorded in docs/NATIVE_API_AUDIT.md. Set PS5_PAYLOAD_SDK to the installed SDK and run make. The aggregate diagnostic inventories native symbols without invoking them, reads bounded IPv4/IPv6 PF_ROUTE snapshots, parses them fail-closed, and prints aggregate route counts without addresses. A second `nanofirewall-calibration.elf` is manual-only and read-only: it measures raw default-route getter return codes/output-change booleans without logging gateway bytes. Neither ELF is for autoload. No route mutations or privileged patches are performed. CI builds are not console evidence.
 
 ## Scope
 
