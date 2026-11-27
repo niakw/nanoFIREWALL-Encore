@@ -115,6 +115,89 @@ nf_dynamic_ip_result nf_dynamic_ipset_replace(
     return NF_DYNAMIC_IP_OK;
 }
 
+
+static size_t find_entry(const nf_dynamic_ipset *set,
+                         size_t domain_index,
+                         nf_rule_family family,
+                         const uint8_t address[16]) {
+    size_t bytes = address_bytes(family);
+    if (!bytes)
+        return SIZE_MAX;
+    for (size_t i = 0; i < set->count; ++i)
+        if (set->items[i].domain_index == domain_index &&
+            set->items[i].family == family &&
+            memcmp(set->items[i].address, address, bytes) == 0)
+            return i;
+    return SIZE_MAX;
+}
+
+nf_dynamic_ip_result nf_dynamic_ipset_merge(
+    nf_dynamic_ipset *set,
+    size_t domain_index,
+    uint64_t now_ms,
+    uint32_t ttl_seconds,
+    const nf_rule_family *families,
+    const uint8_t (*addresses)[16],
+    size_t address_count) {
+    if (!set || (address_count && (!families || !addresses)))
+        return NF_DYNAMIC_IP_BAD_INPUT;
+    if (address_count > NF_DYNAMIC_IP_PER_DOMAIN_MAX)
+        return NF_DYNAMIC_IP_TOO_MANY;
+    if (ttl_seconds == 0 || address_count == 0)
+        return NF_DYNAMIC_IP_OK;
+
+    uint32_t bounded_ttl =
+        ttl_seconds > NF_DYNAMIC_TTL_MAX_SECONDS ?
+        NF_DYNAMIC_TTL_MAX_SECONDS : ttl_seconds;
+    uint64_t delta = (uint64_t)bounded_ttl * 1000u;
+    uint64_t expiry = UINT64_MAX - now_ms < delta ?
+                      UINT64_MAX : now_ms + delta;
+
+    size_t new_unique = 0;
+    for (size_t i = 0; i < address_count; ++i) {
+        if (address_bytes(families[i]) == 0)
+            return NF_DYNAMIC_IP_BAD_FAMILY;
+        if (duplicate_in_input(families, addresses, i))
+            continue;
+        if (find_entry(set, domain_index, families[i], addresses[i]) ==
+            SIZE_MAX)
+            ++new_unique;
+    }
+    if (set->count > NF_DYNAMIC_IP_MAX ||
+        new_unique > NF_DYNAMIC_IP_MAX - set->count)
+        return NF_DYNAMIC_IP_TOO_MANY;
+
+    size_t needed = set->count + new_unique;
+    if (needed > set->capacity) {
+        nf_dynamic_ip *next = realloc(set->items,
+                                     needed * sizeof(*set->items));
+        if (!next)
+            return NF_DYNAMIC_IP_OOM;
+        set->items = next;
+        set->capacity = needed;
+    }
+
+    for (size_t i = 0; i < address_count; ++i) {
+        if (duplicate_in_input(families, addresses, i))
+            continue;
+        size_t existing =
+            find_entry(set, domain_index, families[i], addresses[i]);
+        if (existing != SIZE_MAX) {
+            if (set->items[existing].expires_at_ms < expiry)
+                set->items[existing].expires_at_ms = expiry;
+            continue;
+        }
+        nf_dynamic_ip *item = &set->items[set->count++];
+        memset(item, 0, sizeof(*item));
+        item->domain_index = domain_index;
+        item->family = families[i];
+        memcpy(item->address, addresses[i],
+               address_bytes(families[i]));
+        item->expires_at_ms = expiry;
+    }
+    return NF_DYNAMIC_IP_OK;
+}
+
 void nf_dynamic_ipset_expire(nf_dynamic_ipset *set, uint64_t now_ms) {
     if (!set)
         return;
