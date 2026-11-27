@@ -31,7 +31,7 @@ means nanoSuite must pair the firewall policy with nanoDNS-Encore's `nanodns4096
 Current source reference:
 - repository: `niakw/nanoDNS-Encore`
 - file: `nanodns4096.ini`
-- observed source SHA on 2026-11-27: `e18943982073877622ce92767e1dfc20c818814e`
+- source SHA: recorded in the generated profile header and refreshed automatically by the weekly intelligence workflow
 - profile header: 1,719 override entries, capacity target 4,096.
 
 nanoDNS owns domain matching. nanoFirewall owns IP/CIDR/protocol/port/interface enforcement. This preserves the value of both components and blocks direct-IP bypasses only when an IP rule or default policy covers them.
@@ -74,7 +74,7 @@ cidr=203.0.113.0/24
 
 Domain patterns are normalized to lowercase, deduplicated and bounded to 4,096 entries. The accepted v1 subset matches the current extended nanoDNS inventory: exact hostnames plus `*` wildcards. URLs, paths, a bare global `*`, malformed names and normalized duplicates are rejected.
 
-`tools/import_nanodns_profile.py` deterministically imports the `[overrides]` section of nanoDNS, accepts only `0.0.0.0` block targets, preserves ordering, and refuses unsupported or duplicate masks. The synchronized profile currently references source blob `e18943982073877622ce92767e1dfc20c818814e` and contains exactly 1,719 `domain=` entries.
+`tools/import_nanodns_profile.py` deterministically imports the `[overrides]` section of nanoDNS, accepts only `0.0.0.0` block targets, preserves ordering, and refuses unsupported or duplicate masks. The synchronized profile records the current nanoDNS source blob/content hashes in its generated header and contains exactly 1,719 `domain=` entries. The weekly intelligence workflow refreshes that provenance before rebuilding CIDR/DNS-observation profiles.
 
 ## Current enforcement boundary
 
