@@ -15,12 +15,20 @@ enum {
     NF_QUAL_EXTERNAL_CAPTURE = 1u << 6
 };
 
+#define NF_QUAL_RC_UNKNOWN ((int32_t)(-2147483647 - 1))
+
 typedef struct {
     uint32_t schema;
     uint16_t firmware_major;
     uint16_t firmware_minor;
     uint32_t capabilities;
     uint64_t evidence_id;
+    int32_t get_v4_success;
+    int32_t del_v4_success;
+    int32_t set_v4_success;
+    int32_t get_v6_success;
+    int32_t del_v6_success;
+    int32_t set_v6_success;
 } nf_qualification_profile;
 
 const nf_qualification_profile *nf_qualification_current(void);
