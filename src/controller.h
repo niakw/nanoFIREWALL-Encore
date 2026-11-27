@@ -3,6 +3,9 @@
 
 #include "policy.h"
 #include <stddef.h>
+#include <stdint.h>
+
+#define NF_RESTORE_TOKEN_BYTES 64u
 
 typedef enum {
     NF_STATE_OBSERVE = 0,
@@ -14,9 +17,19 @@ typedef enum {
     NF_STATE_DEGRADED
 } nf_controller_state;
 
+/*
+ * Opaque, backend-owned restoration data. A successful remove_route() MUST
+ * populate a non-empty token before it mutates the live route. The controller
+ * never interprets or logs token bytes.
+ */
 typedef struct {
-    int (*remove_route)(void *ctx, size_t route_index);
-    int (*restore_route)(void *ctx, size_t route_index);
+    uint8_t bytes[NF_RESTORE_TOKEN_BYTES];
+    size_t length;
+} nf_restore_token;
+
+typedef struct {
+    int (*remove_route)(void *ctx, size_t route_index, nf_restore_token *token);
+    int (*restore_route)(void *ctx, const nf_restore_token *token);
     int (*verify_no_wan)(void *ctx);
     void *ctx;
 } nf_backend;
