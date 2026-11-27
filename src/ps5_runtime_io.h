@@ -2,6 +2,7 @@
 #define NANOFIREWALL_PS5_RUNTIME_IO_H
 
 #include "config.h"
+#include "policy_file.h"
 #include "runtime_core.h"
 #include <stdint.h>
 
@@ -18,6 +19,7 @@ typedef struct {
 } nf_ps5_status_context;
 
 int nf_ps5_load_config(const char *path, nf_config *config);
+int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy);
 int nf_ps5_lock_acquire(const char *path, int *fd_out);
 void nf_ps5_lock_release(int *fd);
 
