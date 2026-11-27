@@ -1,0 +1,300 @@
+#include "ipfw_backend_ps5.h"
+
+#include "ipfw_dump.h"
+#include "ipfw_request_ps5.h"
+#include "ipfw_verify_ps5.h"
+
+#include <sys/socket.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <netinet/ip_fw.h>
+
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define NF_IPFW_DUMP_MAX_BYTES NF_IPFW_REQUEST_MAX_BYTES
+
+typedef struct {
+    uint8_t *bytes;
+    size_t length;
+    nf_ipfw_dump_rule_view *views;
+    nf_ipfw_dump dump;
+} dump_owner;
+
+static void dump_owner_free(dump_owner *owner) {
+    if (!owner)
+        return;
+    if (owner->bytes) {
+        memset(owner->bytes, 0, owner->length);
+        free(owner->bytes);
+    }
+    free(owner->views);
+    memset(owner, 0, sizeof(*owner));
+}
+
+static int ctl3_get(int fd, void *buffer, size_t *length) {
+    if (fd < 0 || !buffer || !length || *length > UINT32_MAX)
+        return -1;
+    socklen_t size = (socklen_t)*length;
+    int rc = getsockopt(fd, IPPROTO_IP, IP_FW3, buffer, &size);
+    *length = size;
+    return rc;
+}
+
+static int get_static_dump(nf_ipfw_backend_ps5 *backend,
+                           dump_owner *owner) {
+    if (!backend || backend->fd < 0 || !owner)
+        return -1;
+    memset(owner, 0, sizeof(*owner));
+
+    size_t capacity = 4096u;
+    for (unsigned attempt = 0; attempt < 8; ++attempt) {
+        if (capacity > NF_IPFW_DUMP_MAX_BYTES)
+            return -1;
+
+        uint8_t *buffer = calloc(1, capacity);
+        if (!buffer)
+            return -1;
+
+        ipfw_cfg_lheader *cfg = (ipfw_cfg_lheader *)buffer;
+        cfg->opheader.opcode = IP_FW_XGET;
+        cfg->opheader.version = 0;
+        cfg->flags = IPFW_CFG_GET_STATIC;
+        cfg->start_rule = 0;
+        cfg->end_rule = 0;
+
+        size_t actual = capacity;
+        errno = 0;
+        int rc = ctl3_get(backend->fd, buffer, &actual);
+        int saved_errno = errno;
+        size_t required = cfg->size;
+
+        if (rc == 0) {
+            if (actual < sizeof(*cfg) || required < sizeof(*cfg) ||
+                required > actual || required > capacity) {
+                memset(buffer, 0, capacity);
+                free(buffer);
+                return -1;
+            }
+
+            nf_ipfw_dump_rule_view *views =
+                calloc(NF_IPFW_DUMP_RULE_MAX, sizeof(*views));
+            if (!views) {
+                memset(buffer, 0, capacity);
+                free(buffer);
+                return -1;
+            }
+
+            nf_ipfw_dump parsed;
+            nf_ipfw_dump_result pr = nf_ipfw_dump_parse(
+                buffer, required, views, NF_IPFW_DUMP_RULE_MAX, &parsed);
+            if (pr != NF_IPFW_DUMP_OK) {
+                memset(buffer, 0, capacity);
+                free(buffer);
+                free(views);
+                return -1;
+            }
+
+            owner->bytes = buffer;
+            owner->length = capacity;
+            owner->views = views;
+            owner->dump = parsed;
+            return 0;
+        }
+
+        if (saved_errno != ENOMEM || required <= capacity ||
+            required > NF_IPFW_DUMP_MAX_BYTES) {
+            memset(buffer, 0, capacity);
+            free(buffer);
+            return -1;
+        }
+
+        memset(buffer, 0, capacity);
+        free(buffer);
+        capacity = required;
+    }
+
+    return -1;
+}
+
+static int tx_snapshot(void *opaque, nf_ipfw_tx_snapshot *snapshot) {
+    nf_ipfw_backend_ps5 *backend = opaque;
+    if (!backend || !snapshot)
+        return -1;
+
+    dump_owner owner;
+    if (get_static_dump(backend, &owner) != 0)
+        return -1;
+
+    snapshot->enabled_mask = owner.dump.enabled_set_mask;
+    snapshot->active_rule_count =
+        nf_ipfw_dump_count_set(&owner.dump, NF_IPFW_ACTIVE_SET);
+    snapshot->staging_rule_count =
+        nf_ipfw_dump_count_set(&owner.dump, NF_IPFW_STAGING_SET);
+
+    dump_owner_free(&owner);
+    return 0;
+}
+
+static int execute_range_request(nf_ipfw_backend_ps5 *backend,
+                                 uint8_t *request,
+                                 size_t request_size) {
+    if (!backend || backend->fd < 0 || !request || !request_size)
+        return -1;
+    size_t length = request_size;
+    return ctl3_get(backend->fd, request, &length);
+}
+
+static int tx_set_state(void *opaque,
+                        uint32_t disable_mask,
+                        uint32_t enable_mask) {
+    nf_ipfw_backend_ps5 *backend = opaque;
+    uint8_t request[sizeof(ipfw_range_header)];
+    size_t request_size = 0;
+    if (nf_ipfw_build_set_enable_request_ps5(
+            disable_mask, enable_mask,
+            request, sizeof(request), &request_size) !=
+        NF_IPFW_REQUEST_OK)
+        return -1;
+    int rc = execute_range_request(backend, request, request_size);
+    memset(request, 0, sizeof(request));
+    return rc;
+}
+
+static int tx_add_plan(void *opaque,
+                       uint8_t set,
+                       const nf_ipfw_plan *plan) {
+    nf_ipfw_backend_ps5 *backend = opaque;
+    if (!backend || !plan || plan->count == 0)
+        return -1;
+
+    size_t capacity =
+        sizeof(ip_fw3_opheader) + sizeof(ipfw_obj_ctlv);
+    if (plan->count >
+        (NF_IPFW_REQUEST_MAX_BYTES - capacity) /
+        NF_IPFW_ENCODE_MAX_BYTES)
+        return -1;
+    capacity += plan->count * NF_IPFW_ENCODE_MAX_BYTES;
+
+    uint8_t *request = calloc(1, capacity);
+    if (!request)
+        return -1;
+
+    size_t request_size = 0;
+    nf_ipfw_request_result built =
+        nf_ipfw_build_add_plan_request_ps5(
+            plan, set, request, capacity, &request_size);
+    if (built != NF_IPFW_REQUEST_OK) {
+        memset(request, 0, capacity);
+        free(request);
+        return -1;
+    }
+
+    size_t actual = request_size;
+    int rc = ctl3_get(backend->fd, request, &actual);
+    memset(request, 0, capacity);
+    free(request);
+    return rc;
+}
+
+static int tx_swap_sets(void *opaque,
+                        uint8_t first_set,
+                        uint8_t second_set) {
+    nf_ipfw_backend_ps5 *backend = opaque;
+    uint8_t request[sizeof(ipfw_range_header)];
+    size_t request_size = 0;
+    if (nf_ipfw_build_set_swap_request_ps5(
+            first_set, second_set,
+            request, sizeof(request), &request_size) !=
+        NF_IPFW_REQUEST_OK)
+        return -1;
+    int rc = execute_range_request(backend, request, request_size);
+    memset(request, 0, sizeof(request));
+    return rc;
+}
+
+static int tx_delete_set(void *opaque, uint8_t set) {
+    nf_ipfw_backend_ps5 *backend = opaque;
+    uint8_t request[sizeof(ipfw_range_header)];
+    size_t request_size = 0;
+    if (nf_ipfw_build_delete_set_request_ps5(
+            set, request, sizeof(request), &request_size) !=
+        NF_IPFW_REQUEST_OK)
+        return -1;
+    int rc = execute_range_request(backend, request, request_size);
+    memset(request, 0, sizeof(request));
+    return rc;
+}
+
+static int tx_verify_plan(void *opaque,
+                          uint8_t set,
+                          const nf_ipfw_plan *plan) {
+    nf_ipfw_backend_ps5 *backend = opaque;
+    dump_owner owner;
+    if (!backend || !plan || get_static_dump(backend, &owner) != 0)
+        return -1;
+
+    nf_ipfw_verify_result verified =
+        nf_ipfw_verify_plan_dump_ps5(&owner.dump, set, plan);
+    dump_owner_free(&owner);
+    return verified == NF_IPFW_VERIFY_OK ? 1 : 0;
+}
+
+nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
+    nf_ipfw_backend_ps5 *backend,
+    const nf_ipfw_qualification_profile *qualification,
+    uint16_t firmware_major,
+    uint16_t firmware_minor) {
+    if (!backend ||
+        !nf_ipfw_qualification_allows_runtime(
+            qualification, firmware_major, firmware_minor))
+        return NF_IPFW_BACKEND_UNQUALIFIED;
+
+    memset(backend, 0, sizeof(*backend));
+    backend->fd = -1;
+    backend->qualification = *qualification;
+
+    int fd = socket(AF_INET, SOCK_RAW, IPPROTO_RAW);
+    if (fd < 0) {
+        memset(backend, 0, sizeof(*backend));
+        backend->fd = -1;
+        return NF_IPFW_BACKEND_SOCKET_FAILED;
+    }
+
+    backend->fd = fd;
+    return NF_IPFW_BACKEND_OK;
+}
+
+void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend) {
+    if (!backend)
+        return;
+    if (backend->fd >= 0)
+        (void)close(backend->fd);
+    memset(backend, 0, sizeof(*backend));
+    backend->fd = -1;
+}
+
+nf_ipfw_tx_backend nf_ipfw_backend_ps5_transaction_ops(
+    nf_ipfw_backend_ps5 *backend) {
+    return (nf_ipfw_tx_backend){
+        .snapshot = tx_snapshot,
+        .set_state = tx_set_state,
+        .add_plan = tx_add_plan,
+        .swap_sets = tx_swap_sets,
+        .delete_set = tx_delete_set,
+        .verify_plan = tx_verify_plan,
+        .ctx = backend,
+    };
+}
+
+const char *nf_ipfw_backend_result_name(
+    nf_ipfw_backend_result result) {
+    switch (result) {
+    case NF_IPFW_BACKEND_OK: return "OK";
+    case NF_IPFW_BACKEND_UNQUALIFIED: return "UNQUALIFIED";
+    case NF_IPFW_BACKEND_SOCKET_FAILED: return "SOCKET_FAILED";
+    default: return "UNKNOWN";
+    }
+}
