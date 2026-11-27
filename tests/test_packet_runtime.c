@@ -46,8 +46,12 @@ static int swap(void *opaque,uint8_t a,uint8_t b){
     ++f->swaps;return 0;
 }
 static int del(void *opaque,uint8_t set){
-    fake*f=opaque;if(set==NF_IPFW_ACTIVE_SET)f->active_count=0;
-    else f->staging_count=0;return 0;
+    fake *f=opaque;
+    if(set==NF_IPFW_ACTIVE_SET)
+        f->active_count=0;
+    else
+        f->staging_count=0;
+    return 0;
 }
 static int verify(void *opaque,uint8_t set,const nf_ipfw_plan *plan){
     fake*f=opaque;++f->verify_calls;
