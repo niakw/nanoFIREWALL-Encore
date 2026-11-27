@@ -1,23 +1,69 @@
 {
   "schema": 1,
   "asn_prefix_sources": [
-    {"asn": 33353, "holder_any": ["Sony Interactive Entertainment"], "required": true},
-    {"asn": 25562, "holder_any": ["Sony Interactive Entertainment Europe", "SCEE"], "required": true},
-    {"asn": 55901, "holder_any": ["Sony Computer Entertainment", "Sony Interactive Entertainment"], "required": true},
-    {"asn": 11795, "holder_exact": ["AS11795 - Sony"], "holder_any": ["Sony Interactive Entertainment"], "required": true},
-    {"asn": 397077, "holder_exact": ["AS397077 - Sony", "AS11795 - Sony"], "holder_any": ["Sony Interactive Entertainment"], "required": true}
+    {
+      "asn": 33353,
+      "holder_any": [
+        "Sony Interactive Entertainment"
+      ],
+      "required": true
+    },
+    {
+      "asn": 25562,
+      "holder_any": [
+        "Sony Interactive Entertainment Europe",
+        "SCEE"
+      ],
+      "required": true
+    },
+    {
+      "asn": 55901,
+      "holder_any": [
+        "Sony Computer Entertainment",
+        "Sony Interactive Entertainment"
+      ],
+      "required": true
+    },
+    {
+      "asn": 11795,
+      "holder_exact": [
+        "AS11795 - Sony"
+      ],
+      "holder_any": [
+        "Sony Interactive Entertainment"
+      ],
+      "required": true
+    },
+    {
+      "asn": 397077,
+      "holder_exact": [
+        "AS397077 - Sony",
+        "AS11795 - Sony"
+      ],
+      "holder_any": [
+        "Sony Interactive Entertainment"
+      ],
+      "required": true
+    }
   ],
   "dns_observation": {
     "profile": "profiles/allow-internet-except-nanodns4096.ini",
-    "nameservers": ["76.76.2.0", "94.140.14.140", "1.1.1.1"],
+    "nameservers": [
+      "76.76.2.0",
+      "94.140.14.140",
+      "1.1.1.1"
+    ],
     "max_exact_domains": 4096,
     "workers": 32,
     "timeout_seconds": 2.5,
-    "min_successful_domains": 25
+    "min_successful_domains": 25,
+    "min_resolver_consensus": 2
   },
   "safety": {
     "max_authoritative_prefixes": 2048,
     "max_authoritative_churn_ratio": 0.35,
-    "max_generated_profile_bytes": 262144
+    "max_generated_profile_bytes": 262144,
+    "max_consensus_observed_ips": 2048,
+    "max_preseed_profile_bytes": 262144
   }
 }
