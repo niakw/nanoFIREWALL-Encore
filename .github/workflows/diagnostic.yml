@@ -195,6 +195,24 @@ jobs:
           grep -Fq '.capabilities = 0' src/qualification_gate.c
           grep -Fq '.evidence_id = 0' src/qualification_gate.c
           ! grep -Fq '.hardware_qualified = 1' src/qualification_gate.c
+      - name: Package observe-mode hardware qualification candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/package_firewall.py \
+            --elf nanofirewall-runtime-candidate.elf \
+            --ini nanofirewall.ini \
+            --version "ci-$GITHUB_SHA" \
+            --output "nanofirewall-hw-qualification-$GITHUB_SHA.zip"
+          grep -Fq '"candidate_only": true' "nanofirewall-hw-qualification-$GITHUB_SHA.zip.json"
+          grep -Fq '"hardware_qualified": false' "nanofirewall-hw-qualification-$GITHUB_SHA.zip.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: observe-mode-hardware-qualification-candidate-not-for-autoload
+          path: |
+            nanofirewall-hw-qualification-${{ github.sha }}.zip
+            nanofirewall-hw-qualification-${{ github.sha }}.zip.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: mutation-locked-runtime-candidate-not-for-autoload
