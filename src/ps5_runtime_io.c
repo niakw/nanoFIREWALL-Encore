@@ -200,14 +200,16 @@ int nf_ps5_status_init(nf_ps5_status_context *ctx,
     return 0;
 }
 
-int nf_ps5_publish_status(void *opaque,
-                          nf_controller_state state,
-                          nf_runtime_result reason,
-                          uint64_t sequence) {
+int nf_ps5_publish_status_kind(void *opaque,
+                               nf_controller_state state,
+                               nf_status_policy_kind policy_kind,
+                               uint64_t sequence) {
     nf_ps5_status_context *ctx = opaque;
-    (void)reason;
     if (!ctx || sequence == 0 || runtime_dir_is_safe() != 0)
         return -1;
+
+    if (state != NF_STATE_VERIFIED)
+        policy_kind = NF_STATUS_POLICY_NONE;
 
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) != 0 || now.tv_sec < 0)
@@ -218,9 +220,7 @@ int nf_ps5_publish_status(void *opaque,
         .boot_usec = ctx->boot_usec,
         .writer_pid = (uint32_t)getpid(),
         .state = state,
-        .policy_kind = state == NF_STATE_VERIFIED ?
-            NF_STATUS_POLICY_ROUTE_ISOLATION_V1 :
-            NF_STATUS_POLICY_NONE,
+        .policy_kind = policy_kind,
         .monotonic_ms =
             (uint64_t)now.tv_sec * 1000u +
             (uint64_t)now.tv_nsec / 1000000u,
@@ -260,6 +260,19 @@ int nf_ps5_publish_status(void *opaque,
         return -1;
     }
     return 0;
+}
+
+int nf_ps5_publish_status(void *opaque,
+                          nf_controller_state state,
+                          nf_runtime_result reason,
+                          uint64_t sequence) {
+    (void)reason;
+    return nf_ps5_publish_status_kind(
+        opaque, state,
+        state == NF_STATE_VERIFIED ?
+            NF_STATUS_POLICY_ROUTE_ISOLATION_V1 :
+            NF_STATUS_POLICY_NONE,
+        sequence);
 }
 
 void nf_ps5_status_remove(const nf_ps5_status_context *ctx) {
