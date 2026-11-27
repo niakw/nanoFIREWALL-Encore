@@ -26,9 +26,11 @@ static void exact_allow_domain_requires_dynamic_set(void) {
         "[allowlist]\ndomain=google.com\n");
     nf_filter_backend_caps caps=packet_caps();
     assert(nf_policy_requirements_check(&p,&caps,0)==
+           NF_POLICY_REQ_DNS_COMPANION_REQUIRED);
+    assert(nf_policy_requirements_check(&p,&caps,1)==
            NF_POLICY_REQ_DYNAMIC_DNS_SET_REQUIRED);
     caps.capabilities|=NF_FILTER_CAP_DYNAMIC_DNS_SET;
-    assert(nf_policy_requirements_check(&p,&caps,0)==NF_POLICY_REQ_OK);
+    assert(nf_policy_requirements_check(&p,&caps,1)==NF_POLICY_REQ_OK);
     nf_firewall_policy_free(&p);
 }
 
@@ -38,10 +40,10 @@ static void wildcard_allow_domain_requires_observation(void) {
         "[allowlist]\ndomain=*.google.com\n");
     nf_filter_backend_caps caps=packet_caps();
     caps.capabilities|=NF_FILTER_CAP_DYNAMIC_DNS_SET;
-    assert(nf_policy_requirements_check(&p,&caps,0)==
+    assert(nf_policy_requirements_check(&p,&caps,1)==
            NF_POLICY_REQ_DNS_OBSERVATION_REQUIRED);
     caps.capabilities|=NF_FILTER_CAP_DNS_OBSERVATION;
-    assert(nf_policy_requirements_check(&p,&caps,0)==NF_POLICY_REQ_OK);
+    assert(nf_policy_requirements_check(&p,&caps,1)==NF_POLICY_REQ_OK);
     nf_firewall_policy_free(&p);
 }
 
