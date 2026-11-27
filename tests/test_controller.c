@@ -16,8 +16,15 @@ typedef struct {
     size_t token_value_base;
 } fake_ctx;
 
-static int remove_route(void *opaque, size_t idx, nf_restore_token *token) {
+static int remove_route(void *opaque, const nf_route *route,
+                        nf_restore_token *token) {
     fake_ctx *c = opaque;
+    if (!route || route->kind != NF_ROUTE_DEFAULT)
+        return NF_REMOVE_FAILED_NO_CHANGE;
+    size_t idx = route->family == NF_AF_IPV4 ? 1u :
+                 route->family == NF_AF_IPV6 ? 3u : (size_t)-1;
+    if (idx == (size_t)-1)
+        return NF_REMOVE_FAILED_NO_CHANGE;
     int call = c->remove_calls++;
     if (call == c->fail_remove_at) return NF_REMOVE_FAILED_NO_CHANGE;
     if (call == c->unknown_remove_at) return NF_REMOVE_FAILED_UNKNOWN;
