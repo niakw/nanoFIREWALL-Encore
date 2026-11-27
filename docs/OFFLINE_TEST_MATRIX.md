@@ -20,7 +20,8 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | End-to-end strict pipeline | Yes | Config → identity → local scope/trust → policy → controller → backend reaches VERIFIED only on a complete safe model |
 | Fresh-snapshot isolation verifier | Yes | A post-apply snapshot is accepted only with complete active-family inventories, no WAN routes, and fully proven local connected paths |
 | Private scope-evidence builder | Yes | Connected-route prefix data is correlated with an address on the same trusted route interface without copying address bytes into policy/log structures |
-| Raw-route → VERIFIED integration | Yes | Synthetic PF_ROUTE bytes pass through parser → trust → scope evidence → policy → controller → fresh-snapshot verifier, including explicit restore |
+| Raw-route → VERIFIED integration | Yes | Synthetic PF_ROUTE bytes pass through parser → trust → scope evidence → evidence-derived IPv4/IPv6 environment → policy → controller → fresh-snapshot verifier, including explicit restore |
+| Environment derivation | Yes | Active IPv4/IPv6 state is derived only after complete route and interface-address snapshots; incomplete evidence or unknown routing-domain count fails closed |
 | Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected before a suite can call firewall state live |
 | Sony function signature/permission | **No** | Requires firmware 13.60 runtime evidence |
 | Route mutation side effects | **No** | Requires hardware observation |
