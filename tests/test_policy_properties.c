@@ -4,7 +4,7 @@
 
 static int route_is_safe_when_ok(const nf_environment *env, const nf_route *r) {
     int active = r->family == NF_AF_IPV4 ? env->ipv4_active : env->ipv6_active;
-    if (!active) return 1;
+    if (!active) return 0;
     switch (r->kind) {
     case NF_ROUTE_LOOPBACK:
         return 1;
@@ -52,6 +52,7 @@ int main(void) {
         if (result == NF_PLAN_OK) {
             ++accepted;
             assert(!env.multiple_routing_domains);
+            assert(env.ipv4_active && env.ipv6_active);
             assert(!env.ipv4_active || env.ipv4_inventory_complete);
             assert(!env.ipv6_active || env.ipv6_inventory_complete);
             assert(route_is_safe_when_ok(&env, &routes[0]));
