@@ -53,7 +53,7 @@ static nf_default_route_backend fixture(fake_native *f, nf_route routes[4]) {
     (void)routes;
     nf_default_route_backend b = {
         .ops={get4,del4,set4,get6,del6,set6,map_ifindex,f},
-        .verify_no_wan=verify,.verify_ctx=f
+        .verify_route_isolation=verify,.verify_ctx=f
     };
     return b;
 }
