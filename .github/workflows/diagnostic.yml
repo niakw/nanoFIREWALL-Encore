@@ -94,17 +94,22 @@ jobs:
           done
       - name: Build read-only PS5 diagnostic and policy core
         run: make clean all
-      - name: Prove diagnostic has no linked network-mutator imports
+      - name: Prove read-only ELFs have no linked network-mutator imports
         shell: bash
         run: |
           set -euo pipefail
-          if readelf -Ws nanofirewall-diagnostic.elf |
-             grep -E 'UND.*sceNetConfig(Add|Del|Set|Flush|Down|Up|Clean)'; then
-            echo 'Diagnostic unexpectedly links a network mutation API.' >&2
-            exit 1
-          fi
+          for elf in nanofirewall-diagnostic.elf nanofirewall-calibration.elf; do
+            if readelf -Ws "$elf" |
+               grep -E 'UND.*sceNetConfig(Add|Del|Set|Flush|Down|Up|Clean)'; then
+              echo "$elf unexpectedly links a network mutation API." >&2
+              exit 1
+            fi
+          done
+          ! strings nanofirewall-calibration.elf | grep -E 'sceNetConfig(Add|Del|Set|Flush|Down|Up|Clean)'
       - uses: actions/upload-artifact@v7
         with:
-          name: read-only-diagnostic-not-for-autoload
-          path: nanofirewall-diagnostic.elf
+          name: read-only-firmware-probes-not-for-autoload
+          path: |
+            nanofirewall-diagnostic.elf
+            nanofirewall-calibration.elf
           if-no-files-found: error
