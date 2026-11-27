@@ -19,6 +19,7 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Firewall config parser + 20,000 malformed cases | Yes | Unknown/duplicate/embedded-NUL policy cannot silently change strict behavior |
 | End-to-end strict pipeline | Yes | Config → identity → local scope/trust → policy → controller → backend reaches VERIFIED only on a complete safe model |
 | Fresh-snapshot isolation verifier | Yes | A post-apply snapshot is accepted only with complete active-family inventories, no WAN routes, and fully proven local connected paths |
+| Private scope-evidence builder | Yes | Connected-route prefix data is correlated with an address on the same trusted route interface without copying address bytes into policy/log structures |
 | Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected before a suite can call firewall state live |
 | Sony function signature/permission | **No** | Requires firmware 13.60 runtime evidence |
 | Route mutation side effects | **No** | Requires hardware observation |
