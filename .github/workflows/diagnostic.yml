@@ -17,6 +17,10 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/policy.c tests/test_policy.c -o policy-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \\
+            -fsanitize=address,undefined -fno-omit-frame-pointer \\
+            src/policy.c src/controller.c tests/test_controller.c -o controller-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./controller-tests
 
   ps5:
     runs-on: ubuntu-24.04
