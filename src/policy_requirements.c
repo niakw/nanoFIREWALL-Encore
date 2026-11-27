@@ -49,6 +49,15 @@ nf_policy_requirement_result nf_policy_requirements_check(
         if (strcmp(policy->companion_dns_profile, "nanodns4096") == 0 &&
             !dns_companion_available)
             return NF_POLICY_REQ_DNS_COMPANION_REQUIRED;
+        if (policy->deny_domains.count) {
+            if ((backend->capabilities &
+                 NF_FILTER_CAP_DYNAMIC_DNS_SET) == 0)
+                return NF_POLICY_REQ_DYNAMIC_DNS_SET_REQUIRED;
+            if (has_wildcard(&policy->deny_domains) &&
+                (backend->capabilities &
+                 NF_FILTER_CAP_DNS_OBSERVATION) == 0)
+                return NF_POLICY_REQ_DNS_OBSERVATION_REQUIRED;
+        }
         return NF_POLICY_REQ_OK;
     }
 
