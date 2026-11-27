@@ -9,7 +9,7 @@ enum {
     O_BOOT_USEC = 16,
     O_PID = 24,
     O_STATE = 28,
-    O_FLAGS = 29,
+    O_POLICY_KIND = 29,
     O_RESERVED16 = 30,
     O_MONO_MS = 32,
     O_SEQUENCE = 40,
@@ -51,6 +51,17 @@ static uint32_t crc32_bytes(const uint8_t *data, size_t len) {
 static int state_valid(nf_controller_state state) {
     return state>=NF_STATE_OBSERVE && state<=NF_STATE_DEGRADED;
 }
+static int policy_kind_valid(nf_status_policy_kind kind) {
+    return kind==NF_STATUS_POLICY_NONE ||
+           kind==NF_STATUS_POLICY_ROUTE_ISOLATION_V1;
+}
+static int state_policy_valid(nf_controller_state state,
+                              nf_status_policy_kind kind) {
+    if(!policy_kind_valid(kind)) return 0;
+    if(state==NF_STATE_VERIFIED)
+        return kind==NF_STATUS_POLICY_ROUTE_ISOLATION_V1;
+    return 1;
+}
 
 nf_status_result nf_status_encode(const nf_status_record *record,
                                   uint8_t out[NF_STATUS_WIRE_SIZE]) {
@@ -59,6 +70,8 @@ nf_status_result nf_status_encode(const nf_status_record *record,
         return NF_STATUS_BAD_BOOT_TIME;
     if(record->writer_pid==0) return NF_STATUS_BAD_PID;
     if(!state_valid(record->state)) return NF_STATUS_BAD_STATE;
+    if(!state_policy_valid(record->state,record->policy_kind))
+        return NF_STATUS_BAD_POLICY_KIND;
     if(record->heartbeat_ms<50u || record->heartbeat_ms>5000u)
         return NF_STATUS_BAD_HEARTBEAT;
     if(record->sequence==0)
@@ -72,6 +85,7 @@ nf_status_result nf_status_encode(const nf_status_record *record,
     put64(out+O_BOOT_USEC,record->boot_usec);
     put32(out+O_PID,record->writer_pid);
     out[O_STATE]=(uint8_t)record->state;
+    out[O_POLICY_KIND]=(uint8_t)record->policy_kind;
     put64(out+O_MONO_MS,record->monotonic_ms);
     put64(out+O_SEQUENCE,record->sequence);
     put32(out+O_HEARTBEAT,record->heartbeat_ms);
@@ -90,7 +104,7 @@ nf_status_result nf_status_decode(const uint8_t *wire, size_t length,
         return NF_STATUS_BAD_VERSION;
     if(get32(wire+O_CHECKSUM)!=crc32_bytes(wire,O_CHECKSUM))
         return NF_STATUS_BAD_CHECKSUM;
-    if(wire[O_FLAGS]!=0 || get16(wire+O_RESERVED16)!=0)
+    if(get16(wire+O_RESERVED16)!=0)
         return NF_STATUS_BAD_RESERVED;
     for(size_t i=O_RESERVED;i<O_CHECKSUM;++i)
         if(wire[i]!=0) return NF_STATUS_BAD_RESERVED;
@@ -100,6 +114,7 @@ nf_status_result nf_status_decode(const uint8_t *wire, size_t length,
         .boot_usec=get64(wire+O_BOOT_USEC),
         .writer_pid=get32(wire+O_PID),
         .state=(nf_controller_state)wire[O_STATE],
+        .policy_kind=(nf_status_policy_kind)wire[O_POLICY_KIND],
         .monotonic_ms=get64(wire+O_MONO_MS),
         .sequence=get64(wire+O_SEQUENCE),
         .heartbeat_ms=get32(wire+O_HEARTBEAT),
@@ -108,6 +123,8 @@ nf_status_result nf_status_decode(const uint8_t *wire, size_t length,
         return NF_STATUS_BAD_BOOT_TIME;
     if(candidate.writer_pid==0) return NF_STATUS_BAD_PID;
     if(!state_valid(candidate.state)) return NF_STATUS_BAD_STATE;
+    if(!state_policy_valid(candidate.state,candidate.policy_kind))
+        return NF_STATUS_BAD_POLICY_KIND;
     if(candidate.heartbeat_ms<50u || candidate.heartbeat_ms>5000u)
         return NF_STATUS_BAD_HEARTBEAT;
     if(candidate.sequence==0)
@@ -161,6 +178,7 @@ const char *nf_status_result_name(nf_status_result result) {
     case NF_STATUS_BAD_PID:return "BAD_PID";
     case NF_STATUS_DEAD_WRITER:return "DEAD_WRITER";
     case NF_STATUS_BAD_STATE:return "BAD_STATE";
+    case NF_STATUS_BAD_POLICY_KIND:return "BAD_POLICY_KIND";
     case NF_STATUS_BAD_HEARTBEAT:return "BAD_HEARTBEAT";
     case NF_STATUS_BAD_SEQUENCE:return "BAD_SEQUENCE";
     case NF_STATUS_REPLAYED_SEQUENCE:return "REPLAYED_SEQUENCE";
