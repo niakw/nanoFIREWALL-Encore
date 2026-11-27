@@ -3,17 +3,17 @@
 #include <string.h>
 
 nf_dns_observation_result nf_dns_observation_apply(
-    const nf_domain_list *allow_domains,
+    const nf_domain_list *domains,
     const char *observed_hostname,
     uint64_t now_ms,
     nf_dns_resolve_fn resolver,
     void *resolver_ctx,
     nf_dynamic_ipset *ipset) {
-    if (!allow_domains || !observed_hostname || !resolver || !ipset)
+    if (!domains || !observed_hostname || !resolver || !ipset)
         return NF_DNS_OBSERVATION_BAD_NAME;
 
     size_t matched = SIZE_MAX;
-    if (!nf_domain_list_match(allow_domains,
+    if (!nf_domain_list_match(domains,
                               observed_hostname,
                               &matched))
         return NF_DNS_OBSERVATION_NOT_ALLOWED;
