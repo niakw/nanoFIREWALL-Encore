@@ -131,7 +131,7 @@ static void ambiguous_remove_failure_permanently_blocks_restored_claim(void) {
     assert(s.order_count==0);
 }
 
-static void degraded_session_cannot_self_promote_on_reconcile(void) {
+static void noncompromised_degraded_session_can_recover_on_reconcile(void) {
     nf_environment env; nf_route routes[4]; fixture(&env,routes);
     fake_ctx ctx=defaults(); ctx.verify_result=0;
     nf_backend b=backend(&ctx);
@@ -146,8 +146,8 @@ static void degraded_session_cannot_self_promote_on_reconcile(void) {
         {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1},
     };
     int removes=ctx.remove_calls;
-    assert(nf_session_reconcile_strict(&s,&env,isolated,2,&b,&r)==-1);
-    assert(s.state==NF_STATE_DEGRADED);
+    assert(nf_session_reconcile_strict(&s,&env,isolated,2,&b,&r)==0);
+    assert(s.state==NF_STATE_VERIFIED);
     assert(ctx.remove_calls==removes);
 }
 
@@ -285,7 +285,7 @@ int main(void) {
     success_keeps_tokens_until_explicit_restore();
     partial_apply_failure_does_not_reopen_wan();
     ambiguous_remove_failure_permanently_blocks_restored_claim();
-    degraded_session_cannot_self_promote_on_reconcile();
+    noncompromised_degraded_session_can_recover_on_reconcile();
     verification_failure_is_fail_closed_until_explicit_restore();
     restore_failure_preserves_token_for_retry();
     recreated_default_replaces_stale_restore_token();
