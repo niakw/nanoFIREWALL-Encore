@@ -204,7 +204,8 @@ int nf_session_reconcile_strict(nf_session *session,
         return -1;
 
     init_result(result, session);
-    if (session->state != NF_STATE_VERIFIED ||
+    if ((session->state != NF_STATE_VERIFIED &&
+         session->state != NF_STATE_DEGRADED) ||
         session->recovery_compromised) {
         if (session->recovery_compromised)
             session->state = NF_STATE_DEGRADED;
