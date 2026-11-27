@@ -19,7 +19,8 @@ jobs:
             src/default_route_backend.c src/interface_trust.c src/config.c \
             src/interface_identity.c src/local_scope.c src/status_wire.c \
             src/verify_snapshot.c src/scope_builder.c src/environment_builder.c \
-            src/interface_addresses.c src/native_abi_gate.c; do
+            src/interface_addresses.c src/native_abi_gate.c src/qualification_gate.c \
+            src/runtime_core.c src/sony_adapter.c src/snapshot_prepare.c; do
             gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -I src \
               -c "$src" -o "/tmp/nf-analyzer/$(basename "$src" .c).o"
           done
@@ -111,19 +112,25 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./raw-route-pipeline-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
-            src/qualification_gate.c tests/test_qualification_gate.c \
+            src/native_abi_gate.c src/qualification_gate.c tests/test_qualification_gate.c \
             -o qualification-gate-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./qualification-gate-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
-            src/policy.c src/controller.c src/qualification_gate.c src/runtime_core.c \
+            src/policy.c src/controller.c src/native_abi_gate.c src/qualification_gate.c src/runtime_core.c \
             tests/test_runtime_core.c -o runtime-core-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./runtime-core-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
-            src/qualification_gate.c src/sony_adapter.c tests/test_sony_adapter.c \
+            src/native_abi_gate.c src/qualification_gate.c src/sony_adapter.c tests/test_sony_adapter.c \
             -ldl -o sony-adapter-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./sony-adapter-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            src/policy.c src/interface_trust.c src/local_scope.c src/scope_builder.c \
+            src/environment_builder.c src/snapshot_prepare.c \
+            tests/test_snapshot_prepare.c -o snapshot-prepare-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./snapshot-prepare-tests
 
   ps5:
     runs-on: ubuntu-24.04
