@@ -125,12 +125,19 @@ static void single_byte_corruption_is_detected(void) {
     }
 }
 
-static void verified_state_requires_explicit_route_isolation_policy(void) {
+static void verified_state_requires_explicit_enforcement_policy(void) {
     nf_status_record r=sample();
     uint8_t wire[NF_STATUS_WIRE_SIZE];
 
     r.policy_kind=NF_STATUS_POLICY_NONE;
     assert(nf_status_encode(&r,wire)==NF_STATUS_BAD_POLICY_KIND);
+
+    r=sample();
+    r.policy_kind=NF_STATUS_POLICY_PACKET_FILTER_V1;
+    assert(nf_status_encode(&r,wire)==NF_STATUS_OK);
+    nf_status_record packet={0};
+    assert(nf_status_decode(wire,sizeof(wire),&packet)==NF_STATUS_OK);
+    assert(packet.policy_kind==NF_STATUS_POLICY_PACKET_FILTER_V1);
 
     r=sample();
     r.policy_kind=(nf_status_policy_kind)99;
@@ -165,7 +172,7 @@ int main(void) {
     sequence_must_be_nonzero_and_strictly_newer();
     unknown_policy_kind_with_valid_crc_is_rejected();
     single_byte_corruption_is_detected();
-    verified_state_requires_explicit_route_isolation_policy();
+    verified_state_requires_explicit_enforcement_policy();
     invalid_record_cannot_be_encoded();
     puts("nanoSuite firewall status wire tests: PASS");
     return 0;
