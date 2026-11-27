@@ -166,7 +166,33 @@ def churn_ratio(old: set[str], new: set[str]) -> float:
         return 0.0
     return len(old ^ new) / max(len(old), len(new), 1)
 
-def render_combined_profile(base_profile: str, prefixes: list[str]) -> str:
+def consensus_observed_cidrs(dns_results: list[dict],
+                             authoritative: list[str],
+                             min_resolvers: int,
+                             limit: int) -> list[str]:
+    if min_resolvers < 1 or limit < 0:
+        raise ValueError("invalid consensus settings")
+    networks = [ipaddress.ip_network(p) for p in authoritative]
+    found: set[str] = set()
+    for observation in dns_results:
+        for item in observation.get("addresses", []):
+            if len(set(item.get("resolvers", []))) < min_resolvers:
+                continue
+            address = ipaddress.ip_address(item["address"])
+            if any(address.version == network.version and address in network
+                   for network in networks):
+                continue
+            found.add(f"{address}/{32 if address.version == 4 else 128}")
+    ordered = sorted(found, key=lambda x: (
+        ipaddress.ip_network(x).version,
+        int(ipaddress.ip_network(x).network_address)))
+    if len(ordered) > limit:
+        raise ValueError("consensus observed-IP ceiling exceeded")
+    return ordered
+
+def render_combined_profile(base_profile: str,
+                            prefixes: list[str],
+                            observed: list[str] | None = None) -> str:
     if "[denylist]" not in base_profile:
         raise ValueError("companion profile has no denylist section")
     text = base_profile.rstrip() + "\n\n"
@@ -174,6 +200,12 @@ def render_combined_profile(base_profile: str, prefixes: list[str]) -> str:
     for prefix in prefixes:
         text += f"cidr={prefix}\n"
     text += "# END AUTO-GENERATED AUTHORITATIVE SIE CIDRS\n"
+    if observed is not None:
+        text += "\n# BEGIN WEEKLY MULTI-RESOLVER DNS PRESEED /32+/128\n"
+        text += "# Observation-derived only; shared-CDN false positives remain possible.\n"
+        for prefix in observed:
+            text += f"cidr={prefix}\n"
+        text += "# END WEEKLY MULTI-RESOLVER DNS PRESEED /32+/128\n"
     return text
 
 def sha(data: bytes) -> str:
@@ -190,6 +222,8 @@ def main() -> None:
     p.add_argument("--generated-dir", default="intel/generated")
     p.add_argument("--combined-profile",
                    default="profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini")
+    p.add_argument("--preseed-profile",
+                   default="profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini")
     args = p.parse_args()
 
     sources_path = Path(args.sources)
@@ -225,6 +259,11 @@ def main() -> None:
     dns_results = collect_dns(domains, dns_cfg)
     if len(dns_results) < int(dns_cfg.get("min_successful_domains", 1)):
         raise ValueError("too few exact domains produced DNS observations")
+    consensus = consensus_observed_cidrs(
+        dns_results,
+        authoritative,
+        int(dns_cfg.get("min_resolver_consensus", 2)),
+        int(safety["max_consensus_observed_ips"]))
 
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     generated.mkdir(parents=True, exist_ok=True)
@@ -251,6 +290,13 @@ def main() -> None:
         "\n".join(authoritative) + "\n"
     )
     old_prefix_path.write_text(prefix_text, encoding="utf-8")
+    consensus_path = generated / "weekly-consensus-observed-cidrs.txt"
+    consensus_text = (
+        "# AUTO-GENERATED multi-resolver exact-domain observations. "
+        "These are /32 or /128 preseed entries, not ownership claims.\n" +
+        "\n".join(consensus) + ("\n" if consensus else "")
+    )
+    consensus_path.write_text(consensus_text, encoding="utf-8")
 
     combined = render_combined_profile(profile, authoritative)
     combined_bytes = combined.encode("utf-8")
@@ -259,6 +305,13 @@ def main() -> None:
     combined_path = Path(args.combined_profile)
     combined_path.write_bytes(combined_bytes)
 
+    preseed = render_combined_profile(profile, authoritative, consensus)
+    preseed_bytes = preseed.encode("utf-8")
+    if len(preseed_bytes) > int(safety["max_preseed_profile_bytes"]):
+        raise ValueError("preseed profile exceeds configured size ceiling")
+    preseed_path = Path(args.preseed_profile)
+    preseed_path.write_bytes(preseed_bytes)
+
     manifest = {
         "schema": 1,
         "generated_at": now,
@@ -266,13 +319,17 @@ def main() -> None:
         "authoritative_churn_ratio": ratio,
         "exact_domain_count": len(domains),
         "observed_domain_count": len(dns_results),
+        "consensus_observed_ip_count": len(consensus),
+        "consensus_min_resolvers": int(dns_cfg.get("min_resolver_consensus", 2)),
         "files": {
             str(old_prefix_path): sha(prefix_text.encode()),
             str(generated / "asn-prefixes.json"):
                 sha((generated / "asn-prefixes.json").read_bytes()),
             str(generated / "dns-observations.json"):
                 sha((generated / "dns-observations.json").read_bytes()),
-            str(combined_path): sha(combined_bytes)
+            str(consensus_path): sha(consensus_text.encode()),
+            str(combined_path): sha(combined_bytes),
+            str(preseed_path): sha(preseed_bytes)
         }
     }
     write_json(generated / "manifest.json", manifest)
