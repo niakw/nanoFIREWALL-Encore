@@ -35,6 +35,26 @@ domain=api.playstation.com
         self.assertGreater(
             intel.churn_ratio({"1.1.1.0/24"}, {"2.2.2.0/24"}), 1.0)
 
+    def test_consensus_preseed_requires_multiple_resolvers_and_skips_authoritative(self):
+        observed = [
+            {"domain": "a.example", "addresses": [
+                {"address": "203.0.113.10", "resolvers": ["1.1.1.1", "9.9.9.9"]},
+                {"address": "198.51.100.2", "resolvers": ["1.1.1.1"]},
+                {"address": "160.33.55.4", "resolvers": ["1.1.1.1", "9.9.9.9"]}
+            ]}
+        ]
+        got = intel.consensus_observed_cidrs(
+            observed, ["160.33.55.0/24"], 2, 10)
+        self.assertEqual(got, ["203.0.113.10/32"])
+
+    def test_consensus_preseed_has_hard_ceiling(self):
+        observed = [{"domain": "x", "addresses": [
+            {"address": "203.0.113.1", "resolvers": ["a", "b"]},
+            {"address": "203.0.113.2", "resolvers": ["a", "b"]}
+        ]}]
+        with self.assertRaises(ValueError):
+            intel.consensus_observed_cidrs(observed, [], 2, 1)
+
     def test_combined_profile_appends_cidrs_to_denylist(self):
         profile = "[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=sony.com\n"
         out = intel.render_combined_profile(
@@ -42,6 +62,10 @@ domain=api.playstation.com
         self.assertIn("domain=sony.com", out)
         self.assertIn("cidr=160.33.55.0/24", out)
         self.assertIn("cidr=2620:106:7080::/48", out)
+        preseed = intel.render_combined_profile(
+            profile, ["160.33.55.0/24"], ["203.0.113.10/32"])
+        self.assertIn("cidr=203.0.113.10/32", preseed)
+        self.assertIn("shared-CDN false positives", preseed)
 
 if __name__ == "__main__":
     unittest.main()
