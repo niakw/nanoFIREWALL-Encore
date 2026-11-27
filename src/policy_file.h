@@ -1,0 +1,42 @@
+#ifndef NANOFIREWALL_POLICY_FILE_H
+#define NANOFIREWALL_POLICY_FILE_H
+
+#include "config.h"
+#include "rule_engine.h"
+#include <stddef.h>
+
+typedef struct {
+    nf_config runtime;
+    nf_rule_set filters;
+    unsigned default_in_explicit:1;
+    unsigned default_out_explicit:1;
+} nf_firewall_policy;
+
+typedef enum {
+    NF_POLICY_FILE_OK=0,
+    NF_POLICY_FILE_TOO_LARGE,
+    NF_POLICY_FILE_SYNTAX,
+    NF_POLICY_FILE_UNKNOWN_SECTION,
+    NF_POLICY_FILE_UNKNOWN_KEY,
+    NF_POLICY_FILE_DUPLICATE_SECTION,
+    NF_POLICY_FILE_DUPLICATE_KEY,
+    NF_POLICY_FILE_BAD_MODE,
+    NF_POLICY_FILE_BAD_DEFAULT,
+    NF_POLICY_FILE_BAD_INTERFACE,
+    NF_POLICY_FILE_DUPLICATE_INTERFACE,
+    NF_POLICY_FILE_TOO_MANY_INTERFACES,
+    NF_POLICY_FILE_BAD_RECONCILE,
+    NF_POLICY_FILE_BAD_RULE,
+    NF_POLICY_FILE_RULES_REQUIRE_DEFAULTS,
+    NF_POLICY_FILE_STRICT_WITHOUT_LAN,
+    NF_POLICY_FILE_OOM
+} nf_policy_file_result;
+
+void nf_firewall_policy_init(nf_firewall_policy *policy);
+void nf_firewall_policy_free(nf_firewall_policy *policy);
+nf_policy_file_result nf_firewall_policy_parse(const char *text,
+                                               size_t length,
+                                               nf_firewall_policy *policy);
+const char *nf_policy_file_result_name(nf_policy_file_result result);
+
+#endif
