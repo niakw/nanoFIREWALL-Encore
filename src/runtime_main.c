@@ -90,15 +90,33 @@ int main(void) {
     puts("nanoFirewall-Encore resident candidate");
     puts("Current main is mutation-locked until exact firmware qualification.");
 
-    nf_config config;
-    if (nf_ps5_load_config(NF_PS5_CONFIG_PATH, &config) != 0) {
-        puts("[nanofirewall] config=invalid-or-unavailable");
+    nf_firewall_policy policy;
+    nf_firewall_policy_init(&policy);
+    if (nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) != 0) {
+        puts("[nanofirewall] policy=invalid-or-unavailable");
+        nf_firewall_policy_free(&policy);
         return 2;
+    }
+    nf_config config = policy.runtime;
+
+    if (config.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
+        config.mode == NF_MODE_ALLOW_INTERNET_EXCEPT ||
+        config.mode == NF_MODE_RULES) {
+        /*
+         * Never reinterpret a selective policy as NO_INTERNET. The current
+         * qualified backend only knows whole-default-route isolation.
+         * Selective modes stay fail-closed until a separate backend is
+         * hardware-qualified for every capability the policy requires.
+         */
+        puts("[nanofirewall] selective-backend=not-qualified");
+        nf_firewall_policy_free(&policy);
+        return 11;
     }
 
     int lock_fd = -1;
     if (nf_ps5_lock_acquire(NF_PS5_LOCK_PATH, &lock_fd) != 0) {
         puts("[nanofirewall] singleton=already-running-or-lock-failed");
+        nf_firewall_policy_free(&policy);
         return 3;
     }
 
@@ -107,6 +125,7 @@ int main(void) {
     if (nf_firmware_decode(raw_firmware, &firmware) != 0) {
         puts("[nanofirewall] firmware=unreadable");
         nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
         return 4;
     }
     printf("[nanofirewall] firmware=%u.%02u raw=0x%08x\n",
@@ -122,6 +141,7 @@ int main(void) {
                            config.reconcile_ms) != 0) {
         puts("[nanofirewall] status=init-failed");
         nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
         return 5;
     }
 
@@ -154,6 +174,7 @@ int main(void) {
                    nf_sony_adapter_result_name(opened));
             nf_ps5_status_remove(&app.status);
             nf_ps5_lock_release(&lock_fd);
+            nf_firewall_policy_free(&policy);
             return 6;
         }
         sony_open = 1;
@@ -182,6 +203,7 @@ int main(void) {
             (void)nf_sony_adapter_close(&sony);
         nf_ps5_status_remove(&app.status);
         nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
         return 7;
     }
 
@@ -190,6 +212,7 @@ int main(void) {
         puts("[nanofirewall] strict=refused-unqualified-firmware-profile");
         nf_ps5_status_remove(&app.status);
         nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
         return 8;
     }
 
@@ -235,5 +258,6 @@ int main(void) {
 
     nf_ps5_status_remove(&app.status);
     nf_ps5_lock_release(&lock_fd);
+    nf_firewall_policy_free(&policy);
     return exit_code;
 }
