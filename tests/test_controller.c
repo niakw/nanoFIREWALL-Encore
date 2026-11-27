@@ -47,7 +47,7 @@ static int restore_route(void *opaque, const nf_restore_token *token) {
     return call == c->fail_restore_at ? -1 : 0;
 }
 
-static int verify_no_wan(void *opaque) {
+static int verify_route_isolation(void *opaque) {
     return ((fake_ctx *)opaque)->verify_result;
 }
 
@@ -60,7 +60,7 @@ static void fixture(nf_environment *env, nf_route routes[4]) {
 }
 
 static nf_backend backend(fake_ctx *ctx) {
-    nf_backend b = {remove_route, restore_route, verify_no_wan, ctx};
+    nf_backend b = {remove_route, restore_route, verify_route_isolation, ctx};
     return b;
 }
 
@@ -228,7 +228,7 @@ static void already_isolated_reconcile_can_remain_verified(void) {
         {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1}
     };
     assert(nf_session_reconcile_strict(&s,&env2,isolated,2,&b,&r)==0);
-    assert(r.plan_result==NF_PLAN_NO_WAN_PATH_FOUND);
+    assert(r.plan_result==NF_PLAN_NO_ROUTED_WAN_PATH_FOUND);
     assert(s.state==NF_STATE_VERIFIED);
     assert(ctx.restore_calls==0);
 }
