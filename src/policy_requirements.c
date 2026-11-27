@@ -28,6 +28,8 @@ nf_policy_requirement_result nf_policy_requirements_check(
 
     if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT) {
         if (policy->allow_domains.count) {
+            if (!dns_companion_available)
+                return NF_POLICY_REQ_DNS_COMPANION_REQUIRED;
             if (has_wildcard(&policy->allow_domains)) {
                 if ((backend->capabilities &
                      NF_FILTER_CAP_DNS_OBSERVATION) == 0)
