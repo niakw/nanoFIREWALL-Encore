@@ -13,6 +13,8 @@ nf_plan_result nf_plan_strict(const nf_environment *env,
                               size_t route_count,
                               nf_plan_summary *summary) {
     nf_plan_summary local = {0, 0, 0};
+    int seen_default_v4 = 0;
+    int seen_default_v6 = 0;
 
     if (!env || (!routes && route_count))
         return NF_PLAN_INCOMPLETE_INVENTORY;
@@ -44,12 +46,18 @@ nf_plan_result nf_plan_strict(const nf_environment *env,
                 return NF_PLAN_UNTRUSTED_CONNECTED_ROUTE;
             local.keep_routes++;
             break;
-        case NF_ROUTE_DEFAULT:
+        case NF_ROUTE_DEFAULT: {
+            int *seen = r->family == NF_AF_IPV4 ?
+                        &seen_default_v4 : &seen_default_v6;
+            if (*seen)
+                return NF_PLAN_MULTIPLE_DEFAULTS;
+            *seen = 1;
             local.external_routes++;
             if (!r->mutable_by_native_backend)
                 return NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE;
             local.remove_routes++;
             break;
+        }
         case NF_ROUTE_GATEWAY_SPECIFIC:
         case NF_ROUTE_OTHER:
             /*
@@ -80,6 +88,7 @@ const char *nf_plan_result_name(nf_plan_result result) {
     case NF_PLAN_UNTRUSTED_CONNECTED_ROUTE: return "UNTRUSTED_CONNECTED_ROUTE";
     case NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE: return "UNSUPPORTED_EXTERNAL_ROUTE";
     case NF_PLAN_UNSUPPORTED_ROUTING_DOMAIN: return "UNSUPPORTED_ROUTING_DOMAIN";
+    case NF_PLAN_MULTIPLE_DEFAULTS: return "MULTIPLE_DEFAULTS";
     case NF_PLAN_NO_WAN_PATH_FOUND: return "NO_WAN_PATH_FOUND";
     default: return "UNKNOWN";
     }
