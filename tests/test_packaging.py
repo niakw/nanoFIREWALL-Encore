@@ -28,18 +28,58 @@ class PackageTests(unittest.TestCase):
                 z.writestr(extra, b"x")
         return path, bundle.digest(path.read_bytes())
 
+    def attestation(self, kind, version, package_hash, qualified=True):
+        import json
+        path = self.root / (kind + "-qualification.json")
+        path.write_text(json.dumps({
+            "schema": 1,
+            "component": kind,
+            "version": version,
+            "package_sha256": package_hash,
+            "hardware_qualified": qualified,
+            "firmware": ["13.60"],
+            "evidence": ["hardware-test-record:test"],
+        }), encoding="utf-8")
+        return path
+
+    def assemble(self, fw, fh, dns, dh, output):
+        return bundle.assemble(
+            fw, fh, "test-fw", self.attestation("firewall","test-fw",fh),
+            dns, dh, "test-dns", self.attestation("dns","test-dns",dh),
+            output)
+
     def test_exact_union(self):
         fw, fh = self.make("firewall")
         dns, dh = self.make("dns")
         output = self.root / "suite.zip"
-        report = bundle.assemble(fw, fh, "test-fw", dns, dh, "test-dns", output)
+        report = self.assemble(fw, fh, dns, dh, output)
         with zipfile.ZipFile(output) as z:
             self.assertEqual(set(z.namelist()), bundle.FILES["firewall"] | bundle.FILES["dns"])
             for p in z.namelist():
                 self.assertEqual(bundle.digest(z.read(p)), report["files"][p])
         self.assertTrue(output.with_suffix(".zip.json").exists())
         with self.assertRaises(FileExistsError):
-            bundle.assemble(fw, fh, "test-fw", dns, dh, "test-dns", output)
+            self.assemble(fw, fh, dns, dh, output)
+ 
+    def test_unqualified_component_cannot_be_assembled(self):
+        fw, fh = self.make("firewall")
+        dns, dh = self.make("dns")
+        output = self.root / "suite.zip"
+        bad = self.attestation("firewall","test-fw",fh,qualified=False)
+        with self.assertRaisesRegex(ValueError, "hardware qualification required"):
+            bundle.assemble(
+                fw,fh,"test-fw",bad,
+                dns,dh,"test-dns",self.attestation("dns","test-dns",dh),
+                output)
+
+    def test_attestation_must_match_exact_package_hash_and_version(self):
+        fw, fh = self.make("firewall")
+        att = self.attestation("firewall","test-fw","0"*64)
+        with self.assertRaisesRegex(ValueError, "qualification hash mismatch"):
+            bundle.read_attestation(att,"firewall","test-fw",fh)
+        att = self.attestation("firewall","other",fh)
+        with self.assertRaisesRegex(ValueError, "qualification identity mismatch"):
+            bundle.read_attestation(att,"firewall","test-fw",fh)
 
     def test_hash_mismatch(self):
         path, _ = self.make("dns")
