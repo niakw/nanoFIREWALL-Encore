@@ -1,6 +1,6 @@
 # Qualification plan
 
-Current stage: static SDK symbol audit, read-only diagnostic and portable strict-policy core. Hardware evidence: none.
+Current stage: pinned SDK/export audit, read-only bounded route diagnostic, portable strict-policy core, persistent fail-closed controller and normalized default-route backend model. Hardware evidence: none.
 
 ## Offline gate — required before any console mutation test
 
@@ -10,7 +10,8 @@ Current stage: static SDK symbol audit, read-only diagnostic and portable strict
 4. Do not infer a trusted LAN from RFC1918/ULA address ranges. Local reachability is explicit configuration/evidence.
 5. Static checks must keep the diagnostic free of direct route mutation and packet-send calls.
 6. Package assembly must preserve exact independently approved bytes and hashes. A diagnostic build is never eligible for nanoSuite.
-7. Add parser corpus/fuzzing and controller failure injection before enabling a native mutation backend.
+7. Keep the bounded PF_ROUTE parser, 20,000-case malformed corpus, exhaustive policy matrix, controller fault injection, exact restoration-token tests and 1,000 route-recreation stress green before enabling a native mutation binding.
+8. A strict enforcement failure must remain DEGRADED without automatic WAN restoration; restoration is an explicit lifecycle/operator action.
 
 See [offline qualification matrix](OFFLINE_TEST_MATRIX.md).
 
