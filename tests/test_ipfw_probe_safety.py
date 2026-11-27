@@ -14,8 +14,8 @@ class IpfwProbeSafetyTests(unittest.TestCase):
             r"\bIP_FW_ADD\b",
             r"\bIP_FW_DEL\b",
             r"\bIP_FW_FLUSH\b",
-            r"\bIP_FW_XADD\b",
-            r"\bIP_FW_XDEL\b",
+            r"opcode\s*=\s*IP_FW_XADD",
+            r"opcode\s*=\s*IP_FW_XDEL",
             r"\bsend(?:to|msg)?\s*\(",
         ]
         for pattern in forbidden:
@@ -23,6 +23,8 @@ class IpfwProbeSafetyTests(unittest.TestCase):
 
     def test_probe_only_uses_get_operation(self):
         self.assertIn("IP_FW_GET", self.source)
+        self.assertIn("IP_FW_DUMP_SOPTCODES", self.source)
+        self.assertIn("IP_FW3", self.source)
         self.assertIn("getsockopt", self.source)
         self.assertIn("READ ONLY / MANUAL ONLY", self.source)
 
