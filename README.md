@@ -2,7 +2,7 @@
 
 Native network isolation research for PS5, initially targeting firmware 13.60. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
 
-**Development status: read-only diagnostic prototype. No enforcement backend, no hardware validation, no production release. Do not autoload the diagnostic ELF.**
+**Development status: read-only console diagnostic plus an offline-tested strict-policy/controller/backend model. There is no live Sony mutation binding, no hardware validation and no production release. Do not autoload the diagnostic ELF.**
 
 ## Products
 
@@ -14,7 +14,7 @@ See [architecture](docs/ARCHITECTURE.md), [native API audit](docs/NATIVE_API_AUD
 
 ## Build the diagnostic (not a firewall)
 
-Use ps5-payload-dev/sdk at the revision recorded in docs/NATIVE_API_AUDIT.md. Set PS5_PAYLOAD_SDK to the installed SDK and run make. The diagnostic inventories native symbols without calling undocumented signatures, and probes the availability of IPv4/IPv6 routing snapshots without printing addresses. It writes to stdout and exits. No route mutations or privileged patches are performed. CI builds are not console evidence.
+Use ps5-payload-dev/sdk at the revision recorded in docs/NATIVE_API_AUDIT.md. Set PS5_PAYLOAD_SDK to the installed SDK and run make. The diagnostic inventories native symbols without invoking them, reads bounded IPv4/IPv6 PF_ROUTE snapshots, parses them fail-closed, and prints aggregate route counts without addresses. It writes to stdout and exits. No route mutations or privileged patches are performed. CI builds are not console evidence.
 
 ## Scope
 
