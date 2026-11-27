@@ -17,6 +17,10 @@ nf_identity_result nf_identity_validate(const nf_interface_identity *items,
         if (!items[i].present) continue;
         if (!identity_name_valid(items[i].name))
             return NF_IDENTITY_BAD_NAME;
+        /* Native Sony interface ID 0 is allowed; PF_ROUTE/if_nametoindex 0
+         * is the failure/sentinel value and never a usable interface key. */
+        if (items[i].route_ifindex == 0)
+            return NF_IDENTITY_BAD_ROUTE_IFINDEX;
 
         for (size_t j = i + 1; j < count; ++j) {
             if (!items[j].present) continue;
@@ -91,6 +95,7 @@ const char *nf_identity_result_name(nf_identity_result result) {
     switch (result) {
     case NF_IDENTITY_OK: return "OK";
     case NF_IDENTITY_BAD_NAME: return "BAD_NAME";
+    case NF_IDENTITY_BAD_ROUTE_IFINDEX: return "BAD_ROUTE_IFINDEX";
     case NF_IDENTITY_DUPLICATE_NAME: return "DUPLICATE_NAME";
     case NF_IDENTITY_DUPLICATE_NATIVE_ID: return "DUPLICATE_NATIVE_ID";
     case NF_IDENTITY_DUPLICATE_ROUTE_IFINDEX: return "DUPLICATE_ROUTE_IFINDEX";
