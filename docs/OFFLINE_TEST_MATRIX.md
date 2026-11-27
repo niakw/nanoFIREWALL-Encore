@@ -10,11 +10,15 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | ASan/UBSan host execution | Yes | Tested portable paths have no detected sanitizer fault |
 | Static diagnostic safety test | Yes | Read-only prototype has no direct route-mutator/network-send calls |
 | Packaging tests + SHA-256 | Yes | nanoSuite can preserve exact approved component bytes |
-| Parser corpus/fuzzing (next) | Yes | Malformed/synthetic route data is handled deterministically |
-| Failure/state-machine injection (next) | Yes | Controller logic does not report VERIFIED after partial application |
+| Bounded PF_ROUTE parser + 20,000-case malformed corpus | Yes | Truncated/unknown synthetic route data is rejected without sanitizer findings |
+| Failure/state-machine injection | Yes | Partial application/verification failure enters DEGRADED without silently restoring WAN |
+| Persistent restoration-token tests | Yes | Route restoration does not depend on stale snapshot indexes |
+| 1,000 route-recreation stress | Yes | Recreated default routes replace stale restoration state without token accumulation |
+| Normalized IPv4/IPv6 default-route backend fakes | Yes | Gateway bytes/interface identity survive remove→explicit-restore round trips |
 | Sony function signature/permission | **No** | Requires firmware 13.60 runtime evidence |
 | Route mutation side effects | **No** | Requires hardware observation |
-| DHCP/RA/resume route recreation | **No** | Requires lifecycle tests |
+| DHCP/RA-style route recreation model | Yes | Controller reconciliation semantics are deterministic offline |
+| Real DHCP/RA/resume behavior | **No** | Requires lifecycle tests on hardware |
 | Existing socket behavior | **No** | Requires real networking |
 | Zero WAN packets | **No** | Requires independent external packet capture |
 | Shutdown/rest/autoload stability | **No** | Requires hardware |
