@@ -85,7 +85,7 @@ int nf_default_backend_remove(void *opaque, size_t route_index,
             return -1;
         if (backend->ops.get_default_v4(backend->ops.ctx, &gateway) != 0)
             return -1;
-        if (token_build(token, route->family, route->interface_id,
+        if (token_build(token, route->family, 0,
                         (const uint8_t *)&gateway, sizeof(gateway)) != 0)
             return -1;
         if (backend->ops.del_default_v4(backend->ops.ctx) != 0) {
@@ -97,12 +97,18 @@ int nf_default_backend_remove(void *opaque, size_t route_index,
 
     if (route->family == NF_AF_IPV6) {
         uint8_t gateway[16];
+        uint32_t native_interface_id;
         if (!backend->ops.get_default_v6 || !backend->ops.del_default_v6 ||
-            !backend->ops.set_default_v6)
+            !backend->ops.set_default_v6 ||
+            !backend->ops.route_ifindex_to_native_id)
+            return -1;
+        if (backend->ops.route_ifindex_to_native_id(
+                backend->ops.ctx, route->interface_id,
+                &native_interface_id) != 0)
             return -1;
         if (backend->ops.get_default_v6(backend->ops.ctx, gateway) != 0)
             return -1;
-        if (token_build(token, route->family, route->interface_id,
+        if (token_build(token, route->family, native_interface_id,
                         gateway, sizeof(gateway)) != 0)
             return -1;
         if (backend->ops.del_default_v6(backend->ops.ctx) != 0) {
