@@ -130,6 +130,18 @@ static void failed_ipv6_mapping_fails_before_get_or_delete(void) {
     assert(token.length==0);
 }
 
+static void unknown_family_token_is_rejected_without_setter(void) {
+    nf_route routes[4];
+    fake_native f={0}; f.v4_gateway=0x01020304u;
+    nf_default_route_backend db=fixture(&f,routes);
+    nf_restore_token token={0};
+    assert(nf_default_backend_remove(&db,1,&token)==NF_REMOVE_OK);
+    assert(token.length>0);
+    token.bytes[4]=99;
+    assert(nf_default_backend_restore(&db,&token)==-1);
+    assert(f.set4_calls==0 && f.set6_calls==0);
+}
+
 static void malformed_token_is_rejected_without_setter(void) {
     nf_route routes[4];
     fake_native f={0};
@@ -170,6 +182,7 @@ int main(void) {
     getter_failure_never_mutates();
     missing_ipv6_mapping_fails_before_get_or_delete();
     failed_ipv6_mapping_fails_before_get_or_delete();
+    unknown_family_token_is_rejected_without_setter();
     malformed_token_is_rejected_without_setter();
     controller_keeps_ambiguous_backend_token_but_never_claims_restored();
     puts("default route backend tests: PASS");
