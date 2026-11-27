@@ -1,14 +1,78 @@
 # Distribution contract
 
-Proposed paths after hardware qualification (not installable from current prototype):
+## Standalone nanoFirewall
 
-- nanoFirewall standalone: data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf; data/nanofirewall/nanofirewall.ini.
-- nanoDNS standalone: existing data/pldmgr/payloads/local/nanodns/nanodns.elf; data/nanodns/nanodns.ini.
-- nanoSuite: union of both standalone packages, exact same bytes, no third ELF.
+Final installation paths:
 
-Do not automatically edit Payload Manager's autoload state. Document individual or combined opt-in activation. Source packages must have independent qualification, version identifiers and checksums. **The assembler now refuses to build nanoSuite unless each component has a separate qualification attestation whose component/version/package SHA-256 match exactly and whose `hardware_qualified` field is true with non-empty firmware and evidence references.** Suite assembly validates file sets and supplied SHA-256 digests, rejects duplicate/unexpected paths, traversal and symlinks, never executes input contents and produces a combined archive plus external manifest. Current assembly tool is host-only and does not publish/install anything. Do not assemble an install ZIP from the diagnostic. The attestation is an audit/accident-prevention gate, **not a cryptographic signature**: a malicious privileged actor could forge JSON. Release eligibility remains a human-reviewed evidence gate. Because nanoFirewall has no 13.60 hardware qualification yet, a legitimate production nanoSuite cannot currently be assembled.
+- `data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf`
+- `data/nanofirewall/nanofirewall.ini`
 
+`tools/package_firewall.py` creates a deterministic **candidate** ZIP from an exact ELF + INI. It verifies regular files, ELF magic, INI shape, size bounds, exact ZIP byte round-trip and emits a SHA-256 manifest.
+
+The packager deliberately writes:
+
+- `candidate_only: true`
+- `hardware_qualified: false`
+
+Packaging therefore cannot self-certify a release.
+
+Current `nanofirewall-runtime-candidate.elf` and `nanofirewall.ini` may be packaged for controlled qualification, but no current candidate is a production/autoload release.
+
+The diagnostic, calibration and mutation-probe ELFs are never valid standalone runtime package inputs for a release.
+
+## Qualification attestation
+
+After the exact candidate bytes pass [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md), a separate human-reviewed qualification attestation may bind:
+
+- component = `firewall`;
+- exact version;
+- exact candidate package SHA-256;
+- `hardware_qualified: true`;
+- explicit qualified firmware list;
+- immutable/non-empty evidence references.
+
+The attestation is an audit/accident-prevention gate, not a cryptographic signature.
+
+## nanoSuite
+
+nanoSuite is the byte-for-byte union of independently qualified standalone components:
+
+- nanoFirewall standalone paths above;
+- nanoDNS standalone:
+  - `data/pldmgr/payloads/local/nanodns/nanodns.elf`
+  - `data/nanodns/nanodns.ini`.
+
+There is no third daemon and no duplicated source.
+
+`tools/assemble_suite.py` refuses to build nanoSuite unless each standalone package has:
+
+- exact expected SHA-256;
+- matching component/version identity;
+- a separate hardware qualification attestation;
+- non-empty firmware and evidence references.
+
+It rejects duplicate/unexpected paths, traversal, symlinks and invalid ELF members, and verifies the output byte-for-byte.
+
+Because nanoFirewall has no firmware-13.60 hardware qualification yet, a legitimate production nanoSuite **cannot currently be assembled**.
+
+## Files that must never enter a release package
+
+- `nanofirewall-diagnostic.elf`
+- `nanofirewall-calibration.elf`
+- `nanofirewall-mutation-probe-locked.elf`
+- any status/lock/log/evidence file
+- the one-shot mutation-probe arm file
+- hardware qualification source JSON/logs
 
 ## Autoload is outside the archive
 
-nanoSuite never edits Payload Manager state. See [AUTOLOAD.md](AUTOLOAD.md). The reviewed Payload Manager executes entries top-to-bottom but continues after a payload launch failure, so archive installation or sequence completion cannot prove that nanoFirewall is active. Recommended ordering is documented for the user, not injected by the package.
+Neither standalone packaging nor nanoSuite edits Payload Manager state.
+
+The archive must never:
+
+- enable autoload;
+- modify `autoload.txt`;
+- add/remove/reorder unrelated payloads;
+- infer that nanoFirewall is healthy because a file was installed.
+
+See [AUTOLOAD.md](AUTOLOAD.md). Production autoload is enabled by the user only after the standalone firewall is hardware-qualified.
