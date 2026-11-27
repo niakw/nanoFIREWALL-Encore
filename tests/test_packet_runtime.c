@@ -1,0 +1,138 @@
+#include "../src/packet_runtime.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    nf_route routes[2];
+    nf_route_network_detail details[2];
+    int collect_fail;
+    int companion;
+    uint32_t enabled_mask;
+    size_t active_count;
+    size_t staging_count;
+    int add_calls;
+    int swaps;
+    int verify_calls;
+} fake;
+
+static void fixture(fake *f) {
+    memset(f,0,sizeof(*f));
+    f->enabled_mask=0xffffffffu;
+    f->routes[0]=(nf_route){NF_AF_IPV4,NF_ROUTE_CONNECTED,7,1,0,1};
+    f->routes[1]=(nf_route){NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1,0};
+    f->details[0].valid=1;f->details[0].prefix_length=24;
+    uint8_t net[4]={192,168,1,0};memcpy(f->details[0].network,net,4);
+}
+static int collect(void *opaque,nf_packet_snapshot *s) {
+    fake *f=opaque;if(f->collect_fail)return -1;
+    s->routes=f->routes;s->details=f->details;s->route_count=2;return 0;
+}
+static int companion(void *opaque){return ((fake*)opaque)->companion;}
+static int snap(void *opaque,nf_ipfw_tx_snapshot *s){
+    fake*f=opaque;s->enabled_mask=f->enabled_mask;
+    s->active_rule_count=f->active_count;s->staging_rule_count=f->staging_count;return 0;
+}
+static int state(void *opaque,uint32_t dis,uint32_t en){
+    fake*f=opaque;f->enabled_mask&=~dis;f->enabled_mask|=en;return 0;
+}
+static int add(void *opaque,uint8_t set,const nf_ipfw_plan *plan){
+    fake*f=opaque;assert(set==NF_IPFW_STAGING_SET);
+    ++f->add_calls;f->staging_count=plan->count;return 0;
+}
+static int swap(void *opaque,uint8_t a,uint8_t b){
+    fake*f=opaque;assert(a==NF_IPFW_STAGING_SET&&b==NF_IPFW_ACTIVE_SET);
+    size_t n=f->active_count;f->active_count=f->staging_count;f->staging_count=n;
+    ++f->swaps;return 0;
+}
+static int del(void *opaque,uint8_t set){
+    fake*f=opaque;if(set==NF_IPFW_ACTIVE_SET)f->active_count=0;
+    else f->staging_count=0;return 0;
+}
+static int verify(void *opaque,uint8_t set,const nf_ipfw_plan *plan){
+    fake*f=opaque;++f->verify_calls;
+    return (set==NF_IPFW_ACTIVE_SET?f->active_count:f->staging_count)==plan->count;
+}
+static nf_ipfw_tx_backend tx(fake*f){
+    return(nf_ipfw_tx_backend){snap,state,add,swap,del,verify,f};
+}
+static nf_filter_backend_caps caps(void){
+    return(nf_filter_backend_caps){
+      NF_FILTER_CAP_INBOUND|NF_FILTER_CAP_OUTBOUND|
+      NF_FILTER_CAP_IPV4|NF_FILTER_CAP_IPV6|
+      NF_FILTER_CAP_PROTOCOL|NF_FILTER_CAP_PORTS|
+      NF_FILTER_CAP_PREFIX|NF_FILTER_CAP_ORDERED_RULES|
+      NF_FILTER_CAP_DEFAULT_ALLOW|NF_FILTER_CAP_DEFAULT_DENY|
+      NF_FILTER_CAP_DYNAMIC_DNS_SET|NF_FILTER_CAP_DNS_OBSERVATION};
+}
+static nf_firewall_policy parse(const char*s){
+    nf_firewall_policy p;nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(s,strlen(s),&p)==NF_POLICY_FILE_OK);return p;
+}
+static nf_packet_runtime runtime(fake*f,nf_firewall_policy*p,int qualified){
+    nf_packet_runtime r;nf_ipfw_tx_backend b=tx(f);
+    nf_packet_runtime_ops o={collect,companion,f};
+    assert(nf_packet_runtime_init(&r,p,caps(),qualified,&b,&o)==0);return r;
+}
+static int resolve(void*ctx,const char*name,nf_dns_resolution*out){
+    (void)ctx;assert(strcmp(name,"www.example.com")==0);
+    memset(out,0,sizeof(*out));out->count=1;out->ttl_seconds=60;
+    out->families[0]=NF_RULE_AF_IPV4;
+    out->addresses[0][0]=203;out->addresses[0][1]=0;
+    out->addresses[0][2]=113;out->addresses[0][3]=9;return 0;
+}
+
+static void unqualified_never_touches_backend(void){
+    fake f;fixture(&f);
+    nf_firewall_policy p=parse("[firewall]\nmode=no_internet\ntrusted_interface=eth0\n");
+    nf_packet_runtime r=runtime(&f,&p,0);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_UNQUALIFIED);
+    assert(f.add_calls==0&&f.swaps==0);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
+static void unchanged_policy_verifies_without_swap(void){
+    fake f;fixture(&f);
+    nf_firewall_policy p=parse("[firewall]\nmode=no_internet\ntrusted_interface=eth0\n");
+    nf_packet_runtime r=runtime(&f,&p,1);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
+    int swaps=f.swaps,adds=f.add_calls;
+    assert(nf_packet_runtime_tick(&r,100)==NF_PACKET_RUNTIME_OK);
+    assert(f.swaps==swaps&&f.add_calls==adds&&f.verify_calls>0);
+    assert(nf_packet_runtime_restore(&r)==NF_PACKET_RUNTIME_RESTORED);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
+static void dns_observation_changes_default_deny_policy_atomically(void){
+    fake f;fixture(&f);
+    nf_firewall_policy p=parse(
+      "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n"
+      "[allowlist]\ndomain=*.example.com\n");
+    nf_packet_runtime r=runtime(&f,&p,1);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
+    int swaps=f.swaps;
+    assert(nf_packet_runtime_observe_dns(&r,"www.example.com",1000,resolve,NULL)==
+           NF_DNS_OBSERVATION_OK);
+    assert(nf_packet_runtime_tick(&r,1001)==NF_PACKET_RUNTIME_OK);
+    assert(f.swaps==swaps+1);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
+static void mode3_requires_live_dns_companion(void){
+    fake f;fixture(&f);
+    nf_firewall_policy p=parse(
+      "[firewall]\nmode=allow_internet_except\ncompanion_dns_profile=nanodns4096\n"
+      "[denylist]\ndomain=*playstation*\n");
+    nf_packet_runtime r=runtime(&f,&p,1);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_REQUIREMENTS_FAILED);
+    assert(f.add_calls==0);
+    nf_packet_runtime_fini(&r);
+    f.companion=1;
+    r=runtime(&f,&p,1);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
+int main(void){
+    unqualified_never_touches_backend();
+    unchanged_policy_verifies_without_swap();
+    dns_observation_changes_default_deny_policy_atomically();
+    mode3_requires_live_dns_companion();
+    puts("packet runtime tests: PASS");return 0;
+}
