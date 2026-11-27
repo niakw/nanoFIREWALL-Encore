@@ -47,6 +47,18 @@ nf_dynamic_ip_result nf_dynamic_ipset_replace(
     const uint8_t (*addresses)[16],
     size_t address_count);
 
+/* Merge a fresh DNS observation without prematurely dropping other live
+ * addresses matched by the same wildcard pattern. Existing identical entries
+ * receive the later bounded expiry. */
+nf_dynamic_ip_result nf_dynamic_ipset_merge(
+    nf_dynamic_ipset *set,
+    size_t domain_index,
+    uint64_t now_ms,
+    uint32_t ttl_seconds,
+    const nf_rule_family *families,
+    const uint8_t (*addresses)[16],
+    size_t address_count);
+
 void nf_dynamic_ipset_expire(nf_dynamic_ipset *set, uint64_t now_ms);
 
 int nf_dynamic_ipset_contains(const nf_dynamic_ipset *set,
