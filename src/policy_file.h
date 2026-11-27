@@ -2,6 +2,7 @@
 #define NANOFIREWALL_POLICY_FILE_H
 
 #include "config.h"
+#include "domain_list.h"
 #include "rule_engine.h"
 #include <stddef.h>
 
@@ -10,6 +11,8 @@
 typedef struct {
     nf_config runtime;
     nf_rule_set filters;
+    nf_domain_list allow_domains;
+    nf_domain_list deny_domains;
     char companion_dns_profile[NF_POLICY_DNS_PROFILE_MAX + 1u];
     size_t allowlist_count;
     size_t denylist_count;
@@ -33,6 +36,7 @@ typedef enum {
     NF_POLICY_FILE_TOO_MANY_INTERFACES,
     NF_POLICY_FILE_BAD_RECONCILE,
     NF_POLICY_FILE_BAD_RULE,
+    NF_POLICY_FILE_BAD_DOMAIN,
     NF_POLICY_FILE_BAD_DNS_PROFILE,
     NF_POLICY_FILE_RULES_REQUIRE_DEFAULTS,
     NF_POLICY_FILE_MODE_LIST_MISMATCH,

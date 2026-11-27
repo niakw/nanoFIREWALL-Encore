@@ -24,11 +24,16 @@ static void block_except_is_default_deny_plus_allowlist(void) {
         "mode=block_internet_except\n"
         "trusted_interface=eth0\n"
         "[allowlist]\n"
+        "domain=Google.com\n"
+        "domain=*.wikipedia.org\n"
         "cidr=1.1.1.1/32\n"
         "cidr=2606:4700:4700::1111/128\n";
     assert(nf_firewall_policy_parse(cfg,strlen(cfg),&p)==NF_POLICY_FILE_OK);
     assert(p.filters.default_out==NF_ACTION_DENY);
-    assert(p.allowlist_count==2);
+    assert(p.allowlist_count==4);
+    assert(p.allow_domains.count==2);
+    assert(strcmp(p.allow_domains.items[0],"google.com")==0);
+    assert(strcmp(p.allow_domains.items[1],"*.wikipedia.org")==0);
     assert(p.denylist_count==0);
     assert(p.filters.rule_count==2);
     assert(p.filters.rules[0].action==NF_ACTION_ALLOW);
@@ -42,11 +47,15 @@ static void allow_except_is_default_allow_plus_denylist_and_dns_profile(void) {
         "mode=allow_internet_except\n"
         "companion_dns_profile=nanodns4096\n"
         "[denylist]\n"
+        "domain=*playstation*\n"
+        "domain=*.sony.com\n"
         "cidr=203.0.113.0/24\n"
         "cidr=2001:db8::/32\n";
     assert(nf_firewall_policy_parse(cfg,strlen(cfg),&p)==NF_POLICY_FILE_OK);
     assert(p.filters.default_out==NF_ACTION_ALLOW);
-    assert(p.denylist_count==2);
+    assert(p.denylist_count==4);
+    assert(p.deny_domains.count==2);
+    assert(strcmp(p.deny_domains.items[0],"*playstation*")==0);
     assert(strcmp(p.companion_dns_profile,"nanodns4096")==0);
     assert(p.filters.rules[0].action==NF_ACTION_DENY);
     nf_firewall_policy_free(&p);
@@ -100,6 +109,24 @@ static void bad_dns_profile_is_rejected(void) {
     nf_firewall_policy_free(&p);
 }
 
+static void domains_are_bounded_normalized_and_fail_closed(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
+    const char *bad =
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=https://sony.com/path\n";
+    assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
+           NF_POLICY_FILE_BAD_DOMAIN);
+    nf_firewall_policy_free(&p);
+
+    nf_firewall_policy_init(&p);
+    bad =
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=Sony.com\ndomain=sony.com\n";
+    assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
+           NF_POLICY_FILE_BAD_DOMAIN);
+    nf_firewall_policy_free(&p);
+}
+
 int main(void) {
     no_internet_is_total_wan_deny_profile();
     block_except_is_default_deny_plus_allowlist();
@@ -107,6 +134,7 @@ int main(void) {
     lists_cannot_silently_invert_profile_semantics();
     advanced_rules_still_require_explicit_defaults();
     bad_dns_profile_is_rejected();
+    domains_are_bounded_normalized_and_fail_closed();
     puts("policy file tests: PASS");
     return 0;
 }

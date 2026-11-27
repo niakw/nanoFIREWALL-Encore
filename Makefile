@@ -23,9 +23,9 @@ RUNTIME_SOURCES := src/runtime_main.c src/policy.c src/controller.c \
 	src/scope_builder.c src/interface_addresses.c src/environment_builder.c \
 	src/native_abi_gate.c src/qualification_gate.c src/runtime_core.c \
 	src/sony_adapter.c src/snapshot_prepare.c src/firmware.c \
-	src/ps5_snapshot_source.c src/ps5_runtime_io.c src/rule_engine.c src/policy_file.c src/filter_caps.c src/filter_runtime.c
+	src/ps5_snapshot_source.c src/ps5_runtime_io.c src/rule_engine.c src/domain_list.c src/policy_file.c src/filter_caps.c src/filter_runtime.c
 
-all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF) $(IPFW_PROBE_ELF)
+all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF)
 
 $(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(DIAGNOSTIC_SOURCES)
@@ -46,6 +46,6 @@ $(IPFW_PROBE_ELF): src/ipfw_probe.c
 
 clean:
 	rm -f $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) \
-		$(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF)
+		$(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF) $(IPFW_PROBE_ELF)
 
 .PHONY: all clean

@@ -122,12 +122,32 @@ static nf_policy_file_result add_list_cidr(nf_firewall_policy *p,
     return NF_POLICY_FILE_OK;
 }
 
+
+static nf_policy_file_result add_list_domain(nf_firewall_policy *p,
+                                             nf_action action,
+                                             const char *value) {
+    nf_domain_list *list =
+        action == NF_ACTION_ALLOW ? &p->allow_domains : &p->deny_domains;
+    nf_domain_result added = nf_domain_list_add(list, value);
+    if (added == NF_DOMAIN_OOM)
+        return NF_POLICY_FILE_OOM;
+    if (added != NF_DOMAIN_OK)
+        return NF_POLICY_FILE_BAD_DOMAIN;
+
+    if (action == NF_ACTION_ALLOW)
+        ++p->allowlist_count;
+    else
+        ++p->denylist_count;
+    return NF_POLICY_FILE_OK;
+}
 void nf_firewall_policy_init(nf_firewall_policy *p) {
     if (!p)
         return;
     memset(p, 0, sizeof(*p));
     nf_config_defaults(&p->runtime);
     nf_rule_set_init(&p->filters, NF_ACTION_DENY, NF_ACTION_DENY);
+    nf_domain_list_init(&p->allow_domains);
+    nf_domain_list_init(&p->deny_domains);
     strcpy(p->companion_dns_profile, "none");
 }
 
@@ -135,6 +155,8 @@ void nf_firewall_policy_free(nf_firewall_policy *p) {
     if (!p)
         return;
     nf_rule_set_free(&p->filters);
+    nf_domain_list_free(&p->allow_domains);
+    nf_domain_list_free(&p->deny_domains);
     memset(p, 0, sizeof(*p));
 }
 
@@ -278,14 +300,14 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
             }
         } else if (section == SECTION_ALLOWLIST ||
                    section == SECTION_DENYLIST) {
-            if (strcmp(key, "cidr") != 0) {
-                result = NF_POLICY_FILE_UNKNOWN_KEY;
+            nf_action action =
+                section == SECTION_ALLOWLIST ? NF_ACTION_ALLOW : NF_ACTION_DENY;
+            if (strcmp(key, "cidr") == 0) {
+                result = add_list_cidr(&p, action, value);
+            } else if (strcmp(key, "domain") == 0) {
+                result = add_list_domain(&p, action, value);
             } else {
-                result = add_list_cidr(
-                    &p,
-                    section == SECTION_ALLOWLIST ?
-                        NF_ACTION_ALLOW : NF_ACTION_DENY,
-                    value);
+                result = NF_POLICY_FILE_UNKNOWN_KEY;
             }
         } else if (strcmp(key, "mode") == 0) {
             if (seen_mode) {
@@ -433,6 +455,7 @@ const char *nf_policy_file_result_name(nf_policy_file_result r) {
     case NF_POLICY_FILE_TOO_MANY_INTERFACES: return "TOO_MANY_INTERFACES";
     case NF_POLICY_FILE_BAD_RECONCILE: return "BAD_RECONCILE";
     case NF_POLICY_FILE_BAD_RULE: return "BAD_RULE";
+    case NF_POLICY_FILE_BAD_DOMAIN: return "BAD_DOMAIN";
     case NF_POLICY_FILE_BAD_DNS_PROFILE: return "BAD_DNS_PROFILE";
     case NF_POLICY_FILE_RULES_REQUIRE_DEFAULTS: return "RULES_REQUIRE_DEFAULTS";
     case NF_POLICY_FILE_MODE_LIST_MISMATCH: return "MODE_LIST_MISMATCH";
