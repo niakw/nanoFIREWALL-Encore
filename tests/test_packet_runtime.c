@@ -119,6 +119,25 @@ static void dns_observation_changes_default_deny_policy_atomically(void){
     assert(f.swaps==swaps+1);
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
+
+static void dns_observation_changes_default_allow_policy_atomically(void){
+    fake f;fixture(&f);f.companion=1;
+    nf_firewall_policy p=parse(
+      "[firewall]\nmode=allow_internet_except\ncompanion_dns_profile=nanodns4096\n"
+      "[denylist]\ndomain=*.example.com\n");
+    nf_packet_runtime r=runtime(&f,&p,1);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
+    int swaps=f.swaps;
+    assert(nf_packet_runtime_observe_dns(&r,"www.example.com",1000,resolve,NULL)==
+           NF_DNS_OBSERVATION_OK);
+    assert(nf_packet_runtime_tick(&r,1001)==NF_PACKET_RUNTIME_OK);
+    assert(f.swaps==swaps+1);
+    assert(r.active_plan.count>0);
+    assert(nf_packet_runtime_tick(&r,62000)==NF_PACKET_RUNTIME_OK);
+    assert(f.swaps==swaps+2);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
+
 static void mode3_requires_live_dns_companion(void){
     fake f;fixture(&f);
     nf_firewall_policy p=parse(
@@ -137,6 +156,7 @@ int main(void){
     unqualified_never_touches_backend();
     unchanged_policy_verifies_without_swap();
     dns_observation_changes_default_deny_policy_atomically();
+    dns_observation_changes_default_allow_policy_atomically();
     mode3_requires_live_dns_companion();
     puts("packet runtime tests: PASS");return 0;
 }
