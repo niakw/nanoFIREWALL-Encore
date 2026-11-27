@@ -33,6 +33,6 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Zero WAN packets | **No** | Requires independent external packet capture |
 | Shutdown/rest/autoload stability | **No** | Requires hardware |
 
-Current offline gate is green on `main`: host sanitizers/contract tests and the pinned PS5 SDK build both pass. The project must never turn this green offline matrix into a claim of WAN isolation. A console test should be the final hardware qualification stage, not the place where basic policy bugs are discovered.
+Current offline gate is green on `main`: host sanitizers/contract tests and the pinned PS5 SDK build both pass. The project must never turn this green offline matrix into a claim of routed-WAN isolation. A console test should be the final hardware qualification stage, not the place where basic policy bugs are discovered.
 
 - Strict connected-route preservation now requires route-specific prefix/address correlation on the configured interface; interface name trust alone cannot produce `VERIFIED`.
