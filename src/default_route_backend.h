@@ -18,8 +18,15 @@ typedef struct {
 
     int (*get_default_v6)(void *ctx, uint8_t gateway[16]);
     int (*del_default_v6)(void *ctx);
-    int (*set_default_v6)(void *ctx, uint32_t interface_id,
+    int (*set_default_v6)(void *ctx, uint32_t native_interface_id,
                           const uint8_t gateway[16]);
+
+    /*
+     * PF_ROUTE rtm_index and Sony's libSceNet interfaceId are separate
+     * namespaces. The live adapter must prove/map the relationship.
+     */
+    int (*route_ifindex_to_native_id)(void *ctx, uint32_t route_ifindex,
+                                      uint32_t *native_interface_id);
 
     void *ctx;
 } nf_default_route_ops;
