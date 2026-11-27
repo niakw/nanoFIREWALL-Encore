@@ -13,7 +13,9 @@ routing_domains=1 strict_eligible=1
 interface name=lo0 index=1 up=1 loopback=1 point_to_point=0
 interface name=eth0 index=7 up=1 loopback=0 point_to_point=0
 route_snapshot=IPv4 fib=0 bytes=100 records=4 defaults=1 connected=3 gateway_specific=0 other=0 parse=OK
+route_scope=IPv4 connected=3 matchable=3 unmatched=0 addresses_logged=0
 route_snapshot=IPv6 fib=0 bytes=120 records=5 defaults=1 connected=4 gateway_specific=0 other=0 parse=OK
+route_scope=IPv6 connected=4 matchable=4 unmatched=0 addresses_logged=0
 """
 CAL="""firmware=13.60 raw=0x13600000
 symbols init=1 term=1 get4=1 get6=1 name_to_index=1 mutators_resolved=0
@@ -76,6 +78,15 @@ class EvidenceReviewTests(unittest.TestCase):
         (self.root/"bad-diag.log").write_text(bad)
         with self.assertRaises(ValueError):
             review.review_readonly(str(self.root/"bad-diag.log"),str(self.root/"cal.log"))
+
+    def test_rejects_unmatched_connected_route_scope(self):
+        bad=DIAG.replace(
+            "route_scope=IPv6 connected=4 matchable=4 unmatched=0",
+            "route_scope=IPv6 connected=4 matchable=3 unmatched=1")
+        (self.root/"bad-scope.log").write_text(bad)
+        with self.assertRaises(ValueError):
+            review.review_readonly(
+                str(self.root/"bad-scope.log"), str(self.root/"cal.log"))
 
 if __name__=="__main__":
     unittest.main()
