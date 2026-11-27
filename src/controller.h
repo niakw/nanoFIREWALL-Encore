@@ -8,6 +8,13 @@
 #define NF_RESTORE_TOKEN_BYTES 64u
 #define NF_SESSION_MAX_TOKENS 2u
 
+/* remove_route() result contract. UNKNOWN means the backend cannot prove
+ * whether the live route changed and permanently compromises in-session
+ * restoration claims until external recovery/reinitialization. */
+#define NF_REMOVE_OK 0
+#define NF_REMOVE_FAILED_NO_CHANGE (-1)
+#define NF_REMOVE_FAILED_UNKNOWN (-2)
+
 typedef enum {
     NF_STATE_OBSERVE = 0,
     NF_STATE_APPLYING,
@@ -20,7 +27,9 @@ typedef enum {
 
 /*
  * Opaque, backend-owned restoration data. A successful remove_route() MUST
- * populate a non-empty token before it mutates the live route. The controller
+ * populate a non-empty token before it mutates the live route. It returns
+ * NF_REMOVE_FAILED_NO_CHANGE only when it can prove no mutation happened;
+ * ambiguous native outcomes return NF_REMOVE_FAILED_UNKNOWN. The controller
  * never interprets or logs token bytes.
  */
 typedef struct {
@@ -49,6 +58,7 @@ typedef struct {
     uint8_t has_ipv6_restore;
     nf_family order[NF_SESSION_MAX_TOKENS];
     size_t order_count;
+    uint8_t recovery_compromised;
 } nf_session;
 
 typedef struct {
