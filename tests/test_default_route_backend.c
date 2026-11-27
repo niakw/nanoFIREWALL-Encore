@@ -50,8 +50,8 @@ static nf_default_route_backend fixture(fake_native *f, nf_route routes[4]) {
     routes[1]=(nf_route){NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1,0};
     routes[2]=(nf_route){NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1};
     routes[3]=(nf_route){NF_AF_IPV6,NF_ROUTE_DEFAULT,7,0,1,0};
+    (void)routes;
     nf_default_route_backend b = {
-        .routes=routes,.route_count=4,
         .ops={get4,del4,set4,get6,del6,set6,map_ifindex,f},
         .verify_no_wan=verify,.verify_ctx=f
     };
@@ -89,7 +89,7 @@ static void delete_failure_does_not_publish_restore_token(void) {
     nf_default_route_backend db=fixture(&f,routes);
     nf_restore_token token;
     memset(&token,0xaa,sizeof(token));
-    assert(nf_default_backend_remove(&db,1,&token)==NF_REMOVE_FAILED_UNKNOWN);
+    assert(nf_default_backend_remove(&db,&routes[1],&token)==NF_REMOVE_FAILED_UNKNOWN);
     assert(token.length>0);
     /* Gateway was captured before the ambiguous delete result, so an
      * explicit recovery path still has exact restoration material. */
@@ -103,7 +103,7 @@ static void getter_failure_never_mutates(void) {
     f.fail_get4=1;
     nf_default_route_backend db=fixture(&f,routes);
     nf_restore_token token={0};
-    assert(nf_default_backend_remove(&db,1,&token)==NF_REMOVE_FAILED_NO_CHANGE);
+    assert(nf_default_backend_remove(&db,&routes[1],&token)==NF_REMOVE_FAILED_NO_CHANGE);
     assert(f.del4_calls==0);
 }
 
@@ -114,7 +114,7 @@ static void missing_ipv6_mapping_fails_before_get_or_delete(void) {
     nf_default_route_backend db=fixture(&f,routes);
     db.ops.route_ifindex_to_native_id=NULL;
     nf_restore_token token={0};
-    assert(nf_default_backend_remove(&db,3,&token)==NF_REMOVE_FAILED_NO_CHANGE);
+    assert(nf_default_backend_remove(&db,&routes[3],&token)==NF_REMOVE_FAILED_NO_CHANGE);
     assert(f.del6_calls==0);
     assert(token.length==0);
 }
@@ -125,7 +125,7 @@ static void failed_ipv6_mapping_fails_before_get_or_delete(void) {
     f.fail_map=1;
     nf_default_route_backend db=fixture(&f,routes);
     nf_restore_token token={0};
-    assert(nf_default_backend_remove(&db,3,&token)==-1);
+    assert(nf_default_backend_remove(&db,&routes[3],&token)==-1);
     assert(f.del6_calls==0);
     assert(token.length==0);
 }
@@ -135,7 +135,7 @@ static void unknown_family_token_is_rejected_without_setter(void) {
     fake_native f={0}; f.v4_gateway=0x01020304u;
     nf_default_route_backend db=fixture(&f,routes);
     nf_restore_token token={0};
-    assert(nf_default_backend_remove(&db,1,&token)==NF_REMOVE_OK);
+    assert(nf_default_backend_remove(&db,&routes[1],&token)==NF_REMOVE_OK);
     assert(token.length>0);
     token.bytes[4]=99;
     assert(nf_default_backend_restore(&db,&token)==-1);
@@ -163,7 +163,6 @@ static void controller_keeps_ambiguous_backend_token_but_never_claims_restored(v
         {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
         {NF_AF_IPV4,NF_ROUTE_DEFAULT,2,0,1,0},
     };
-    db.routes=v4routes; db.route_count=2;
     nf_session session; nf_session_init(&session);
     nf_controller_result result;
     assert(nf_session_enforce_strict(
