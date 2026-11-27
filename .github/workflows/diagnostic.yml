@@ -194,7 +194,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for elf in nanofirewall-diagnostic.elf nanofirewall-calibration.elf; do
+          for elf in nanofirewall-diagnostic.elf nanofirewall-calibration.elf nanofirewall-ipfw-probe.elf; do
             if readelf -Ws "$elf" |
                grep -E 'UND.*sceNetConfig(Add|Del|Set|Flush|Down|Up|Clean)'; then
               echo "$elf unexpectedly links a network mutation API." >&2
@@ -208,6 +208,7 @@ jobs:
           path: |
             nanofirewall-diagnostic.elf
             nanofirewall-calibration.elf
+            nanofirewall-ipfw-probe.elf
           if-no-files-found: error
       - name: Prove checked-in runtime qualification is locked
         run: |
