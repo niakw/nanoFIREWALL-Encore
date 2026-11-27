@@ -1,25 +1,121 @@
 # Qualification plan
 
-Current stage: pinned SDK/export audit, read-only bounded route diagnostic, portable strict-policy core, persistent fail-closed controller and normalized default-route backend model. Hardware evidence: none.
+Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident runtime, snapshot source, controller, exact-restoration backend, qualification-gated Sony adapter and packaging gates are implemented. Hardware evidence is still absent, so the checked-in production qualification remains locked.
 
-## Offline gate — required before any console mutation test
+## Offline gate — required on the exact HEAD
 
-1. Build with the pinned PS5 SDK; the diagnostic and policy core must compile with warnings as errors.
-2. Run Python contract/packaging tests and native policy tests under AddressSanitizer + UndefinedBehaviorSanitizer.
-3. Reject an incomplete IPv4/IPv6 inventory, untrusted connected paths, connected paths lacking route-specific prefix/address correlation on the trusted interface, multiple routing domains, non-default gateway escape routes and any route the backend cannot prove it owns.
-4. Do not infer a trusted LAN from RFC1918/ULA address ranges. Local reachability is explicit configuration/evidence.
-5. Static checks must keep the diagnostic free of direct route mutation and packet-send calls.
-6. Package assembly must preserve exact independently approved bytes and hashes. A diagnostic build is never eligible for nanoSuite.
-7. Keep evidence-derived active-family/environment tests, the bounded PF_ROUTE parser, 20,000-case malformed corpus, exhaustive policy matrix, controller fault injection, exact restoration-token tests, fresh-snapshot isolation verifier, raw-route-to-VERIFIED integration and 1,000 route-recreation stress green before enabling a native mutation binding.
-8. A strict enforcement failure must remain DEGRADED without automatic WAN restoration; restoration is an explicit lifecycle/operator action.
+1. Build all four PS5 targets with the pinned SDK and warnings as errors:
+   - read-only diagnostic;
+   - read-only calibration;
+   - mutation-locked resident candidate;
+   - locked manual mutation probe.
+2. Keep Python packaging/security contracts, GCC `-fanalyzer`, ASan/UBSan C tests and the pinned PS5 build green on the same commit.
+3. Reject incomplete/inconsistent IPv4/IPv6 state, unknown/multiple routing domains, multiple defaults, specific gateway escapes, unsupported families, untrusted connected routes and connected routes without route-prefix/address proof.
+4. Never infer LAN safety from RFC1918/ULA alone.
+5. Keep diagnostic/calibration free of route-mutator imports/references.
+6. Keep the checked-in production qualification and mutation-probe profile disabled.
+7. Keep the mutation probe out of standalone/nanoSuite packages and installation artifacts.
+8. Keep the bounded PF_ROUTE malformed corpus, policy property matrix, config fuzzing, restoration-token tests, fresh-snapshot verifier, raw-route integration and 1,000 route-recreation stress green.
+9. Keep resident runtime fault injection green:
+   - OBSERVE executes the real snapshot pipeline and never mutates;
+   - unqualified strict mode never calls the backend;
+   - transient observation loss can recover only from fresh complete evidence;
+   - verification/enforcement failures cannot masquerade as observation recovery;
+   - ambiguous mutation remains COMPROMISED;
+   - status failure never creates a trustworthy external VERIFIED assertion;
+   - explicit restoration preserves/retries tokens correctly.
+10. Keep firmware decoding and exact native ABI return normalization tested; no generic `rc == 0` assumption.
 
-See [offline qualification matrix](OFFLINE_TEST_MATRIX.md).
+See [OFFLINE_TEST_MATRIX.md](OFFLINE_TEST_MATRIX.md).
 
 ## Hardware gate — cannot be replaced by CI
 
-1. On a console isolated by an external firewall, launch the diagnostic manually and collect sanitized stdout. Require `net.fibs == 1` and successful explicit-FIB IPv4/IPv6 dumps before any later strict-mode mutation test. Then, separately and manually, run `nanofirewall-calibration.elf` to record only raw `sceNetInit`, `sceNetConfigGetDefaultRoute`, `sceNetConfigGetDefaultRoute6`, `sceNetGetNameToIndex(0..9)` and balanced `sceNetTerm` results; it logs no gateway bytes and resolves no mutators. Neither ELF is an autoload candidate. Confirm no network mutation, no outgoing traffic generated, clean exit and no shutdown regression. Compare independent route/interface snapshots.
-2. Establish actual typed ABI, return values, authorization and state effects on firmware 13.60 before implementing native route transactions. Populate the mutation ABI profile only from that hardware record; the compiled gate requires exact measured success codes for all IPv4/IPv6 Get/Del/Set default-route operations and rejects partial or cross-firmware evidence.
-3. Test reversible changes on a controlled LAN with independent external WAN denial. First prove the narrower property: removal and reconciliation of all routed-WAN paths while the explicitly trusted connected LAN remains usable. Do not label that result a packet firewall.
-4. Test IPv4 and IPv6, direct addresses, TCP/UDP, alternate DNS, existing connections, specific routes, multiple interfaces, DHCP/RA reconfiguration, rest/resume, duplicate launch, crash and shutdown. External packet capture is mandatory; use controlled destinations, not Sony endpoints.
-5. Test nanoDNS alone, nanoFirewall alone and both in either order. Strict mode must not forward to public upstreams, LAN access must remain intact, and neither daemon may kill the other.
-6. Test invalid configuration, stale snapshots, partial application/restoration and explicit recovery. A green build is not a release gate by itself and never establishes pre-exploit protection.
+Follow [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md) in order.
+
+### 1. Read-only diagnostic
+
+On firmware 13.60 behind an independently enforced WAN deny:
+
+- run `nanofirewall-diagnostic.elf` manually;
+- require exact `net.fibs == 1`;
+- require explicit-FIB IPv4/IPv6 route snapshots to parse;
+- record only sanitized interface/aggregate output;
+- verify no network mutation and no lifecycle regression.
+
+### 2. Read-only calibration
+
+Run `nanofirewall-calibration.elf` manually.
+
+Measure sanitized raw behavior for `sceNetInit`, balanced `sceNetTerm`, IPv4/IPv6 default-route getters and Sony interface-id mapping. Do not log gateway bytes.
+
+Review this evidence before enabling the separate mutation-probe profile.
+
+### 3. One-shot mutation qualification
+
+Still under independent WAN deny, run the separately armed manual mutation probe.
+
+It must prove, in sequence:
+
+- exactly one default route exists for the family;
+- deletion removes that default;
+- exact getter state is retained privately;
+- restoration recreates the default and returns the same gateway;
+- IPv4 is fully restored before IPv6 starts;
+- IPv6 PF_ROUTE index maps uniquely to a Sony interfaceId;
+- the one-shot arm file was consumed before mutation;
+- raw Del/Set return codes are captured only after their effect is independently observed.
+
+If restoration is not proven, abort immediately and recover externally/reboot.
+
+### 4. Production native profile
+
+Only reviewed hardware evidence may fill the production profile. The v1 ABI gate requires **eight measured operations**:
+
+- `sceNetInit`;
+- `sceNetTerm`;
+- IPv4 Get/Del/Set default route;
+- IPv6 Get/Del/Set default route.
+
+The broader mutation gate also requires exact firmware identity, route-snapshot evidence, interface mapping, mutation and exact-restoration evidence.
+
+### 5. Resident strict mode
+
+With independent containment still active:
+
+- start the resident manually in strict mode;
+- require VERIFIED from a fresh post-apply snapshot;
+- prove trusted LAN remains reachable;
+- test DHCP/RA recreation;
+- duplicate launch;
+- transient snapshot loss;
+- deliberately rejected unsafe route shapes;
+- clean explicit stop/restoration;
+- crash behavior;
+- rest/resume;
+- shutdown/power-on.
+
+### 6. Independent traffic capture
+
+Only after the above succeeds, test controlled routed-WAN traffic without the external deny and capture externally:
+
+- IPv4/IPv6 direct-IP TCP/UDP;
+- DNS UDP and TCP;
+- alternate DNS;
+- cached/unknown-host destinations;
+- already-open sockets;
+- nanoDNS alone, nanoFirewall alone and combined ordering.
+
+The release property is **route-level WAN isolation**, not a universal packet-filter guarantee.
+
+### 7. Release
+
+A production release additionally requires:
+
+- lifecycle evidence → `NF_QUAL_LIFECYCLE`;
+- external capture evidence → `NF_QUAL_EXTERNAL_CAPTURE`;
+- `nf_qualification_allows_release() == 1`;
+- exact standalone ZIP SHA-256;
+- hardware qualification attestation for that exact package;
+- successful standalone release before nanoSuite assembly.
+
+A green build alone never establishes hardware qualification or pre-exploit protection.
