@@ -10,13 +10,13 @@ SDK source snapshot: [ps5-payload-dev/sdk @ 4122b714c7e7a9449d403812b9d640bf7a55
 | sceNetAllocateAllRouteInfo / sceNetConfigRoutingShowRoutingConfig | SDK libSceNet assembly exports | Not invoked; unknown ABI |
 | sceNetConfigGetIfaddr / GetIfaddr6 | SDK libSceNet assembly exports | Not invoked; unknown ABI |
 | sceNetCtlInit / GetInfo / GetInfoV6 / Term | SDK libSceNetCtl assembly exports | Not invoked; unknown ABI |
-| sysctl CTL_NET / PF_ROUTE / NET_RT_DUMP | SDK FreeBSD headers | Read-only size query planned; availability not proven |
+| sysctl CTL_NET / PF_ROUTE / NET_RT_DUMP | SDK FreeBSD headers | Bounded read-only parser implemented; runtime availability on our 13.60 console still unmeasured |
 
 References: [libSceNet stubs](https://github.com/ps5-payload-dev/sdk/blob/4122b714c7e7a9449d403812b9d640bf7a55af3f/sce_stubs/libSceNet.c), [libSceNetCtl stubs](https://github.com/ps5-payload-dev/sdk/blob/4122b714c7e7a9449d403812b9d640bf7a55af3f/sce_stubs/libSceNetCtl.c), [FreeBSD route header](https://github.com/ps5-payload-dev/sdk/blob/4122b714c7e7a9449d403812b9d640bf7a55af3f/include/freebsd/net/route.h). Historical 3.20 export reference: https://github.com/DNNDHH/PS5-3.20_Libs/blob/main/libSceNet.c .
 
-Stubs are link-time symbol declarations, NOT a typed SDK API or proof of access. A dynamic lookup is not proof of callable ABI; missing names may reflect loader/module resolution rather than missing firmware functionality. The prototype performs only symbol lookup and route snapshot size queries; never calls Sony route functions, opens a packet socket, sends network packets, changes routing or logs IPs. Route size success is not evidence of isolation or of a parsed route inventory.
+Stubs are link-time symbol declarations, NOT a typed SDK API or proof of access. A dynamic lookup is not proof of callable ABI; missing names may reflect loader/module resolution rather than missing firmware functionality. The prototype performs symbol lookup, address-free interface inventory and bounded read-only PF_ROUTE snapshot parsing; it never calls Sony route mutators, opens a raw route socket, sends network packets, changes routing or logs IP addresses. A successful snapshot parse is diagnostic evidence only, never evidence of isolation.
 
-Next: obtain reproducible 13.60 symbol/typed ABI evidence, inventory all routing domains and routes, implement and test read-only parser, then design reversible native route transactions. No hard-coded kernel offsets.
+Next hardware boundary: validate the read-only diagnostic on firmware 13.60, including symbol visibility, interface identity mapping and PF_ROUTE inventory. Live native mutations remain disabled. No hard-coded kernel offsets.
 
 
 ## Typed ABI evidence update — 2026-11-27
@@ -77,7 +77,7 @@ This evidence narrows the first hardware test to read-only runtime validation an
 
 ### Restoration implication
 
-The public RE source also exposes `sceNetConfigSetDefaultRoute(const uint32_t*)` and `sceNetConfigSetDefaultRoute6(int, const NetIpv6Address*)`. The current offline backend therefore captures the raw default gateway **before** deletion, stores it in a non-logged opaque restoration token, and requires explicit restoration. IPv6 additionally retains the route interface identifier because the recovered setter takes it. Native return-code normalization remains deliberately unimplemented until a read-only 13.60 probe establishes actual behavior.
+The public RE source also exposes `sceNetConfigSetDefaultRoute(const uint32_t*)` and `sceNetConfigSetDefaultRoute6(int, const NetIpv6Address*)`. The current offline backend therefore captures the raw default gateway **before** deletion, stores it in a non-logged opaque restoration token, and requires explicit restoration. IPv6 additionally retains a **Sony native interfaceId**, not the PF_ROUTE `rtm_index`, because the recovered setter takes Sony's interface namespace. Native return-code normalization remains deliberately unimplemented until a read-only 13.60 probe establishes actual behavior.
 
 
 ## Return-value evidence and deliberate non-assumption — 2026-11-27
@@ -97,3 +97,24 @@ This is especially important because the same AnyPS5 file still marks `sceNetCon
 The production Sony adapter must not hard-code a generic `rc == 0` success rule. The portable backend intentionally uses normalized callbacks, while the future firmware adapter must classify each native operation from hardware evidence. Until read-only/calibration evidence exists on firmware 13.60, live route mutation remains disabled.
 
 The first hardware probe should record only sanitized operation/result metadata (function present, raw return code, route-present yes/no, no gateway/address bytes) and compare the read-only getter with an independent PF_ROUTE snapshot. Mutators are a separate, later gate.
+
+
+## Interface identity namespaces — 2026-11-27
+
+Public libSceNet research distinguishes Sony's small `interfaceId` namespace from the kernel/host interface index. AnyPS5 documents `sceNetGetNameToIndex(uint32_t interfaceId)` as converting a Sony interface id through the same name table used by `sceNetGetIfName`; a payload on firmware 11.60 reportedly obtained a concrete route/host index from Sony id 0. The exact mapping on firmware 13.60 is still unmeasured for this project.
+
+Therefore nanoFirewall now models three separate values:
+
+1. configured interface **name** (for example an observed `eth0`, never blindly assumed);
+2. Sony native **interfaceId** used by libSceNet setters;
+3. PF_ROUTE **rtm_index** used by route snapshots.
+
+The offline identity layer requires a one-to-one mapping. Duplicate names, duplicate Sony ids, duplicate route indices or a missing mapping fail closed. The IPv6 restoration backend refuses to delete a default route unless `rtm_index -> Sony interfaceId` has been explicitly resolved.
+
+References: [AnyPS5 interface-id notes](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/docs/dev/debt/libSceNet.md) and [Net exports](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/core/libs/prx/libSceNet/Export.cpp).
+
+## Boot identity evidence for nanoSuite status
+
+Independent public measurements report that a payload process on firmware **13.60 and 11.60** can read `sysctl {CTL_KERN, KERN_BOOTTIME}` as a stable 16-byte `struct timeval`. nanoFirewall uses that only as evidence for the draft boot-bound status contract; the current diagnostic still performs no status-file publication.
+
+Reference: [AnyPS5 kern.boottime measurement](https://github.com/boykopovar/AnyPS5/blob/f2cfdecbe3b3a9585391e74d0742035dba2a0092/docs/dev/debt/changes/docs-libkernel-kern-boottime-console-1160.md).
