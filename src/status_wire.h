@@ -6,13 +6,19 @@
 #include <stdint.h>
 
 #define NF_STATUS_WIRE_SIZE 64u
-#define NF_STATUS_SCHEMA_VERSION 1u
+#define NF_STATUS_SCHEMA_VERSION 2u
+
+typedef enum {
+    NF_STATUS_POLICY_NONE = 0,
+    NF_STATUS_POLICY_ROUTE_ISOLATION_V1 = 1
+} nf_status_policy_kind;
 
 typedef struct {
     uint64_t boot_sec;
     uint64_t boot_usec;
     uint32_t writer_pid;
     nf_controller_state state;
+    nf_status_policy_kind policy_kind;
     uint64_t monotonic_ms;
     uint64_t sequence;
     uint32_t heartbeat_ms;
@@ -30,6 +36,7 @@ typedef enum {
     NF_STATUS_BAD_PID,
     NF_STATUS_DEAD_WRITER,
     NF_STATUS_BAD_STATE,
+    NF_STATUS_BAD_POLICY_KIND,
     NF_STATUS_BAD_HEARTBEAT,
     NF_STATUS_BAD_SEQUENCE,
     NF_STATUS_REPLAYED_SEQUENCE,
