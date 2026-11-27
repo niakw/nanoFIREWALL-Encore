@@ -245,6 +245,33 @@ static void invalid_plan_never_calls_mutation_backend(void) {
     assert(ctx.remove_calls==0 && ctx.restore_calls==0);
 }
 
+static void only_explicit_observation_gap_can_reconcile_from_degraded(void) {
+    nf_environment env; nf_route routes[4]; fixture(&env,routes);
+    fake_ctx ctx=defaults();
+    nf_backend b=backend(&ctx);
+    nf_session s; nf_session_init(&s);
+    nf_controller_result r;
+
+    assert(nf_session_enforce_strict(&s,&env,routes,4,&b,&r)==0);
+    assert(s.state==NF_STATE_VERIFIED);
+
+    assert(nf_session_mark_observation_gap(&s)==0);
+    assert(s.state==NF_STATE_DEGRADED);
+    assert(s.observation_recovery_allowed);
+    nf_route isolated[]={
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,2,1,0,1},
+        {NF_AF_IPV6,NF_ROUTE_CONNECTED,7,1,0,1},
+    };
+    assert(nf_session_reconcile_strict(&s,&env,isolated,2,&b,&r)==0);
+    assert(s.state==NF_STATE_VERIFIED);
+    assert(!s.observation_recovery_allowed);
+
+    s.state=NF_STATE_DEGRADED;
+    s.observation_recovery_allowed=0;
+    assert(nf_session_reconcile_strict(&s,&env,isolated,2,&b,&r)==-1);
+    assert(s.state==NF_STATE_DEGRADED);
+}
+
 static void corrupted_restore_family_never_falls_through_to_ipv6(void) {
     fake_ctx ctx=defaults();
     nf_backend b=backend(&ctx);
@@ -291,6 +318,7 @@ int main(void) {
     recreated_default_replaces_stale_restore_token();
     already_isolated_reconcile_can_remain_verified();
     invalid_plan_never_calls_mutation_backend();
+    only_explicit_observation_gap_can_reconcile_from_degraded();
     corrupted_restore_family_never_falls_through_to_ipv6();
     success_without_restore_token_is_degraded();
     puts("controller persistent-session fault-injection tests: PASS");
