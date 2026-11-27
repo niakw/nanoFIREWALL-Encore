@@ -70,6 +70,15 @@ static void rejects_unowned_default_route(void) {
     assert(nf_plan_strict(&env, routes, 1, NULL) == NF_PLAN_UNSUPPORTED_EXTERNAL_ROUTE);
 }
 
+static void rejects_multiple_defaults_in_one_family(void) {
+    nf_environment env = {1,0,1,1,0};
+    nf_route routes[] = {
+        {NF_AF_IPV4, NF_ROUTE_DEFAULT, 2, 0, 1},
+        {NF_AF_IPV4, NF_ROUTE_DEFAULT, 3, 0, 1},
+    };
+    assert(nf_plan_strict(&env, routes, 2, NULL) == NF_PLAN_MULTIPLE_DEFAULTS);
+}
+
 static void rejects_false_success_when_no_wan_path_was_seen(void) {
     nf_environment env = {1, 0, 1, 1, 0};
     nf_route routes[] = {
@@ -86,6 +95,7 @@ int main(void) {
     rejects_incomplete_ipv6_inventory();
     rejects_multiple_routing_domains();
     rejects_unowned_default_route();
+    rejects_multiple_defaults_in_one_family();
     rejects_false_success_when_no_wan_path_was_seen();
     puts("policy tests: PASS");
     return 0;
