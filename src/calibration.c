@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Manual read-only firmware calibration. Never autoload this program. */
+#include "firmware.h"
+
+#include <ps5/kernel.h>
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -18,11 +21,24 @@ static int bytes_changed(const uint8_t *p, size_t n, uint8_t sentinel) {
 }
 
 int main(void) {
-    void *h = dlopen("libSceNet.sprx", RTLD_LAZY | RTLD_LOCAL);
     puts("nanoFirewall-Encore manual calibration: READ ONLY; DO NOT AUTOLOAD");
+    uint32_t raw_firmware = kernel_get_fw_version();
+    nf_firmware_version firmware;
+    if (nf_firmware_decode(raw_firmware, &firmware) != 0) {
+        puts("firmware=unreadable");
+        return 2;
+    }
+    printf("firmware=%u.%02u raw=0x%08x\n",
+           (unsigned)firmware.major, (unsigned)firmware.minor, raw_firmware);
+    if (firmware.major != 13 || firmware.minor != 60) {
+        puts("calibration=REFUSED reason=wrong-firmware");
+        return 4;
+    }
+
+    void *h = dlopen("libSceNet.sprx", RTLD_LAZY | RTLD_LOCAL);
     if (!h) {
         puts("module=libSceNet.sprx load=unresolved");
-        return 2;
+        return 5;
     }
 
     net_init_fn net_init = (net_init_fn)dlsym(h, "sceNetInit");

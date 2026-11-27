@@ -10,7 +10,7 @@ CALIBRATION_ELF := nanofirewall-calibration.elf
 RUNTIME_CANDIDATE_ELF := nanofirewall-runtime-candidate.elf
 MUTATION_PROBE_ELF := nanofirewall-mutation-probe-locked.elf
 
-DIAGNOSTIC_SOURCES := src/diagnostic.c src/policy.c src/controller.c \
+DIAGNOSTIC_SOURCES := src/diagnostic.c src/firmware.c src/policy.c src/controller.c \
 	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
 	src/config.c src/interface_identity.c src/local_scope.c src/status_wire.c \
 	src/verify_snapshot.c src/scope_builder.c src/interface_addresses.c \
@@ -29,8 +29,8 @@ all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PR
 $(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(DIAGNOSTIC_SOURCES)
 
-$(CALIBRATION_ELF): src/calibration.c
-	$(CC) $(CFLAGS) -o $@ $<
+$(CALIBRATION_ELF): src/calibration.c src/firmware.c
+	$(CC) $(CFLAGS) -o $@ src/calibration.c src/firmware.c
 
 $(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(RUNTIME_SOURCES)

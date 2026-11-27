@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "route_snapshot.h"
 #include "interface_addresses.h"
+#include "firmware.h"
 
+#include <ps5/kernel.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
@@ -263,6 +265,16 @@ int main(void) {
     };
 
     puts("nanoFirewall-Encore diagnostic: OBSERVE ONLY; no enforcement");
+    uint32_t raw_firmware = kernel_get_fw_version();
+    nf_firmware_version firmware;
+    if (nf_firmware_decode(raw_firmware, &firmware) != 0) {
+        puts("firmware=unreadable target_13_60=0");
+        return 2;
+    }
+    printf("firmware=%u.%02u raw=0x%08x target_13_60=%u\n",
+           (unsigned)firmware.major, (unsigned)firmware.minor,
+           raw_firmware,
+           (unsigned)(firmware.major == 13 && firmware.minor == 60));
     inventory("libSceNet.sprx", net, sizeof net / sizeof net[0]);
     inventory("libSceNetCtl.sprx", ctl, sizeof ctl / sizeof ctl[0]);
     native_default_route_contract();
