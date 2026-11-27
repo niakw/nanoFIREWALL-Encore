@@ -89,7 +89,7 @@ jobs:
             sceNetConfigSetDefaultRoute sceNetConfigSetDefaultRoute6 \
             sceNetConfigAddRoute sceNetConfigAddRoute6 \
             sceNetConfigDelRoute sceNetConfigDelRoute6 \
-            sceNetAllocateAllRouteInfo sceNetSysctl; do
+            sceNetAllocateAllRouteInfo sceNetSysctl sceNetGetNameToIndex; do
             grep -Fq ".global $symbol" sdk/sce_stubs/libSceNet.c
           done
       - name: Build read-only PS5 diagnostic and policy core
