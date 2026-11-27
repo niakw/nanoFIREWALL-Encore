@@ -197,6 +197,24 @@ static void ambiguous_mutation_never_self_recovers(void) {
     assert(ctx.remove_calls == 1);
 }
 
+static void verification_failure_cannot_use_observation_recovery(void) {
+    fake_ctx ctx;
+    fixture(&ctx);
+    ctx.verify=0;
+    nf_qualification_profile q=qualification();
+    nf_runtime runtime=make_runtime(&ctx,NF_MODE_STRICT,&q);
+
+    assert(nf_runtime_start(&runtime)==NF_RUNTIME_ENFORCEMENT_FAILED);
+    assert(runtime.session.state==NF_STATE_DEGRADED);
+    assert(!runtime.session.observation_recovery_allowed);
+    assert(runtime.session.has_ipv4_restore);
+
+    ctx.verify=1;
+    assert(nf_runtime_tick(&runtime)==NF_RUNTIME_ENFORCEMENT_FAILED);
+    assert(runtime.session.state==NF_STATE_DEGRADED);
+    assert(ctx.remove_calls==1);
+}
+
 static void status_failure_drops_verified_claim(void) {
     fake_ctx ctx;
     fixture(&ctx);
@@ -205,8 +223,14 @@ static void status_failure_drops_verified_claim(void) {
     nf_runtime runtime = make_runtime(&ctx, NF_MODE_STRICT, &q);
 
     assert(nf_runtime_start(&runtime) == NF_RUNTIME_STATUS_FAILED);
-    assert(runtime.session.state == NF_STATE_DEGRADED);
+    /* Route isolation is still internally verified; external consumers see
+     * no fresh status and therefore cannot accept the claim. */
+    assert(runtime.session.state == NF_STATE_VERIFIED);
     assert(ctx.remove_calls == 1);
+
+    ctx.publish_fail = 0;
+    assert(nf_runtime_tick(&runtime) == NF_RUNTIME_OK);
+    assert(runtime.session.state == NF_STATE_VERIFIED);
 }
 
 int main(void) {
@@ -215,6 +239,7 @@ int main(void) {
     qualified_runtime_enforces_and_explicitly_restores();
     transient_snapshot_failure_recovers_only_when_safe();
     ambiguous_mutation_never_self_recovers();
+    verification_failure_cannot_use_observation_recovery();
     status_failure_drops_verified_claim();
     puts("runtime core tests: PASS");
     return 0;
