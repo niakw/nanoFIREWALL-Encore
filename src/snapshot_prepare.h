@@ -1,0 +1,39 @@
+#ifndef NANOFIREWALL_SNAPSHOT_PREPARE_H
+#define NANOFIREWALL_SNAPSHOT_PREPARE_H
+
+#include "environment_builder.h"
+#include "interface_trust.h"
+#include "route_snapshot.h"
+#include "scope_builder.h"
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum {
+    NF_PREPARE_OK = 0,
+    NF_PREPARE_BAD_INPUT,
+    NF_PREPARE_TRUST_FAILED,
+    NF_PREPARE_SCOPE_BUILD_FAILED,
+    NF_PREPARE_SCOPE_APPLY_FAILED,
+    NF_PREPARE_ENVIRONMENT_FAILED
+} nf_prepare_result;
+
+/*
+ * Mutates routes only by applying trust/local-scope flags. Address bytes stay
+ * in caller-owned private evidence and are never copied into nf_route.
+ */
+nf_prepare_result nf_prepare_snapshot(
+    nf_route *routes,
+    nf_route_network_detail *details,
+    size_t route_count,
+    const nf_interface_meta *interfaces,
+    size_t interface_count,
+    const uint32_t *trusted_route_ifindices,
+    size_t trusted_count,
+    const nf_interface_address_record *addresses,
+    size_t address_count,
+    uint32_t routing_domain_count,
+    nf_environment *environment);
+
+const char *nf_prepare_result_name(nf_prepare_result result);
+
+#endif
