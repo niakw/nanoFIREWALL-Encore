@@ -93,9 +93,9 @@ static int enforce_plan(nf_session *session,
     nf_plan_result plan = nf_plan_strict(env, routes, route_count, &summary);
     result->plan_result = plan;
 
-    if (plan == NF_PLAN_NO_WAN_PATH_FOUND && allow_already_isolated) {
+    if (plan == NF_PLAN_NO_ROUTED_WAN_PATH_FOUND && allow_already_isolated) {
         session->state = NF_STATE_VERIFYING;
-        if (backend->verify_no_wan(backend->ctx) == 1) {
+        if (backend->verify_route_isolation(backend->ctx) == 1) {
             session->state = NF_STATE_VERIFIED;
             result->state = session->state;
             return 0;
@@ -155,7 +155,7 @@ static int enforce_plan(nf_session *session,
 
     session->state = NF_STATE_VERIFYING;
     result->state = session->state;
-    if (backend->verify_no_wan(backend->ctx) != 1) {
+    if (backend->verify_route_isolation(backend->ctx) != 1) {
         /*
          * Fail closed: do NOT automatically restore routes in strict mode.
          * Keep captured tokens so an explicit stop/recovery can restore them.
@@ -177,7 +177,7 @@ int nf_session_enforce_strict(nf_session *session,
                               const nf_backend *backend,
                               nf_controller_result *result) {
     if (!session || !result || !backend || !backend->remove_route ||
-        !backend->restore_route || !backend->verify_no_wan)
+        !backend->restore_route || !backend->verify_route_isolation)
         return -1;
 
     init_result(result, session);
@@ -200,7 +200,7 @@ int nf_session_reconcile_strict(nf_session *session,
                                 const nf_backend *backend,
                                 nf_controller_result *result) {
     if (!session || !result || !backend || !backend->remove_route ||
-        !backend->restore_route || !backend->verify_no_wan)
+        !backend->restore_route || !backend->verify_route_isolation)
         return -1;
 
     init_result(result, session);
