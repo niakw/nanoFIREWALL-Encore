@@ -12,6 +12,7 @@
 #include "sony_adapter.h"
 
 #include <ps5/kernel.h>
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -73,8 +74,10 @@ static void sleep_ms(uint32_t milliseconds) {
         .tv_sec = (time_t)(milliseconds / 1000u),
         .tv_nsec = (long)(milliseconds % 1000u) * 1000000L,
     };
-    while (g_running && nanosleep(&requested, &requested) != 0)
-        ;
+    while (g_running && nanosleep(&requested, &requested) != 0) {
+        if (errno != EINTR)
+            break;
+    }
 }
 
 int main(void) {
