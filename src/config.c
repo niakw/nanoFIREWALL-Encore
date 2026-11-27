@@ -85,7 +85,13 @@ nf_config_result nf_config_parse(const char *text, size_t length,
         }
 
         char *cr = strchr(line, '\r');
-        if (cr) *cr = '\0';
+        if (cr) {
+            if (cr[1] != '\0') {
+                free(buffer);
+                return NF_CONFIG_SYNTAX;
+            }
+            *cr = '\0';
+        }
         char *comment = strpbrk(line, "#;");
         if (comment) *comment = '\0';
 
