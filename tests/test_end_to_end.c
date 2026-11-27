@@ -50,7 +50,7 @@ static int map_interface(void *opaque, uint32_t route_ifindex, uint32_t *native_
     return nf_route_ifindex_to_native_id(
         c->ids,c->id_count,route_ifindex,native_id)==NF_IDENTITY_OK ? 0 : -1;
 }
-static int verify_no_wan(void *opaque) {
+static int verify_route_isolation(void *opaque) {
     e2e_ctx *c=opaque; ++c->verify_calls; return c->verify_result;
 }
 
@@ -60,7 +60,7 @@ static nf_default_route_backend bind_backend(
     (void)route_count;
     nf_default_route_backend backend={
         .ops={get4,del4,set4,get6,del6,set6,map_interface,ctx},
-        .verify_no_wan=verify_no_wan,
+        .verify_route_isolation=verify_route_isolation,
         .verify_ctx=ctx,
     };
     return backend;
