@@ -8,6 +8,7 @@ typedef struct {
     size_t count;
     nf_environment env;
     int collect_fail;
+    int collect_calls;
     int verify;
     int ambiguous;
     int publish_fail;
@@ -29,6 +30,7 @@ static void fixture(fake_ctx *ctx) {
 
 static int collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     fake_ctx *ctx = opaque;
+    ++ctx->collect_calls;
     if (ctx->collect_fail)
         return -1;
     snapshot->env = ctx->env;
@@ -150,6 +152,7 @@ static void observe_mode_never_mutates(void) {
     assert(nf_runtime_start(&runtime) == NF_RUNTIME_OBSERVE);
     assert(nf_runtime_tick(&runtime) == NF_RUNTIME_OBSERVE);
     assert(ctx.remove_calls == 0);
+    assert(ctx.collect_calls == 2);
     assert(ctx.publish_calls == 2);
 }
 
