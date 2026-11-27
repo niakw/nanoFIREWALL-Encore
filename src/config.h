@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NF_CONFIG_MAX_BYTES (16u * 1024u)
+#define NF_CONFIG_MAX_BYTES (256u * 1024u)
 #define NF_CONFIG_MAX_TRUSTED_INTERFACES 4u
 #define NF_CONFIG_INTERFACE_NAME_MAX 15u
 #define NF_CONFIG_DEFAULT_RECONCILE_MS 250u
