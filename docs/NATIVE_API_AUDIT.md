@@ -142,3 +142,8 @@ Independent AnyPS5 reverse-engineering provides useful **cross-checks**, not fir
 - AnyPS5 also records a real PS5 11.60 payload result for `sceNetGetNameToIndex(0)`: a positive route/interface index was returned both before and after `sceNetInit`. This supports treating Sony interface ID 0 as valid while keeping route/ifindex 0 as the failure sentinel. It is not evidence for 13.60.
 
 Sources: AnyPS5 `core/libs/prx/libSceNet/include/Net.hpp`, `docs/dev/debt/libSceNet.md`, and `core/libs/tests/GuestSceNet.cpp`. These observations reduce ABI uncertainty but **do not authorize route mutation**. The first firmware-13.60 step remains the manual read-only calibration.
+
+
+## Mutation activation gate
+
+Current source has a portable `native_abi_gate` that deliberately keeps the Sony mutation backend disabled until a **complete hardware-qualified firmware 13.60 ABI profile** exists. The profile must carry exact measured success return values for IPv4/IPv6 Get/Del/Set default-route operations. Partial read-only calibration, guessed `0 == success`, evidence from another firmware, or a profile with any unknown operation fails the gate. No current repository file contains a qualified 13.60 mutation profile.
