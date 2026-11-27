@@ -20,7 +20,7 @@ The goal is WAN isolation while retaining explicitly trusted LAN paths after exp
 2. Refuse enforcement if there are unknown routes, untrusted connected paths, connected routes whose prefix is not independently correlated with an address on the trusted interface, multiple routing domains, multiple defaults per family, or any specific gateway escape. Interface name trust alone is insufficient.
 3. Capture the exact default gateway restoration state before each deletion.
 4. Delete the IPv4 and IPv6 default routes through validated native config calls.
-5. Verify from a fresh independent route snapshot that no WAN route remains.
+5. Verify from a fresh independent route snapshot that no WAN route remains. The portable `nf_verify_isolated_snapshot()` contract now standardizes this check: `VERIFIED` requires complete active-family inventories, no default/specific/other WAN route, and only connected routes that passed both interface trust and route-specific local-scope evidence.
 6. Remain resident and reconcile fresh snapshots. A recreated default route replaces the stale restoration token and is removed again.
 7. On ambiguity or failed verification, enter DEGRADED **without automatically restoring WAN**.
 8. Restore only through an explicit stop/recovery path, using the latest captured gateway state.
