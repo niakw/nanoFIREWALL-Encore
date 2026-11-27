@@ -5,6 +5,8 @@
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <net/route.h>
+#include <net/if.h>
+#include <ifaddrs.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <stddef.h>
@@ -49,6 +51,57 @@ static void native_default_route_contract(void) {
            "complete" : "incomplete",
            resolved, sizeof(required) / sizeof(required[0]));
     dlclose(handle);
+}
+
+static void interface_summary(void) {
+    struct ifaddrs *list = NULL;
+    if (getifaddrs(&list) != 0) {
+        printf("interfaces=unavailable errno=%d\n", errno);
+        return;
+    }
+
+    char seen[32][IF_NAMESIZE];
+    size_t seen_count = 0;
+
+    for (const struct ifaddrs *ifa = list; ifa; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_name || !*ifa->ifa_name)
+            continue;
+
+        int duplicate = 0;
+        for (size_t i = 0; i < seen_count; ++i) {
+            if (strncmp(seen[i], ifa->ifa_name, IF_NAMESIZE) == 0) {
+                duplicate = 1;
+                break;
+            }
+        }
+        if (duplicate)
+            continue;
+        if (seen_count >= sizeof(seen) / sizeof(seen[0])) {
+            puts("interfaces=truncated reason=too-many-names");
+            break;
+        }
+
+        size_t name_len = strnlen(ifa->ifa_name, IF_NAMESIZE);
+        if (name_len == 0 || name_len >= IF_NAMESIZE) {
+            puts("interface=skipped reason=invalid-name");
+            continue;
+        }
+
+        memcpy(seen[seen_count], ifa->ifa_name, name_len);
+        seen[seen_count][name_len] = '\0';
+        ++seen_count;
+
+        unsigned int index = if_nametoindex(ifa->ifa_name);
+        unsigned int flags = ifa->ifa_flags;
+        printf("interface name=%s index=%u up=%u loopback=%u point_to_point=%u\n",
+               ifa->ifa_name, index,
+               (flags & IFF_UP) != 0,
+               (flags & IFF_LOOPBACK) != 0,
+               (flags & IFF_POINTOPOINT) != 0);
+    }
+
+    printf("interfaces_count=%zu addresses_logged=0\n", seen_count);
+    freeifaddrs(list);
 }
 
 static nf_route_wire_layout native_route_layout(void) {
@@ -173,6 +226,7 @@ int main(void) {
     inventory("libSceNet.sprx", net, sizeof net / sizeof net[0]);
     inventory("libSceNetCtl.sprx", ctl, sizeof ctl / sizeof ctl[0]);
     native_default_route_contract();
+    interface_summary();
     printf("route_wire=SDK header=%zu align=%zu version=%u\n",
            sizeof(struct rt_msghdr), sizeof(long), (unsigned)RTM_VERSION);
     route_summary(AF_INET, "IPv4");
