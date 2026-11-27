@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Manual read-only firmware calibration. Never autoload this program. */
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef int (*net_init_fn)(void);
+typedef int (*net_term_fn)(void);
+typedef int (*get_v4_fn)(uint32_t *);
+typedef int (*get_v6_fn)(uint8_t *);
+
+static int bytes_changed(const uint8_t *p, size_t n, uint8_t sentinel) {
+    for (size_t i = 0; i < n; ++i)
+        if (p[i] != sentinel) return 1;
+    return 0;
+}
+
+int main(void) {
+    void *h = dlopen("libSceNet.sprx", RTLD_LAZY | RTLD_LOCAL);
+    puts("nanoFirewall-Encore manual calibration: READ ONLY; DO NOT AUTOLOAD");
+    if (!h) {
+        puts("module=libSceNet.sprx load=unresolved");
+        return 2;
+    }
+
+    net_init_fn net_init = (net_init_fn)dlsym(h, "sceNetInit");
+    net_term_fn net_term = (net_term_fn)dlsym(h, "sceNetTerm");
+    get_v4_fn get4 = (get_v4_fn)dlsym(h, "sceNetConfigGetDefaultRoute");
+    get_v6_fn get6 = (get_v6_fn)dlsym(h, "sceNetConfigGetDefaultRoute6");
+    printf("symbols init=%u term=%u get4=%u get6=%u mutators_resolved=0\n",
+           net_init != NULL, net_term != NULL, get4 != NULL, get6 != NULL);
+
+    if (!net_init || !net_term || !get4 || !get6) {
+        dlclose(h);
+        return 3;
+    }
+
+    int init_rc = net_init();
+    printf("sceNetInit raw_rc_signed=%d raw_rc_hex=0x%08x\n",
+           init_rc, (unsigned)init_rc);
+
+    uint32_t v4 = 0xa5a5a5a5u;
+    int rc4 = get4(&v4);
+    printf("get_default_v4 raw_rc_signed=%d raw_rc_hex=0x%08x output_changed=%u bytes_logged=0\n",
+           rc4, (unsigned)rc4, v4 != 0xa5a5a5a5u);
+
+    uint8_t v6[16];
+    memset(v6, 0xa5, sizeof(v6));
+    int rc6 = get6(v6);
+    printf("get_default_v6 raw_rc_signed=%d raw_rc_hex=0x%08x output_changed=%u bytes_logged=0\n",
+           rc6, (unsigned)rc6, bytes_changed(v6, sizeof(v6), 0xa5));
+
+    if (init_rc == 0) {
+        int term_rc = net_term();
+        printf("sceNetTerm raw_rc_signed=%d raw_rc_hex=0x%08x\n",
+               term_rc, (unsigned)term_rc);
+    } else {
+        puts("sceNetTerm skipped=init-result-not-zero");
+    }
+
+    memset(&v4, 0, sizeof(v4));
+    memset(v6, 0, sizeof(v6));
+    dlclose(h);
+    puts("Calibration finished; route mutations attempted=0.");
+    return 0;
+}
