@@ -17,3 +17,56 @@ References: [libSceNet stubs](https://github.com/ps5-payload-dev/sdk/blob/4122b7
 Stubs are link-time symbol declarations, NOT a typed SDK API or proof of access. A dynamic lookup is not proof of callable ABI; missing names may reflect loader/module resolution rather than missing firmware functionality. The prototype performs only symbol lookup and route snapshot size queries; never calls Sony route functions, opens a packet socket, sends network packets, changes routing or logs IPs. Route size success is not evidence of isolation or of a parsed route inventory.
 
 Next: obtain reproducible 13.60 symbol/typed ABI evidence, inventory all routing domains and routes, implement and test read-only parser, then design reversible native route transactions. No hard-coded kernel offsets.
+
+
+## Typed ABI evidence update — 2026-11-27
+
+A second independent public source was reviewed: [AnyPS5 libSceNet Net.hpp](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/core/libs/prx/libSceNet/include/Net.hpp) and its [libSceNet reverse-engineering debt notes](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/docs/dev/debt/libSceNet.md). This is stronger evidence than untyped SDK stubs, but it is still reverse-engineered public evidence rather than a firmware-13.60 hardware contract.
+
+Recovered prototypes relevant to nanoFirewall include:
+
+```c
+int sceNetConfigGetDefaultRoute(uint32_t *gateway);
+int sceNetConfigDelDefaultRoute(void);
+int sceNetConfigGetDefaultRoute6(NetIpv6Address *gateway);
+int sceNetConfigDelDefaultRoute6(void);
+int sceNetConfigAddRoute(const uint32_t *destination,
+                         const uint32_t *gateway,
+                         const uint32_t *netmask,
+                         int hostRoute);
+int sceNetConfigAddRouteWithInterface(int interfaceId,
+                                      const uint32_t *destination,
+                                      const uint32_t *gateway,
+                                      const uint32_t *netmask,
+                                      int hostRoute);
+int sceNetConfigDelRoute(const uint32_t *destination,
+                         const uint32_t *gateway,
+                         const uint32_t *netmask);
+int sceNetConfigAddRoute6(const NetIpv6Address *destination,
+                          const NetIpv6Address *gateway,
+                          uint8_t prefixLength);
+int sceNetConfigDelRoute6(const NetIpv6Address *destination,
+                          uint8_t prefixLength);
+NetRouteInfo *sceNetAllocateAllRouteInfo(int32_t interfaceId, int32_t *count);
+NetRouteInfo *sceNetAllocateAllRouteInfo6(int32_t interfaceId, int32_t *count);
+int sceNetSysctl(const int *name, uint32_t nameLength,
+                 void *oldValue, size_t *oldSize,
+                 const void *newValue, size_t newSize);
+```
+
+AnyPS5's notes specifically state that `sceNetSysctl` follows the FreeBSD sysctl argument list and that `sceNetConfigGetDefaultRoute` has been read from a console module. They also explicitly warn that the PS5 `NetRouteInfo` record layout/stride remains unresolved and still needs module disassembly plus a payload probe. Therefore nanoFirewall must **not** parse `sceNetAllocateAllRouteInfo*` yet.
+
+### Confidence classification
+
+| Item | Confidence | Use now |
+| --- | --- | --- |
+| Function names / exports | High (PS5 SDK + independent source) | Build-time inventory |
+| `sceNetConfigDelDefaultRoute(void)` / v6 no-arg shape | Medium-high public RE evidence | Compile-only backend prototype; no execution yet |
+| IPv4 route add/del pointer arguments | Medium-high public RE evidence | Host model only |
+| `sceNetSysctl` FreeBSD-like signature | Medium-high public RE evidence | Candidate read-only console probe |
+| `NetIpv6Address` = 16 bytes | Medium-high | Compile-time assertions in future typed adapter |
+| PS5 `NetRouteInfo` layout | Unknown | **Do not use** |
+| Required auth / permissions on 13.60 | Unknown | Hardware probe required |
+| Mutation semantics / DHCP-RA recreation on 13.60 | Unknown | Hardware qualification required |
+
+This evidence narrows the first hardware test to read-only runtime validation and avoids guessing the mutator ABI.
