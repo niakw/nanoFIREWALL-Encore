@@ -83,6 +83,7 @@ static nf_policy_file_result parse_dns_profile(nf_firewall_policy *p,
     if (p->dns_profile_explicit)
         return NF_POLICY_FILE_DUPLICATE_KEY;
     if (strcmp(value, "none") != 0 &&
+        strcmp(value, "nanodns") != 0 &&
         strcmp(value, "nanodns4096") != 0)
         return NF_POLICY_FILE_BAD_DNS_PROFILE;
     strcpy(p->companion_dns_profile, value);
