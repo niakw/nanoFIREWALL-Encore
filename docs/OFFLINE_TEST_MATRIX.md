@@ -20,7 +20,7 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Interface name/Sony-id/PF_ROUTE-ifindex bijection tests | Yes | Namespace collisions and missing mappings fail closed |
 | Firewall config parser + 20,000 malformed cases | Yes | Unknown/duplicate/embedded-NUL policy cannot silently change strict behavior |
 | End-to-end strict pipeline | Yes | Config → identity → local scope/trust → policy → controller → backend reaches VERIFIED only on a complete safe model |
-| Fresh-snapshot isolation verifier | Yes | A post-apply snapshot is accepted only with complete active-family inventories, no WAN routes, and fully proven local connected paths |
+| Fresh-snapshot isolation verifier | Yes | A post-apply snapshot is accepted only with complete active-family inventories, no routed-WAN path, and fully proven local connected paths |
 | Private scope-evidence builder | Yes | Connected-route prefix data is correlated with an address on the same trusted route interface without copying address bytes into policy/log structures |
 | Raw-route → VERIFIED integration | Yes | Synthetic PF_ROUTE bytes pass through parser → trust → scope evidence → evidence-derived IPv4/IPv6 environment → policy → controller → fresh-snapshot verifier, including explicit restore |
 | Environment derivation | Yes | Active IPv4/IPv6 state is derived only after complete route and interface-address snapshots; incomplete evidence or unknown routing-domain count fails closed |
@@ -30,9 +30,9 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | DHCP/RA-style route recreation model | Yes | Controller reconciliation semantics are deterministic offline |
 | Real DHCP/RA/resume behavior | **No** | Requires lifecycle tests on hardware |
 | Existing socket behavior | **No** | Requires real networking |
-| Zero WAN packets | **No** | Requires independent external packet capture |
+| Zero WAN packets / packet-firewall guarantee | **No** | Route isolation alone cannot prove this; requires a stronger enforcement mechanism plus independent external capture |
 | Shutdown/rest/autoload stability | **No** | Requires hardware |
 
-Current offline gate is green on `main`: host sanitizers/contract tests and the pinned PS5 SDK build both pass. The project must never turn this green offline matrix into a claim of routed-WAN isolation. A console test should be the final hardware qualification stage, not the place where basic policy bugs are discovered.
+The documentation never self-certifies the current HEAD as green. Qualification evidence is the CI run attached to the exact commit: Python contracts, GCC `-fanalyzer`, ASan/UBSan native tests and the pinned PS5 SDK build must all succeed together. The project must never turn an earlier green run into a claim about a later HEAD.
 
 - Strict connected-route preservation now requires route-specific prefix/address correlation on the configured interface; interface name trust alone cannot produce `VERIFIED`.
