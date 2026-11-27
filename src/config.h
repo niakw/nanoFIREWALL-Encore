@@ -13,7 +13,8 @@
 
 typedef enum {
     NF_MODE_OBSERVE = 0,
-    NF_MODE_STRICT = 1
+    NF_MODE_STRICT = 1,
+    NF_MODE_RULES = 2
 } nf_mode;
 
 typedef struct {
