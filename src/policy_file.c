@@ -111,7 +111,6 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,size_t length,nf
         nf_firewall_policy_free(&p);return NF_POLICY_FILE_RULES_REQUIRE_DEFAULTS;}
     if(p.runtime.mode==NF_MODE_STRICT&&p.runtime.trusted_interface_count==0){
         nf_firewall_policy_free(&p);return NF_POLICY_FILE_STRICT_WITHOUT_LAN;}
-    nf_firewall_policy_free(out);
     *out=p;
     return NF_POLICY_FILE_OK;
 }
