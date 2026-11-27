@@ -68,14 +68,11 @@ static int token_parse(const nf_restore_token *token, nf_family *family,
     return 0;
 }
 
-int nf_default_backend_remove(void *opaque, size_t route_index,
+int nf_default_backend_remove(void *opaque, const nf_route *route,
                               nf_restore_token *token) {
     nf_default_route_backend *backend = opaque;
-    if (!backend || !token || !backend->routes ||
-        route_index >= backend->route_count)
+    if (!backend || !token || !route)
         return NF_REMOVE_FAILED_NO_CHANGE;
-
-    const nf_route *route = &backend->routes[route_index];
     if (route->kind != NF_ROUTE_DEFAULT ||
         !route->mutable_by_native_backend)
         return NF_REMOVE_FAILED_NO_CHANGE;
