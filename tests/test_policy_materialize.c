@@ -1,0 +1,105 @@
+#include "../src/policy_materialize.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static nf_firewall_policy parse(const char *text) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(text,strlen(text),&p)==NF_POLICY_FILE_OK);
+    return p;
+}
+
+static void trusted_lan_precedes_default_deny(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=no_internet\ntrusted_interface=eth0\n");
+    nf_route routes[]={
+        {NF_AF_IPV4,NF_ROUTE_CONNECTED,7,1,0,1},
+        {NF_AF_IPV4,NF_ROUTE_DEFAULT,7,0,1,0}
+    };
+    nf_route_network_detail details[2]={0};
+    details[0].valid=1;details[0].prefix_length=24;
+    uint8_t net[4]={192,168,1,0};memcpy(details[0].network,net,4);
+
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,routes,details,2,NULL,0,&out)==
+           NF_MATERIALIZE_OK);
+    assert(out.default_out==NF_ACTION_DENY);
+    assert(out.rule_count==2);
+    assert(out.rules[0].action==NF_ACTION_ALLOW);
+    assert(out.rules[0].direction==NF_DIR_OUT);
+    assert(out.rules[1].direction==NF_DIR_IN);
+
+    nf_flow f={0};
+    f.family=NF_RULE_AF_IPV4;f.protocol=NF_PROTO_TCP;
+    f.direction=NF_DIR_OUT;uint8_t lan[4]={192,168,1,50};
+    memcpy(f.destination,lan,4);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    uint8_t wan[4]={8,8,8,8};memcpy(f.destination,wan,4);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+
+    nf_rule_set_free(&out);nf_firewall_policy_free(&p);
+}
+
+static void dynamic_domain_ips_are_allowed_only_while_live(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n"
+        "[allowlist]\ndomain=example.com\n");
+    nf_route routes[]={{NF_AF_IPV4,NF_ROUTE_CONNECTED,7,1,0,1}};
+    nf_route_network_detail detail={.prefix_length=24,.valid=1};
+    uint8_t net[4]={10,0,0,0};memcpy(detail.network,net,4);
+
+    nf_dynamic_ipset set;nf_dynamic_ipset_init(&set);
+    nf_rule_family family=NF_RULE_AF_IPV4;
+    uint8_t addresses[1][16]={{203,0,113,5}};
+    assert(nf_dynamic_ipset_replace(&set,0,1000,60,&family,addresses,1)==
+           NF_DYNAMIC_IP_OK);
+
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,routes,&detail,1,&set,2000,&out)==
+           NF_MATERIALIZE_OK);
+    nf_flow f={0};f.direction=NF_DIR_OUT;f.family=NF_RULE_AF_IPV4;
+    f.protocol=NF_PROTO_TCP;memcpy(f.destination,addresses[0],4);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    nf_rule_set_free(&out);
+
+    assert(nf_materialize_policy(&p,routes,&detail,1,&set,62000,&out)==
+           NF_MATERIALIZE_OK);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+    nf_rule_set_free(&out);
+    nf_dynamic_ipset_free(&set);nf_firewall_policy_free(&p);
+}
+
+static void advanced_rules_are_not_rewritten_by_implicit_lan(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=rules\ndefault_in=deny\ndefault_out=allow\n"
+        "[rules]\nrule=deny,out,ipv4,any,*,*,192.168.0.0/16,*,*\n");
+    nf_route route={NF_AF_IPV4,NF_ROUTE_CONNECTED,7,1,0,1};
+    nf_route_network_detail detail={.prefix_length=24,.valid=1};
+    uint8_t net[4]={192,168,1,0};memcpy(detail.network,net,4);
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,&route,&detail,1,NULL,0,&out)==
+           NF_MATERIALIZE_OK);
+    assert(out.rule_count==1);
+    assert(out.rules[0].action==NF_ACTION_DENY);
+    nf_rule_set_free(&out);nf_firewall_policy_free(&p);
+}
+
+static void unproven_local_prefix_fails_closed(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=no_internet\ntrusted_interface=eth0\n");
+    nf_route route={NF_AF_IPV4,NF_ROUTE_CONNECTED,7,1,0,1};
+    nf_route_network_detail detail={0};
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,&route,&detail,1,NULL,0,&out)==
+           NF_MATERIALIZE_UNPROVEN_LOCAL_ROUTE);
+    nf_firewall_policy_free(&p);
+}
+
+int main(void) {
+    trusted_lan_precedes_default_deny();
+    dynamic_domain_ips_are_allowed_only_while_live();
+    advanced_rules_are_not_rewritten_by_implicit_lan();
+    unproven_local_prefix_fails_closed();
+    puts("policy materializer tests: PASS");
+    return 0;
+}
