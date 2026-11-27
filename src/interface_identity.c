@@ -3,7 +3,9 @@
 
 static int identity_name_valid(const char *name) {
     if (!name) return 0;
-    size_t n = strnlen(name, NF_CONFIG_INTERFACE_NAME_MAX + 1u);
+    size_t n = 0;
+    while (n <= NF_CONFIG_INTERFACE_NAME_MAX && name[n] != '\0')
+        ++n;
     return n > 0 && n <= NF_CONFIG_INTERFACE_NAME_MAX;
 }
 
