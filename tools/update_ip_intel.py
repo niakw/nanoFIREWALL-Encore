@@ -63,7 +63,9 @@ def collect_asn(source: dict) -> dict:
     overview = fetch_json(ripe_url("as-overview", resource=f"AS{asn}"))
     holder = str(overview.get("data", {}).get("holder", ""))
     needles = [str(v).lower() for v in source.get("holder_any", [])]
-    if not holder or not any(n in holder.lower() for n in needles):
+    exact = {str(v) for v in source.get("holder_exact", [])}
+    if not holder or not (holder in exact or
+                          any(n in holder.lower() for n in needles)):
         raise ValueError(f"AS{asn} holder mismatch: {holder!r}")
 
     announced = fetch_json(ripe_url("announced-prefixes", resource=f"AS{asn}"))
