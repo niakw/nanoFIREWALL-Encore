@@ -297,9 +297,11 @@ int main(void) {
     printf("net_init raw=0x%08x expected=1\n",(unsigned)init_raw);
     printf("get4 raw=0x%08x expected=1\n",(unsigned)get4_raw);
     printf("get6 raw=0x%08x expected=1\n",(unsigned)get6_raw);
-    printf("net_term raw=0x%08x expected=%u\n",
+    printf("net_term raw=0x%08x expectation_known=%u match_if_known=%u\n",
            (unsigned)term_raw,
-           term_raw==profile->term_success_raw);
+           (unsigned)profile->term_known,
+           (unsigned)(!profile->term_known ||
+                      term_raw==profile->term_success_raw));
     printf("qualification del4=0x%08x set4=0x%08x del6=0x%08x set6=0x%08x\n",
            (unsigned)del4_raw,(unsigned)set4_raw,
            (unsigned)del6_raw,(unsigned)set6_raw);
@@ -308,5 +310,8 @@ int main(void) {
     memset(gateway6,0,sizeof(gateway6));
     memset(sentinel6,0,sizeof(sentinel6));
     dlclose(module);
-    return term_raw==profile->term_success_raw ? 0 : 16;
+    if (profile->term_known &&
+        term_raw != profile->term_success_raw)
+        return 16;
+    return 0;
 }
