@@ -12,6 +12,9 @@ typedef struct {
     int del4_calls, del6_calls, set4_calls, set6_calls;
     int fail_get4, fail_get6, fail_del4, fail_del6, fail_set4, fail_set6;
     int verify;
+    int fail_map;
+    uint32_t mapped_native_id;
+    uint32_t mapped_route_ifindex;
 } fake_native;
 
 static int get4(void *o, uint32_t *g) {
@@ -33,6 +36,13 @@ static int set6(void *o, uint32_t iface, const uint8_t g[16]) {
     fake_native *f=o; ++f->set6_calls; if(f->fail_set6) return -1;
     f->restored_v6_interface=iface; memcpy(f->restored_v6,g,16); return 0;
 }
+static int map_ifindex(void *o, uint32_t route_ifindex, uint32_t *native_id) {
+    fake_native *f=o;
+    f->mapped_route_ifindex=route_ifindex;
+    if(f->fail_map) return -1;
+    *native_id=f->mapped_native_id;
+    return 0;
+}
 static int verify(void *o) { return ((fake_native*)o)->verify; }
 
 static nf_default_route_backend fixture(fake_native *f, nf_route routes[4]) {
@@ -42,7 +52,7 @@ static nf_default_route_backend fixture(fake_native *f, nf_route routes[4]) {
     routes[3]=(nf_route){NF_AF_IPV6,NF_ROUTE_DEFAULT,7,0,1};
     nf_default_route_backend b = {
         .routes=routes,.route_count=4,
-        .ops={get4,del4,set4,get6,del6,set6,f},
+        .ops={get4,del4,set4,get6,del6,set6,map_ifindex,f},
         .verify_no_wan=verify,.verify_ctx=f
     };
     return b;
@@ -52,6 +62,7 @@ static void exact_gateway_roundtrip_on_verification_failure(void) {
     nf_route routes[4];
     fake_native f={0};
     f.v4_gateway=0x11223344u;
+    f.mapped_native_id=4;
     for(int i=0;i<16;i++) f.v6_gateway[i]=(uint8_t)(i*7+3);
     f.verify=0;
     nf_default_route_backend db=fixture(&f,routes);
@@ -66,7 +77,8 @@ static void exact_gateway_roundtrip_on_verification_failure(void) {
     assert(nf_session_restore(&session,&b,&result)==0);
     assert(result.state==NF_STATE_RESTORED);
     assert(f.set4_calls==1 && f.restored_v4==f.v4_gateway);
-    assert(f.set6_calls==1 && f.restored_v6_interface==7);
+    assert(f.mapped_route_ifindex==7);
+    assert(f.set6_calls==1 && f.restored_v6_interface==4);
     assert(memcmp(f.restored_v6,f.v6_gateway,16)==0);
 }
 
@@ -92,6 +104,29 @@ static void getter_failure_never_mutates(void) {
     assert(f.del4_calls==0);
 }
 
+static void missing_ipv6_mapping_fails_before_get_or_delete(void) {
+    nf_route routes[4];
+    fake_native f={0};
+    f.mapped_native_id=4;
+    nf_default_route_backend db=fixture(&f,routes);
+    db.ops.route_ifindex_to_native_id=NULL;
+    nf_restore_token token={0};
+    assert(nf_default_backend_remove(&db,3,&token)==-1);
+    assert(f.del6_calls==0);
+    assert(token.length==0);
+}
+
+static void failed_ipv6_mapping_fails_before_get_or_delete(void) {
+    nf_route routes[4];
+    fake_native f={0};
+    f.fail_map=1;
+    nf_default_route_backend db=fixture(&f,routes);
+    nf_restore_token token={0};
+    assert(nf_default_backend_remove(&db,3,&token)==-1);
+    assert(f.del6_calls==0);
+    assert(token.length==0);
+}
+
 static void malformed_token_is_rejected_without_setter(void) {
     nf_route routes[4];
     fake_native f={0};
@@ -106,6 +141,8 @@ int main(void) {
     exact_gateway_roundtrip_on_verification_failure();
     delete_failure_does_not_publish_restore_token();
     getter_failure_never_mutates();
+    missing_ipv6_mapping_fails_before_get_or_delete();
+    failed_ipv6_mapping_fails_before_get_or_delete();
     malformed_token_is_rejected_without_setter();
     puts("default route backend tests: PASS");
     return 0;
