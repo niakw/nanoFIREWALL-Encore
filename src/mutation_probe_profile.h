@@ -11,7 +11,7 @@ typedef struct {
     uint8_t firmware_major;
     uint8_t firmware_minor;
     uint8_t init_known;
-    uint8_t term_known;
+    uint8_t term_known; /* optional pre-known value; probe can measure it */
     uint8_t get4_known;
     uint8_t get6_known;
     int32_t init_success_raw;
