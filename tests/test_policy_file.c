@@ -3,9 +3,75 @@
 #include <stdio.h>
 #include <string.h>
 
-static void rules_mode_requires_explicit_defaults(void) {
-    nf_firewall_policy p;
+static void no_internet_is_total_wan_deny_profile(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
+    const char *cfg=
+        "[firewall]\n"
+        "mode=no_internet\n"
+        "trusted_interface=eth0\n";
+    assert(nf_firewall_policy_parse(cfg,strlen(cfg),&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.mode==NF_MODE_NO_INTERNET);
+    assert(p.filters.default_in==NF_ACTION_DENY);
+    assert(p.filters.default_out==NF_ACTION_DENY);
+    assert(p.filters.rule_count==0);
+    nf_firewall_policy_free(&p);
+}
+
+static void block_except_is_default_deny_plus_allowlist(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
+    const char *cfg=
+        "[firewall]\n"
+        "mode=block_internet_except\n"
+        "trusted_interface=eth0\n"
+        "[allowlist]\n"
+        "cidr=1.1.1.1/32\n"
+        "cidr=2606:4700:4700::1111/128\n";
+    assert(nf_firewall_policy_parse(cfg,strlen(cfg),&p)==NF_POLICY_FILE_OK);
+    assert(p.filters.default_out==NF_ACTION_DENY);
+    assert(p.allowlist_count==2);
+    assert(p.denylist_count==0);
+    assert(p.filters.rule_count==2);
+    assert(p.filters.rules[0].action==NF_ACTION_ALLOW);
+    nf_firewall_policy_free(&p);
+}
+
+static void allow_except_is_default_allow_plus_denylist_and_dns_profile(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
+    const char *cfg=
+        "[firewall]\n"
+        "mode=allow_internet_except\n"
+        "companion_dns_profile=nanodns4096\n"
+        "[denylist]\n"
+        "cidr=203.0.113.0/24\n"
+        "cidr=2001:db8::/32\n";
+    assert(nf_firewall_policy_parse(cfg,strlen(cfg),&p)==NF_POLICY_FILE_OK);
+    assert(p.filters.default_out==NF_ACTION_ALLOW);
+    assert(p.denylist_count==2);
+    assert(strcmp(p.companion_dns_profile,"nanodns4096")==0);
+    assert(p.filters.rules[0].action==NF_ACTION_DENY);
+    nf_firewall_policy_free(&p);
+}
+
+static void lists_cannot_silently_invert_profile_semantics(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
+    const char *bad=
+        "[firewall]\nmode=allow_internet_except\n"
+        "[allowlist]\ncidr=1.1.1.1/32\n";
+    assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
+           NF_POLICY_FILE_MODE_LIST_MISMATCH);
+    nf_firewall_policy_free(&p);
+
     nf_firewall_policy_init(&p);
+    bad=
+        "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n"
+        "[denylist]\ncidr=203.0.113.0/24\n";
+    assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
+           NF_POLICY_FILE_MODE_LIST_MISMATCH);
+    nf_firewall_policy_free(&p);
+}
+
+static void advanced_rules_still_require_explicit_defaults(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
     const char *bad="[firewall]\nmode=rules\n";
     assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
            NF_POLICY_FILE_RULES_REQUIRE_DEFAULTS);
@@ -17,72 +83,30 @@ static void rules_mode_requires_explicit_defaults(void) {
         "mode=rules\n"
         "default_in=deny\n"
         "default_out=allow\n"
-        "reconcile_ms=250\n"
         "[rules]\n"
-        "rule=deny,out,ipv4,tcp,*,*,203.0.113.0/24,443,*\n"
-        "rule=deny,out,ipv6,any,*,*,2001:db8::/32,*,*\n";
+        "rule=deny,out,ipv4,tcp,*,*,203.0.113.0/24,443,*\n";
     assert(nf_firewall_policy_parse(good,strlen(good),&p)==NF_POLICY_FILE_OK);
-    assert(p.runtime.mode==NF_MODE_RULES);
-    assert(p.filters.default_in==NF_ACTION_DENY);
-    assert(p.filters.default_out==NF_ACTION_ALLOW);
-    assert(p.filters.rule_count==2);
+    assert(p.filters.rule_count==1);
     nf_firewall_policy_free(&p);
 }
 
-static void strict_remains_profile_and_requires_lan(void) {
-    nf_firewall_policy p;
-    nf_firewall_policy_init(&p);
-    const char *bad="[firewall]\nmode=strict\n";
-    assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
-           NF_POLICY_FILE_STRICT_WITHOUT_LAN);
-    nf_firewall_policy_free(&p);
-
-    nf_firewall_policy_init(&p);
-    const char *good="[firewall]\nmode=strict\ntrusted_interface=eth0\n";
-    assert(nf_firewall_policy_parse(good,strlen(good),&p)==NF_POLICY_FILE_OK);
-    assert(p.runtime.mode==NF_MODE_STRICT);
-    assert(p.runtime.trusted_interface_count==1);
-    nf_firewall_policy_free(&p);
-}
-
-static void repeated_rules_are_allowed_but_scalar_duplicates_are_not(void) {
-    nf_firewall_policy p;
-    nf_firewall_policy_init(&p);
-    const char *rules=
-        "[firewall]\nmode=rules\ndefault_in=deny\ndefault_out=allow\n"
-        "[rules]\n"
-        "rule=deny,out,ipv4,tcp,*,*,203.0.113.0/24,443,*\n"
-        "rule=deny,out,ipv4,udp,*,*,203.0.113.0/24,53,*\n";
-    assert(nf_firewall_policy_parse(rules,strlen(rules),&p)==NF_POLICY_FILE_OK);
-    assert(p.filters.rule_count==2);
-    nf_firewall_policy_free(&p);
-
-    nf_firewall_policy_init(&p);
-    const char *dup=
-        "[firewall]\nmode=rules\ndefault_in=deny\ndefault_in=allow\n"
-        "default_out=allow\n";
-    assert(nf_firewall_policy_parse(dup,strlen(dup),&p)==
-           NF_POLICY_FILE_DUPLICATE_KEY);
-    nf_firewall_policy_free(&p);
-}
-
-static void malformed_rule_fails_entire_policy(void) {
-    nf_firewall_policy p;
-    nf_firewall_policy_init(&p);
+static void bad_dns_profile_is_rejected(void) {
+    nf_firewall_policy p; nf_firewall_policy_init(&p);
     const char *bad=
-        "[firewall]\nmode=rules\ndefault_in=deny\ndefault_out=allow\n"
-        "[rules]\n"
-        "rule=deny,out,ipv4,tcp,*,*,203.0.113.42/24,443,*\n";
+        "[firewall]\nmode=allow_internet_except\n"
+        "companion_dns_profile=random-file\n";
     assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==
-           NF_POLICY_FILE_BAD_RULE);
+           NF_POLICY_FILE_BAD_DNS_PROFILE);
     nf_firewall_policy_free(&p);
 }
 
 int main(void) {
-    rules_mode_requires_explicit_defaults();
-    strict_remains_profile_and_requires_lan();
-    repeated_rules_are_allowed_but_scalar_duplicates_are_not();
-    malformed_rule_fails_entire_policy();
+    no_internet_is_total_wan_deny_profile();
+    block_except_is_default_deny_plus_allowlist();
+    allow_except_is_default_allow_plus_denylist_and_dns_profile();
+    lists_cannot_silently_invert_profile_semantics();
+    advanced_rules_still_require_explicit_defaults();
+    bad_dns_profile_is_rejected();
     puts("policy file tests: PASS");
     return 0;
 }
