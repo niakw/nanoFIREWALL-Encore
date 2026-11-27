@@ -25,7 +25,13 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Raw-route → VERIFIED integration | Yes | Synthetic PF_ROUTE bytes pass through parser → trust → scope evidence → evidence-derived IPv4/IPv6 environment → policy → controller → fresh-snapshot verifier, including explicit restore |
 | Environment derivation | Yes | Active IPv4/IPv6 state is derived only after complete route and interface-address snapshots; incomplete evidence or unknown routing-domain count fails closed |
 | Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected before a suite can call firewall state live |
-| Native ABI activation gate | Yes | Partial, guessed or cross-firmware return-code profiles cannot enable the future Sony mutation binding |
+| Native ABI activation gate | Yes | Partial, guessed or cross-firmware profiles cannot bind the Sony adapter; v1 requires measured sceNetInit/Term plus six default-route operations |
+| Runtime firmware decoder | Yes | Packed PS5 version is decoded and exact firmware identity feeds the qualification gate |
+| Resident runtime core | Yes | OBSERVE snapshot cycles, strict activation, reconciliation, status failure, observation-gap recovery, compromised-state lockout and explicit restoration are fault-injection tested |
+| Qualification-gated Sony adapter | Yes | Dynamic mutator resolution is unreachable until exact firmware/native/broader evidence passes; raw returns are normalized only through the measured ABI profile |
+| PS5 resident candidate build | Yes | The complete runtime path compiles/links with the pinned PS5 toolchain while the checked-in profile remains mutation-locked |
+| Locked one-shot mutation probe build | Yes | The hardware bridge compiles but its checked-in profile is disabled, requires a consumed arm token and is excluded from install packaging |
+| Standalone candidate packager | Yes | Exact ELF/INI bytes are placed at final paths with SHA-256 manifest and forced `hardware_qualified=false`; packaging cannot self-certify |
 | Sony function signature/permission | **No** | Requires firmware 13.60 runtime evidence |
 | Route mutation side effects | **No** | Requires hardware observation |
 | DHCP/RA-style route recreation model | Yes | Controller reconciliation semantics are deterministic offline |
@@ -37,3 +43,10 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 The documentation never self-certifies the current HEAD as green. Qualification evidence is the CI run attached to the exact commit: Python contracts, GCC `-fanalyzer`, ASan/UBSan native tests and the pinned PS5 SDK build must all succeed together. The project must never turn an earlier green run into a claim about a later HEAD.
 
 - Strict connected-route preservation now requires route-specific prefix/address correlation on the configured interface; interface name trust alone cannot produce `VERIFIED`.
+
+
+## Offline completion rule
+
+The software side is considered ready for hardware qualification only when the exact HEAD has one green workflow containing **both** host and PS5 jobs. Earlier green runs do not qualify later commits.
+
+The hardware-only remainder is intentionally narrow: actual firmware ABI/permissions/effects, real lifecycle scheduling, and independent traffic capture. See [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md).
