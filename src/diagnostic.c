@@ -1,11 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "route_snapshot.h"
+
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <net/route.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+
+#define MAX_ROUTE_SNAPSHOT_BYTES (1024u * 1024u)
+#define MAX_ROUTE_RECORDS 4096u
 
 static void inventory(const char *module, const char *const *names, size_t count) {
     void *handle = dlopen(module, RTLD_LAZY | RTLD_LOCAL);
@@ -17,14 +25,109 @@ static void inventory(const char *module, const char *const *names, size_t count
     }
     dlclose(handle);
 }
-static void route_size(int family, const char *name) {
+
+static nf_route_wire_layout native_route_layout(void) {
+    nf_route_wire_layout l = {
+        .header_size = sizeof(struct rt_msghdr),
+        .off_msglen = offsetof(struct rt_msghdr, rtm_msglen),
+        .off_version = offsetof(struct rt_msghdr, rtm_version),
+        .off_type = offsetof(struct rt_msghdr, rtm_type),
+        .off_index = offsetof(struct rt_msghdr, rtm_index),
+        .off_flags = offsetof(struct rt_msghdr, rtm_flags),
+        .off_addrs = offsetof(struct rt_msghdr, rtm_addrs),
+        .sockaddr_align = sizeof(long),
+        .version = RTM_VERSION,
+        .type_get = RTM_GET,
+        .af_ipv4 = AF_INET,
+        .af_ipv6 = AF_INET6,
+        .rta_dst = RTA_DST,
+        .rta_gateway = RTA_GATEWAY,
+        .rta_netmask = RTA_NETMASK,
+        .rta_known_mask = RTA_DST | RTA_GATEWAY | RTA_NETMASK | RTA_GENMASK |
+                          RTA_IFP | RTA_IFA | RTA_AUTHOR | RTA_BRD,
+        .rtf_gateway = RTF_GATEWAY,
+    };
+    return l;
+}
+
+static void route_summary(int family, const char *name) {
     int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0};
     size_t size = 0;
-    if (sysctl(mib, sizeof mib / sizeof mib[0], NULL, &size, NULL, 0) == 0)
-        printf("route_snapshot=%s size=%zu (not parsed)\n", name, size);
-    else
-        printf("route_snapshot=%s unavailable errno=%d\n", name, errno);
+
+    if (sysctl(mib, sizeof mib / sizeof mib[0], NULL, &size, NULL, 0) != 0) {
+        printf("route_snapshot=%s size_query=unavailable errno=%d\n", name, errno);
+        return;
+    }
+    if (size == 0) {
+        printf("route_snapshot=%s bytes=0 records=0\n", name);
+        return;
+    }
+    if (size > MAX_ROUTE_SNAPSHOT_BYTES) {
+        printf("route_snapshot=%s refused=oversize bytes=%zu\n", name, size);
+        return;
+    }
+
+    uint8_t *buffer = malloc(size);
+    if (!buffer) {
+        printf("route_snapshot=%s allocation=failed bytes=%zu\n", name, size);
+        return;
+    }
+
+    size_t actual = size;
+    if (sysctl(mib, sizeof mib / sizeof mib[0], buffer, &actual, NULL, 0) != 0) {
+        int saved = errno;
+        free(buffer);
+        printf("route_snapshot=%s read=unavailable errno=%d\n", name, saved);
+        return;
+    }
+    if (actual > size) {
+        free(buffer);
+        printf("route_snapshot=%s refused=growth-race bytes=%zu requested=%zu\n",
+               name, actual, size);
+        return;
+    }
+
+    size_t capacity = actual / sizeof(struct rt_msghdr) + 1u;
+    if (capacity > MAX_ROUTE_RECORDS) {
+        free(buffer);
+        printf("route_snapshot=%s refused=too-many-records bound=%zu\n",
+               name, capacity);
+        return;
+    }
+
+    nf_route *routes = calloc(capacity ? capacity : 1u, sizeof(*routes));
+    if (!routes) {
+        free(buffer);
+        printf("route_snapshot=%s route_array=allocation-failed\n", name);
+        return;
+    }
+
+    nf_route_wire_layout layout = native_route_layout();
+    size_t count = 0;
+    nf_route_parse_result result =
+        nf_parse_route_snapshot(buffer, actual, &layout, routes, capacity, &count);
+
+    if (result == NF_ROUTE_PARSE_OK) {
+        size_t defaults = 0, connected = 0, specific = 0, other = 0;
+        for (size_t i = 0; i < count; ++i) {
+            switch (routes[i].kind) {
+            case NF_ROUTE_DEFAULT: ++defaults; break;
+            case NF_ROUTE_CONNECTED: ++connected; break;
+            case NF_ROUTE_GATEWAY_SPECIFIC: ++specific; break;
+            default: ++other; break;
+            }
+        }
+        printf("route_snapshot=%s bytes=%zu records=%zu defaults=%zu connected=%zu gateway_specific=%zu other=%zu parse=OK\n",
+               name, actual, count, defaults, connected, specific, other);
+    } else {
+        printf("route_snapshot=%s bytes=%zu parse=%s\n",
+               name, actual, nf_route_parse_result_name(result));
+    }
+
+    free(routes);
+    free(buffer);
 }
+
 int main(void) {
     static const char *const net[] = {
         "sceNetConfigGetDefaultRoute", "sceNetConfigGetDefaultRoute6",
@@ -33,16 +136,19 @@ int main(void) {
         "sceNetConfigAddRoute6", "sceNetConfigAddRouteWithInterface",
         "sceNetConfigDelRoute", "sceNetConfigDelRoute6",
         "sceNetAllocateAllRouteInfo", "sceNetConfigRoutingShowRoutingConfig",
-        "sceNetConfigGetIfaddr", "sceNetConfigGetIfaddr6"
+        "sceNetConfigGetIfaddr", "sceNetConfigGetIfaddr6", "sceNetSysctl"
     };
     static const char *const ctl[] = {
         "sceNetCtlInit", "sceNetCtlGetInfo", "sceNetCtlGetInfoV6", "sceNetCtlTerm"
     };
+
     puts("nanoFirewall-Encore diagnostic: OBSERVE ONLY; no enforcement");
     inventory("libSceNet.sprx", net, sizeof net / sizeof net[0]);
     inventory("libSceNetCtl.sprx", ctl, sizeof ctl / sizeof ctl[0]);
-    route_size(AF_INET, "IPv4");
-    route_size(AF_INET6, "IPv6");
+    printf("route_wire=SDK header=%zu align=%zu version=%u\n",
+           sizeof(struct rt_msghdr), sizeof(long), (unsigned)RTM_VERSION);
+    route_summary(AF_INET, "IPv4");
+    route_summary(AF_INET6, "IPv6");
     puts("Diagnostic finished; no route changes attempted.");
     return 0;
 }
