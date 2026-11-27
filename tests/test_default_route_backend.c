@@ -89,7 +89,7 @@ static void delete_failure_does_not_publish_restore_token(void) {
     nf_default_route_backend db=fixture(&f,routes);
     nf_restore_token token;
     memset(&token,0xaa,sizeof(token));
-    assert(nf_default_backend_remove(&db,1,&token)==-1);
+    assert(nf_default_backend_remove(&db,1,&token)==NF_REMOVE_FAILED_UNKNOWN);
     assert(token.length==0);
     for(size_t i=0;i<sizeof(token.bytes);++i) assert(token.bytes[i]==0);
 }
@@ -100,7 +100,7 @@ static void getter_failure_never_mutates(void) {
     f.fail_get4=1;
     nf_default_route_backend db=fixture(&f,routes);
     nf_restore_token token={0};
-    assert(nf_default_backend_remove(&db,1,&token)==-1);
+    assert(nf_default_backend_remove(&db,1,&token)==NF_REMOVE_FAILED_NO_CHANGE);
     assert(f.del4_calls==0);
 }
 
@@ -111,7 +111,7 @@ static void missing_ipv6_mapping_fails_before_get_or_delete(void) {
     nf_default_route_backend db=fixture(&f,routes);
     db.ops.route_ifindex_to_native_id=NULL;
     nf_restore_token token={0};
-    assert(nf_default_backend_remove(&db,3,&token)==-1);
+    assert(nf_default_backend_remove(&db,3,&token)==NF_REMOVE_FAILED_NO_CHANGE);
     assert(f.del6_calls==0);
     assert(token.length==0);
 }
