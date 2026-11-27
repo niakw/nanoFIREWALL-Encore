@@ -124,6 +124,15 @@ static int query_one(nf_ps5_nanodns_bridge *bridge,
     if(fd<0)
         return -1;
 
+    struct sockaddr_in local;
+    memset(&local,0,sizeof(local));
+    local.sin_family=AF_INET;
+    local.sin_port=htons((uint16_t)NF_PS5_NANODNS_INTERNAL_SOURCE_PORT);
+    local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    if(bind(fd,(struct sockaddr *)&local,sizeof(local))!=0) {
+        close(fd);return -1;
+    }
+
     struct sockaddr_in peer;
     memset(&peer,0,sizeof(peer));
     peer.sin_family=AF_INET;
