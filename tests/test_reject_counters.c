@@ -8,7 +8,7 @@ int main(void){
     nf_ipfw_plan_rule r[2]={0};
     for(int i=0;i<2;++i){r[i].rule_number=10000+i*10;r[i].op_count=1;r[i].ops[0].opcode=NF_IPFW_OP_ACTION;r[i].ops[0].value.action=i?NF_ACTION_ALLOW:NF_ACTION_DENY;}
     r[1].is_default=1;
-    nf_ipfw_plan plan={r,2,2};
+    nf_ipfw_plan plan={.rules=r,.count=2,.capacity=2};
     nf_ipfw_dump_rule_view v[2]={{.set=30,.rule_number=10000,.rule_id=1,.has_counters=1,.packets=5,.bytes=200},{.set=30,.rule_number=10010,.rule_id=2,.has_counters=1}};
     nf_ipfw_dump dump={.rules=v,.rule_count=2};static nf_reject_tracker t;nf_reject_summary s;
     assert(nf_reject_collect(&t,1,&plan,&dump,30,emit,0,&s)==0&&s.baseline_reset&&!events);
