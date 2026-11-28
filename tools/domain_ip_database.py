@@ -164,6 +164,19 @@ def main():
             raise ValueError(mode+" effective IP table ceiling exceeded")
     (GENERATED/"domain-ip-coverage.json").write_text(json.dumps(reports,sort_keys=True,indent=2)+"\n")
     print(json.dumps({mode:{k:v for k,v in report.items() if isinstance(v,int)} for mode,report in reports.items()},sort_keys=True))
+
+    cfg=json.loads((ROOT/"intel/sources.json").read_text())
+    discovery_path=GENERATED/"wildcard-discovery.json"
+    discovery=json.loads(discovery_path.read_text()) if discovery_path.exists() else {}
+    asn_path=GENERATED/"asn-prefixes.json"
+    asns=json.loads(asn_path.read_text()).get("sources",[]) if asn_path.exists() else []
+    groups=cfg.get("publisher_groups",[])
+    deny_profile=(ROOT/"profiles"/"allow-internet-except-nanodns4096-plus-weekly-preseed.ini").read_text()
+    publisher=publisher_coverage(deny_profile,files["deny-ip.db"],groups,discovery,asns)
+    (GENERATED/"publisher-coverage.json").write_text(json.dumps(publisher,sort_keys=True,indent=2)+"\n")
+    shared=shared_ip_report(files["deny-ip.db"],files["allow-ip.db"],groups)
+    (GENERATED/"shared-ip-report.json").write_text(json.dumps(shared,sort_keys=True,indent=2)+"\n")
+
     manifest = {"schema": 1, "files": {}}
     for name, data in files.items():
         if len(data)>runtime_db_byte_ceiling():

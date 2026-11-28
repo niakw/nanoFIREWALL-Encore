@@ -77,6 +77,14 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(shared["cross_publisher_ip_count"],1)
         self.assertEqual(shared["allow_deny_overlap_count"],1)
 
+    def test_main_publishes_coverage_and_shared_ip_reports(self):
+        source=(ROOT/"tools"/"domain_ip_database.py").read_text()
+        self.assertIn('"publisher-coverage.json"',source)
+        self.assertIn('"shared-ip-report.json"',source)
+        workflow=(ROOT/".github/workflows/ip-intel-weekly.yml").read_text()
+        self.assertIn("intel/generated/publisher-coverage.json",workflow)
+        self.assertIn("intel/generated/shared-ip-report.json",workflow)
+
     def test_published_bytes_match_builder(self):
         for name,data in build().items():
             self.assertEqual((ROOT/"intel/generated"/name).read_bytes(),data)
