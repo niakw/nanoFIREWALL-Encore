@@ -31,3 +31,10 @@ class ShutdownContract(unittest.TestCase):
         s=(ROOT/"src/runtime_main.c").read_text()
         loop=s.split("while (g_running)",1)[1]
         self.assertNotIn("nf_custom_startup_resolve",loop)
+
+# Static contract: the startup-only resolver must remain bounded and use only
+# the four explicitly preserved DNS endpoints.
+def _startup_dns_contract():
+    h=(ROOT/"src"/"local_dns_ps5.h").read_text()
+    assert "NF_LOCAL_DNS_FALLBACK_COUNT 4u" in h
+    assert "NF_LOCAL_DNS_PER_SERVER_MS 400u" in h

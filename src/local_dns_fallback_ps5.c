@@ -10,8 +10,16 @@
 #include <string.h>
 #include <unistd.h>
 
-int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx) {
-    if(stop&&stop(ctx))return -1;
+static const char *const fallback_servers[NF_LOCAL_DNS_FALLBACK_COUNT]={
+    NF_LOCAL_DNS_FALLBACK_PRIMARY,
+    NF_LOCAL_DNS_FALLBACK_SECONDARY,
+    NF_LOCAL_DNS_FALLBACK_TERTIARY,
+    NF_LOCAL_DNS_FALLBACK_QUATERNARY
+};
+
+static int query_one(const char *server,const char *host,uint16_t type,
+                     nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx){
+    if(!server||!host||!out||(stop&&stop(ctx)))return -1;
     int fd=socket(AF_INET,SOCK_DGRAM,0);
     if(fd<0)return -1;
     int flags=fcntl(fd,F_GETFL,0);
@@ -21,14 +29,16 @@ int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *
     peer.sin_len=sizeof(peer);
 #endif
     peer.sin_family=AF_INET;peer.sin_port=htons(53);
-    if(inet_pton(AF_INET,NF_LOCAL_DNS_FALLBACK,&peer.sin_addr)!=1||
+    if(inet_pton(AF_INET,server,&peer.sin_addr)!=1||
        connect(fd,(struct sockaddr *)&peer,sizeof(peer))!=0){close(fd);return -1;}
+
     uint8_t request[512],reply[NF_DNS_PACKET_MAX];
     size_t n=0;uint16_t id=(uint16_t)arc4random();if(!id)id=1;
     if(nf_dns_build_query(host,type,id,request,sizeof(request),&n)!=NF_DNS_PACKET_OK||
        (stop&&stop(ctx))||send(fd,request,n,0)!=(ssize_t)n){close(fd);return -1;}
+
     struct pollfd p={.fd=fd,.events=POLLIN};
-    for(unsigned elapsed=0;elapsed<1000u;elapsed+=100u) {
+    for(unsigned elapsed=0;elapsed<NF_LOCAL_DNS_PER_SERVER_MS;elapsed+=100u){
         if(stop&&stop(ctx))break;
         p.revents=0;
         int ready=poll(&p,1,100);
@@ -42,6 +52,18 @@ int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *
         if(got<=0)return -1;
         return nf_dns_parse_resolution(reply,(size_t)got,host,type,id,out)==NF_DNS_PACKET_OK?0:-1;
     }
-    close(fd);
+    close(fd);return -1;
+}
+
+int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx){
+    if(!host||!out||(type!=1u&&type!=28u)||(stop&&stop(ctx)))return -1;
+    memset(out,0,sizeof(*out));
+    for(size_t i=0;i<NF_LOCAL_DNS_FALLBACK_COUNT;++i){
+        nf_dns_resolution candidate={0};
+        if(query_one(fallback_servers[i],host,type,&candidate,stop,ctx)==0){
+            *out=candidate;return 0;
+        }
+        if(stop&&stop(ctx))break;
+    }
     return -1;
 }

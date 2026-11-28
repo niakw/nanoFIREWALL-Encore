@@ -148,3 +148,7 @@ As of the release candidate following the 28 November hardware investigation, na
 ## Editable selector startup-fill contract
 
 The selected INI remains authoritative. Both selective lists accept `domain=` and `cidr=`; each CIDR becomes a bidirectional fixed rule with the list action. Any genuinely new exact selected hostname that is not a shipped exact inventory entry and lacks current base-IP evidence is eligible for bounded startup resolution, including a new exact name covered by an official wildcard. Shipped exact names remain off-console intelligence. Wildcard strings themselves are never queried as hostnames. Positive startup-fill rows are cached by exact name and source-bound into NFT1. Removing or commenting the exact selector makes those rows ineligible at the next launch and the rewritten cache prunes them. No DNS-derived policy mutation occurs after IPFW activation.
+
+## Bounded custom DNS fallback
+
+Startup-only custom exact-name fill uses the same four public DNS endpoints explicitly preserved by the bundled firewall policy: 76.76.2.0, 76.76.10.0, 94.140.14.140 and 94.140.14.141. Each resolver attempt is non-blocking and capped at 400 ms per address family; the first validated A/AAAA response wins. Up to eight startup workers may resolve independent custom names. No resolver thread exists after startup and no DNS request is required for an unchanged official-only configuration.
