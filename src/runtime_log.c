@@ -14,11 +14,20 @@ typedef struct {int fd;size_t size,limit;char current[256],previous[256];} log_s
 static log_stream main_log={.fd=-1,.limit=NF_MAIN_LOG_MAX},reject_log={.fd=-1,.limit=NF_TRAFFIC_LOG_MAX};
 static int debug=1;
 void nf_log_set_debug(int enabled){debug=enabled!=0;}
+static int validate_regular_fd(int fd,struct stat *st){
+    if(fd<0||!st||fstat(fd,st)!=0)return -1;
+    return S_ISREG(st->st_mode)&&st->st_nlink==1?0:-1;
+}
 static int prune(const char *path,size_t limit){
+    if(!path)return -1;
+    int fd=open(path,O_WRONLY|O_NOFOLLOW);
+    if(fd<0)return errno==ENOENT?0:-1;
     struct stat st;
-    if(lstat(path,&st)!=0)return errno==ENOENT?0:-1;
-    if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
-    return st.st_size<0||(uintmax_t)st.st_size>limit?unlink(path):0;
+    int rc=validate_regular_fd(fd,&st);
+    if(rc==0&&(st.st_size<0||(uintmax_t)st.st_size>limit))
+        rc=ftruncate(fd,0);
+    if(close(fd)!=0&&rc==0)rc=-1;
+    return rc;
 }
 int nf_log_prune_traffic(const char *path,const char *previous){
     if(!path||!previous||!strcmp(path,previous))return -1;
@@ -33,20 +42,73 @@ static void close_stream(log_stream *s) {
     }
 }
 
+static int copy_bounded(int src,int dst,size_t bytes){
+    char buffer[4096];
+    if(lseek(src,0,SEEK_SET)<0)return -1;
+    size_t left=bytes;
+    while(left){
+        size_t want=left<sizeof(buffer)?left:sizeof(buffer);
+        ssize_t r=read(src,buffer,want);
+        if(r<0&&errno==EINTR)continue;
+        if(r<=0)return -1;
+        size_t off=0;
+        while(off<(size_t)r){
+            ssize_t w=write(dst,buffer+off,(size_t)r-off);
+            if(w<0&&errno==EINTR)continue;
+            if(w<=0)return -1;
+            off+=(size_t)w;
+        }
+        left-=(size_t)r;
+    }
+    return 0;
+}
+static int open_previous_for_copy(const char *path){
+    int fd=open(path,O_WRONLY|O_NOFOLLOW);
+    if(fd<0&&errno==ENOENT)
+        fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    struct stat st;
+    if(validate_regular_fd(fd,&st)!=0||ftruncate(fd,0)!=0){
+        close(fd);return -1;
+    }
+    return fd;
+}
 static int rotate(log_stream *s) {
     close_stream(s);
-    if(prune(s->current,s->limit)||prune(s->previous,s->limit))return -1;
-    struct stat st;
-    if (lstat(s->current, &st) == 0) {
-        if (!S_ISREG(st.st_mode) || st.st_nlink != 1 ||
-            rename(s->current, s->previous) != 0)
-            return -1;
-    } else if (errno != ENOENT) {
-        return -1;
+    if(prune(s->previous,s->limit)!=0)return -1;
+
+    int current=open(s->current,O_RDWR|O_NOFOLLOW);
+    if(current<0&&errno==ENOENT){
+        current=open(s->current,O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+        if(current<0)return -1;
+        struct stat created;
+        if(validate_regular_fd(current,&created)!=0){
+            close(current);return -1;
+        }
+        s->fd=current;s->size=0;return 0;
     }
-    s->fd = open(s->current, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
-    s->size = 0;
-    return s->fd < 0 ? -1 : 0;
+    if(current<0)return -1;
+
+    struct stat st;
+    if(validate_regular_fd(current,&st)!=0){
+        close(current);return -1;
+    }
+    if(st.st_size<0){
+        close(current);return -1;
+    }
+
+    if((uintmax_t)st.st_size<=s->limit&&st.st_size>0){
+        int previous=open_previous_for_copy(s->previous);
+        if(previous<0||copy_bounded(current,previous,(size_t)st.st_size)!=0){
+            if(previous>=0)close(previous);
+            close(current);return -1;
+        }
+        if(close(previous)!=0){close(current);return -1;}
+    }
+    if(ftruncate(current,0)!=0||lseek(current,0,SEEK_SET)<0){
+        close(current);return -1;
+    }
+    s->fd=current;s->size=0;return 0;
 }
 
 static int open_stream(log_stream *s,const char *path, const char *previous) {
