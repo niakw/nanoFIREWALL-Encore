@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static nf_rule_set policy(void) {
     nf_rule_set set;nf_rule_set_init(&set,NF_ACTION_DENY,NF_ACTION_ALLOW);

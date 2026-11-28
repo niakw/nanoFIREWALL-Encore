@@ -157,7 +157,7 @@ static int load_or_prepare_official(nf_firewall_policy *p,const char *list,size_
     int rc=save_official_active(path,prepared,n);free(prepared);
     if(rc)return -1;
     p->domain_database_loaded=1;
-    nf_log_printf("[nanofirewall] official-active=PREPARED entries=%zu\n",p->filters.rule_count-p->base_rule_start);
+    nf_log_printf("[nanofirewall] official-active=PREPARED entries=%zu\n",p->base_cidr_count);
     return 0;
 }
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
