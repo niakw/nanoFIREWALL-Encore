@@ -82,3 +82,19 @@ veto activation after a successful full XLIST/readback. Any other XFIND error,
 or a successful XFIND whose returned entry does not verify, remains a hard
 failure. Packet-effect qualification continues to rely on the installed lookup
 rule plus kernel counters.
+
+
+### Firmware 13.60 direct-match shadow qualification
+
+While firmware 13.60 remains unqualified (evidence_id 0), the manual resident
+candidate may install one semantically redundant direct outbound deny rule at
+50999 for 54.215.187.13/32, immediately before the table lookup at 51000.
+This rule is installed only when that address is already covered by the active
+deny table, so it cannot broaden the selected policy. It is not enabled for a
+qualified profile.
+
+The purpose is to distinguish packet-path matching from table lookup behavior.
+Per-rule reject emission is enabled for compact-table accounting during this
+qualification: a hit on rule 50999 proves direct destination matching works; a
+hit on 51000 proves the table lookup works; default-allow traffic with neither
+hit means the tested packet used a different destination.
