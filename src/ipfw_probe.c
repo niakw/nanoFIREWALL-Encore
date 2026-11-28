@@ -15,6 +15,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdlib.h>
+#include "ipfw_dump.h"
 
 #ifdef NF_IPFW_PROBE_EMBEDDED
 #include "runtime_log.h"
@@ -30,6 +32,7 @@ static void probe_sysctl(const char *name) {
     printf("ipfw_sysctl=%s rc=%d errno=%d size=%zu present=%d\n",
            name, rc, errno, size,
            rc == 0 && size == sizeof(value));
+    if(rc==0 && size==sizeof(value))printf("ipfw_sysctl_value=%s value=%d\n",name,value);
 }
 
 
@@ -86,6 +89,8 @@ static void probe_ipfw3_soptcodes(int fd) {
     const ipfw_sopt_info *items =
         (const ipfw_sopt_info *)(request + 1);
     for (uint32_t i = 0; i < request->count; ++i) {
+        if(items[i].opcode==IP_FW_XGET||items[i].opcode==IP_FW_XADD||items[i].opcode==IP_FW_XDEL||items[i].opcode==IP_FW_SET_SWAP||items[i].opcode==IP_FW_SET_ENABLE)
+            printf("ipfw_handler opcode=%u version=%u dir=%u\n",(unsigned)items[i].opcode,(unsigned)items[i].version,(unsigned)items[i].dir);
         switch (items[i].opcode) {
         case IP_FW_XGET: has_xget = 1; break;
         case IP_FW_XADD: has_xadd = 1; break;
@@ -102,6 +107,36 @@ static void probe_ipfw3_soptcodes(int fd) {
     memset(buffer, 0, sizeof(buffer));
 }
 
+static void probe_xget(int fd) {
+    size_t cap=4096u;
+    for(unsigned attempt=0;attempt<8;++attempt){
+        if(cap>4u*1024u*1024u)return;
+        uint8_t *buf=calloc(1,cap);if(!buf)return;
+        ipfw_cfg_lheader *h=(ipfw_cfg_lheader *)buf;
+        h->opheader.opcode=IP_FW_XGET;h->opheader.version=0;
+        h->flags=IPFW_CFG_GET_STATIC;
+        socklen_t n=(socklen_t)cap;errno=0;
+        int rc=getsockopt(fd,IPPROTO_IP,IP_FW3,buf,&n),e=errno;
+        size_t required=h->size;
+        printf("ipfw_xget rc=%d errno=%d bytes=%u required=%zu flags=0x%x\n",rc,e,(unsigned)n,required,(unsigned)h->flags);
+        if(rc==0){
+            if(n>=sizeof(*h)&&n<=cap&&required>=sizeof(*h)&&required<=n){
+                nf_ipfw_dump_rule_view *views=calloc(NF_IPFW_DUMP_RULE_MAX,sizeof(*views));
+                if(views){
+                    nf_ipfw_dump dump;
+                    nf_ipfw_dump_result r=nf_ipfw_dump_parse(buf,required,views,NF_IPFW_DUMP_RULE_MAX,&dump);
+                    printf("ipfw_xget_parse=%s\n",nf_ipfw_dump_result_name(r));
+                    if(r==NF_IPFW_DUMP_OK)printf("ipfw_static_rules=%zu enabled_mask=0x%08x set29=%zu set30=%zu\n",dump.rule_count,dump.enabled_set_mask,nf_ipfw_dump_count_set(&dump,29),nf_ipfw_dump_count_set(&dump,30));
+                    free(views);
+                }
+            }else puts("ipfw_xget_header=INVALID");
+            free(buf);return;
+        }
+        free(buf);
+        if(e!=ENOMEM||required<=cap||required>4u*1024u*1024u)return;
+        cap=required;
+    }
+}
 void nf_ipfw_probe_readonly(void) {
     puts("nanoFirewall-Encore IPFW probe: READ ONLY / MANUAL ONLY");
     puts("No firewall mutation calls are made.");
@@ -137,6 +172,7 @@ void nf_ipfw_probe_readonly(void) {
            rc, errno, (unsigned)length);
 
     probe_ipfw3_soptcodes(fd);
+    probe_xget(fd);
 
     memset(buffer, 0, sizeof(buffer));
     (void)close(fd);

@@ -43,7 +43,7 @@ $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \
 	$(CC) $(CFLAGS) -o $@ src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c
 
-$(IPFW_PROBE_ELF): src/ipfw_probe.c
+$(IPFW_PROBE_ELF): src/ipfw_probe.c src/ipfw_dump.c
 	$(CC) $(CFLAGS) -o $@ src/ipfw_probe.c
 
 $(IPFW_CONTROL_PROBE_ELF): src/ipfw_control_probe.c \

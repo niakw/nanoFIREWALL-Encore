@@ -69,12 +69,13 @@ static int routing_domain_count(uint32_t *count) {
 static int collect_family(nf_ps5_snapshot_source *source,
                           int family,
                           uint32_t fib,
-                          size_t *total) {
+                          size_t *total, int explicit_fib, int diagnostic) {
     int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0, (int)fib};
     size_t bytes = 0;
-    if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
-               NULL, &bytes, NULL, 0) != 0)
-        return -1;
+    errno=0;
+    int rc=sysctl(mib, explicit_fib ? 7u : 6u,NULL,&bytes,NULL,0);
+    if(diagnostic)nf_log_printf("[nanofirewall] route-probe family=%d mib=%d size-rc=%d errno=%d bytes=%zu\n",family,explicit_fib?7:6,rc,errno,bytes);
+    if(rc!=0)return -1;
     if (bytes == 0)
         return 0;
     if (bytes > NF_PS5_MAX_ROUTE_DUMP_BYTES ||
@@ -103,6 +104,7 @@ static int collect_family(nf_ps5_snapshot_source *source,
         capacity, &produced);
     free(buffer);
 
+    if(diagnostic)nf_log_printf("[nanofirewall] route-probe family=%d mib=%d parse=%d routes=%zu\n",family,explicit_fib?7:6,(int)parsed,produced);
     if (parsed != NF_ROUTE_PARSE_OK)
         return -1;
     *total += produced;
@@ -185,6 +187,39 @@ void nf_ps5_snapshot_source_init(nf_ps5_snapshot_source *source,
         source->config = *config;
 }
 
+/* This inventory never certifies a complete routing-domain snapshot. */
+void nf_ps5_probe_snapshot_readonly(nf_ps5_snapshot_source *source) {
+    if(!source)return;
+    static const char *names[]={"net.fibs","net.my_fibnum","net.route.fibs","net.route.net.fibs","kern.fib_count"};
+    for(size_t i=0;i<sizeof(names)/sizeof(names[0]);++i){
+        int value=0;size_t len=sizeof(value);errno=0;
+        int rc=sysctlbyname(names[i],&value,&len,NULL,0);
+        nf_log_printf("[nanofirewall] fib-probe name=%s rc=%d errno=%d size=%zu value=%d\n",names[i],rc,errno,len,rc==0&&len==sizeof(value)?value:-1);
+    }
+    const int families[]={AF_INET,AF_INET6};
+    for(size_t i=0;i<2;++i)for(int explicit_fib=0;explicit_fib<=1;++explicit_fib){
+        size_t total=0;
+        int rc=collect_family(source,families[i],0,&total,explicit_fib,1);
+        nf_log_printf("[nanofirewall] route-probe family=%d mib=%d result=%d routes=%zu\n",families[i],explicit_fib?7:6,rc,total);
+    }
+    struct ifaddrs *list=NULL;errno=0;
+    int rc=getifaddrs(&list);
+    nf_log_printf("[nanofirewall] ifaddrs-probe rc=%d errno=%d\n",rc,errno);
+    if(rc==0){
+        for(const struct ifaddrs *a=list;a;a=a->ifa_next){
+            if(!a->ifa_name||!*a->ifa_name)continue;
+            unsigned idx=if_nametoindex(a->ifa_name);
+            nf_log_printf("[nanofirewall] interface name=%.32s index=%u flags=0x%x family=%d\n",a->ifa_name,idx,(unsigned)a->ifa_flags,a->ifa_addr?a->ifa_addr->sa_family:-1);
+        }
+        freeifaddrs(list);
+    }
+    source->address_count=0;
+    int ar=nf_collect_interface_address_records(source->addresses,NF_PS5_MAX_ADDRESSES,&source->address_count);
+    nf_log_printf("[nanofirewall] address-inventory result=%d count=%zu\n",ar,source->address_count);
+    uint32_t fibs=0;
+    if(routing_domain_count(&fibs)!=0)
+        nf_log_puts("[nanofirewall] fib-count=UNKNOWN; diagnostic only, enforcement remains refused");
+}
 int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     nf_ps5_snapshot_source *source = opaque;
     if (!source || !snapshot)
@@ -204,9 +239,9 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     source->trusted_count = 0;
 
     if (fibs == 1) {
-        if (collect_family(source, AF_INET, 0, &source->route_count) != 0)
+        if (collect_family(source, AF_INET, 0, &source->route_count, 1, 0) != 0)
             return snapshot_error("PF_ROUTE IPv4", errno);
-        if (collect_family(source, AF_INET6, 0, &source->route_count) != 0)
+        if (collect_family(source, AF_INET6, 0, &source->route_count, 1, 0) != 0)
             return snapshot_error("PF_ROUTE IPv6", errno);
     }
 

@@ -577,6 +577,7 @@ int main(void) {
     memset(&app, 0, sizeof(app));
     nf_ps5_snapshot_source_init(
         &app.snapshot, &policy.runtime);
+    if(policy.runtime.mode==NF_MODE_OBSERVE)nf_ps5_probe_snapshot_readonly(&app.snapshot);
     if (nf_ps5_status_init(
             &app.status, NF_PS5_STATUS_PATH,
             policy.runtime.reconcile_ms) != 0) {

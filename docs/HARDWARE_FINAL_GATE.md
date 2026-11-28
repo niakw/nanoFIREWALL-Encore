@@ -44,6 +44,10 @@ IPFW evidence must establish, read-only:
 
 No mutation occurs in this stage.
 
+## Hardware evidence — 2026-11-28, resident 5144cd4
+
+User console log 08:22:25–08:26:27 UTC: firmware 13.60 raw 0x13600007; denylist parse OK; 1719 selectors and 1457 matched IP rules, no lookup; OBSERVE only, 840+ status ticks. Read-only IPFW sysctls enable and one_pass readable, verbose ENOENT; /dev/pf absent; legacy GET success 56 bytes; IPFW3 SOPT codes 34 entries, object size 16, XGET/XADD/XDEL/SET_SWAP/SET_ENABLE present. The initial ENOMEM size probe is expected negotiation. Actual enable value, handler version/direction, static XGET parser, reserved set occupancy and packet effects remain unproven. net.fibs returns ENOENT; no route snapshot was acquired. Missing sysctl is NOT evidence of one FIB. New read-only probe inventories alternate names and both 6/7-element route MIBs independently; results are diagnostic only and must not bypass the mutation gate. No hardware capabilities/evidence IDs unlocked.
+
 ## Stage 3 — locked one-shot control-plane qualification
 
 Only after Stage 2 is reviewed in source control, keep external WAN denial active and create the exact arm token for each manual probe.
@@ -136,13 +140,13 @@ Qualify real user modes:
 - `allow_internet_except`;
 - `rules`.
 
-For nanoDNS integration prove:
+For independent coexistence prove:
 
 - nanoFirewall works with nanoDNS absent;
 - nanoDNS works with nanoFirewall absent;
 - launch order does not change security claims;
-- exact and wildcard domain matches feed TTL-bounded dynamic IP sets;
-- stale/replayed local DNS feed frames are rejected;
+- bundled domain-to-IP matching and independent exact-name DNS discovery work;
+- custom cache TTL and removal of selectors are respected;
 - CNAME/A/AAAA observations expire correctly;
 - static CIDR intelligence and dynamic DNS-learned addresses coexist without broadening CDN ownership;
 - weekly-preseed /32+/128 rules behave only as explicitly selected policy, not as hidden defaults.
