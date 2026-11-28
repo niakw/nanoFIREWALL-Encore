@@ -31,10 +31,10 @@ int nf_db_manifest_entry(const char *data,size_t size,nf_mode mode,nf_db_entry *
         if(!key||(seen&key)||strlen(digest)!=64||!*length)return -1;
         seen|=key;nf_db_entry candidate={0};
         for(const char *p=length;*p;++p) {
-            if(*p<'0'||*p>'9'||candidate.size>NF_CONFIG_MAX_BYTES/10u)return -1;
+            if(*p<'0'||*p>'9'||candidate.size>NF_DOMAIN_IP_DB_MAX_BYTES/10u)return -1;
             candidate.size=candidate.size*10u+(unsigned)(*p-'0');
         }
-        if(!candidate.size||candidate.size>NF_CONFIG_MAX_BYTES)return -1;
+        if(!candidate.size||candidate.size>NF_DOMAIN_IP_DB_MAX_BYTES)return -1;
         for(size_t i=0;i<32;++i) {
             int hi=hex(digest[i*2]),lo=hex(digest[i*2+1]);
             if(hi<0||lo<0)return -1;
@@ -46,7 +46,7 @@ int nf_db_manifest_entry(const char *data,size_t size,nf_mode mode,nf_db_entry *
     *out=selected;return 0;
 }
 int nf_db_verify(const nf_db_entry *e,const char *data,size_t size) {
-    if(!e||!data||size!=e->size||size>NF_CONFIG_MAX_BYTES)return 0;
+    if(!e||!data||size!=e->size||size>NF_DOMAIN_IP_DB_MAX_BYTES)return 0;
     SHA256_CTX ctx;unsigned char digest[32];
     sha256_init(&ctx);sha256_update(&ctx,(const unsigned char *)data,size);sha256_final(&ctx,digest);
     return memcmp(digest,e->sha256,32)==0;

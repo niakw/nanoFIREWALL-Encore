@@ -13,6 +13,7 @@ ELF_PATH = "data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"
 INI_PATH = "data/nanofirewall/nanofirewall.ini"
 MAX_ELF = 32 * 1024 * 1024
 MAX_INI = 256 * 1024
+MAX_DB = 512 * 1024
 ALLOW_PATH = "data/nanofirewall/allowlist.ini"
 DENY_PATH = "data/nanofirewall/denylist.ini"
 FIXED_DATE = (2026, 1, 1, 0, 0, 0)
@@ -118,7 +119,7 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     for name, data in databases.items():
         if (GENERATED/name).read_bytes()!=data:
             raise ValueError(f"{name}: published database differs from generated observations")
-    if any(len(data)>MAX_INI for data in databases.values()):
+    if any(len(data)>MAX_DB for data in databases.values()):
         raise ValueError("database exceeds runtime byte limit")
     files = {ELF_PATH: elf, INI_PATH: ini,
              ALLOW_PATH: list_bytes(allowlist, "allowlist"),

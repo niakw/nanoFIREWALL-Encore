@@ -72,3 +72,7 @@ Packet IPFW scope uses current-context PF_ROUTE and verified interface-address e
 ## IP intelligence observability
 
 The weekly pipeline now emits `publisher-coverage.json` and `shared-ip-report.json`. Publisher coverage measures configured selectors, concrete domains with IP evidence, host CIDRs, provider CIDRs, discovery backlog coverage and verified authoritative ASNs. Shared-IP analysis identifies addresses reused by multiple known domains, addresses spanning multiple publisher groups, and overlap between allow and deny DNS observations. These reports are evidence and do not automatically widen an ASN or CDN range. Wildcard discovery now processes a larger bounded weekly DNS budget and more rotating certificate queries, while ECS collection samples additional geographic client subnets. Dedicated publisher ASNs are still admitted only through explicit holder validation; shared hosting ASNs are not promoted merely because they serve a matching hostname.
+
+## Raw intelligence versus active-table capacity
+
+The textual off-console domain/IP evidence database has a separate 512 KiB ceiling. User INIs, NFA1 and NFT1 snapshots remain capped at 256 KiB. The raw evidence size does not increase the packet table limit: after selector projection and CIDR compaction, at most 8,192 CIDRs may enter the active table. This separation lets discovery retain more hostname-to-IP evidence without widening the installed union or allowing oversized configuration files.

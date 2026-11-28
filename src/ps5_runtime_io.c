@@ -95,14 +95,14 @@ enum {
     NF_READ_BYTES_ERROR=-1
 };
 
-static int read_policy_bytes_status(const char *path,char **out,size_t *length) {
-    if(!path||!out||!length){errno=EINVAL;return NF_READ_BYTES_ERROR;}
+static int read_bytes_status_limit(const char *path,char **out,size_t *length,size_t maximum) {
+    if(!path||!out||!length||!maximum){errno=EINVAL;return NF_READ_BYTES_ERROR;}
     *out=NULL;*length=0;
     int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0)return errno==ENOENT?NF_READ_BYTES_MISSING:NF_READ_BYTES_ERROR;
     struct stat st;
     if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1||
-       st.st_size<=0||(uint64_t)st.st_size>NF_CONFIG_MAX_BYTES){
+       st.st_size<=0||(uint64_t)st.st_size>maximum){
         int saved=errno?errno:EINVAL;close(fd);errno=saved;return NF_READ_BYTES_ERROR;
     }
     size_t size=(size_t)st.st_size,offset=0;
@@ -121,8 +121,17 @@ static int read_policy_bytes_status(const char *path,char **out,size_t *length) 
     if(tail!=0){free(buffer);errno=saved?saved:EFBIG;return NF_READ_BYTES_ERROR;}
     *out=buffer;*length=size;return NF_READ_BYTES_OK;
 }
+static int read_policy_bytes_status(const char *path,char **out,size_t *length) {
+    return read_bytes_status_limit(path,out,length,NF_CONFIG_MAX_BYTES);
+}
+static int read_database_bytes_status(const char *path,char **out,size_t *length) {
+    return read_bytes_status_limit(path,out,length,NF_DOMAIN_IP_DB_MAX_BYTES);
+}
 static int read_policy_bytes(const char *path,char **out,size_t *length) {
     return read_policy_bytes_status(path,out,length)==NF_READ_BYTES_OK?0:-1;
+}
+static int read_database_bytes(const char *path,char **out,size_t *length) {
+    return read_database_bytes_status(path,out,length)==NF_READ_BYTES_OK?0:-1;
 }
 static int existing_regular_file_status(const char *path) {
     int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -230,7 +239,7 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
         int deny=policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
         const char *db=deny?NF_PS5_RUNTIME_DIR "/deny-ip.db":NF_PS5_RUNTIME_DIR "/allow-ip.db";
         char *bytes=NULL;size_t size=0;
-        if (read_policy_bytes(db,&bytes,&size)!=0) {
+        if (read_database_bytes(db,&bytes,&size)!=0) {
             int saved=errno;
             nf_log_printf("[nanofirewall] ERROR stage=database file=%s reason=read-failed errno=%d (%s); no rules applied\n",
                           db,saved,strerror(saved));
@@ -375,7 +384,7 @@ int nf_ps5_prepare_official_if_changed(nf_mode mode){
     char path[256];int k=snprintf(path,sizeof(path),"%s/%s",NF_PS5_RUNTIME_DIR,name);
     if(k<0||(size_t)k>=sizeof(path))return -1;
     char *list=NULL,*db=NULL,*ready=NULL;size_t ln=0,dn=0,rn=0;int rc=-1;
-    if(read_policy_bytes(path,&list,&ln)||read_policy_bytes(base,&db,&dn))goto done;
+    if(read_policy_bytes(path,&list,&ln)||read_database_bytes(base,&db,&dn))goto done;
     if(!read_policy_bytes(active,&ready,&rn)&&nf_active_base_matches(mode,list,ln,db,dn,ready,rn)){rc=0;goto done;}
     /* List-only preparation is independent of actual LAN/interface identity.
      * The full runtime policy is parsed at launch; this is only its DB suffix. */
@@ -390,10 +399,10 @@ done:
 }
 int nf_ps5_read_base(nf_mode mode,char **out,size_t *size) {
     const char *path=base_path(mode);
-    return path&&runtime_dir_is_safe()==0?read_policy_bytes(path,out,size):-1;
+    return path&&runtime_dir_is_safe()==0?read_database_bytes(path,out,size):-1;
 }
 int nf_ps5_save_base(void *opaque,const char *data,size_t size) {
-    if(!opaque||!data||!size||size>NF_CONFIG_MAX_BYTES)return -1;
+    if(!opaque||!data||!size||size>NF_DOMAIN_IP_DB_MAX_BYTES)return -1;
     const char *path=base_path(*(const nf_mode *)opaque);
     if(!path||runtime_dir_is_safe()!=0||existing_regular_file_status(path)!=1)return -1;
     char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.update.%u",path,(unsigned)getpid());

@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling, publisher_coverage, shared_ip_report
+from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling, runtime_db_byte_ceiling, publisher_coverage, shared_ip_report
 from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
 class CoverageTests(unittest.TestCase):
     def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
@@ -48,6 +48,9 @@ class CoverageTests(unittest.TestCase):
         data=database([], [{"prefixes":["8.8.8.0/24"],"selectors":["*.example.com"]}],min_resolvers=1)
         self.assertIn(b"provider\t*.example.com\t8.8.8.0/24",data)
         self.assertNotIn(b"*sony*",data)
+    def test_raw_database_has_separate_bounded_capacity(self):
+        self.assertEqual(runtime_db_byte_ceiling(),512*1024)
+
     def test_effective_ceiling_matches_runtime_union_not_raw_rows(self):
         profile="[denylist]\ndomain=*.example.com\n"
         data=database([

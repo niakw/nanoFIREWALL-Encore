@@ -6,11 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static char *read_bytes(const char *path,size_t *n){
+static char *read_bytes(const char *path,size_t *n,size_t maximum){
     FILE *f=fopen(path,"rb");if(!f)return NULL;
-    char *b=malloc(NF_CONFIG_MAX_BYTES+1u);if(!b){fclose(f);return NULL;}
-    *n=fread(b,1,NF_CONFIG_MAX_BYTES+1u,f);
-    if(ferror(f)||!*n||*n>NF_CONFIG_MAX_BYTES){free(b);b=NULL;}
+    char *b=malloc(maximum+1u);if(!b){fclose(f);return NULL;}
+    *n=fread(b,1,maximum+1u,f);
+    if(ferror(f)||!*n||*n>maximum){free(b);b=NULL;}
     fclose(f);return b;
 }
 int main(int argc,char **argv){
@@ -19,7 +19,7 @@ int main(int argc,char **argv){
                   !strcmp(argv[1],"allow")?"[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n":NULL;
     if(!g)return 2;
     size_t ln=0,dn=0,n=0,fn=0;
-    char *list=read_bytes(argv[2],&ln),*db=read_bytes(argv[3],&dn),*out=NULL,*final=NULL;
+    char *list=read_bytes(argv[2],&ln,NF_CONFIG_MAX_BYTES),*db=read_bytes(argv[3],&dn,NF_DOMAIN_IP_DB_MAX_BYTES),*out=NULL,*final=NULL;
     nf_firewall_policy p;nf_firewall_policy_init(&p);
     int rc=1;
     if(list&&db&&nf_policy_parse_split(g,strlen(g),list,ln,&p)==NF_POLICY_FILE_OK&&

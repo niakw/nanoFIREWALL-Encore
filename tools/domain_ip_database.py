@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 GENERATED = ROOT / "intel/generated"
 SIE_SELECTORS = ("*playstation*", "*sony*")
 
+def runtime_db_byte_ceiling():
+    text=(ROOT/"src/domain_ip_database.h").read_text(encoding="utf-8")
+    match=re.search(r"^#define\s+NF_DOMAIN_IP_DB_MAX_BYTES\s+\((\d+)u?\s*\*\s*(\d+)u?\)\s*$",text,re.MULTILINE)
+    if not match:
+        raise ValueError("runtime DB byte ceiling unavailable")
+    return int(match.group(1))*int(match.group(2))
+
 def runtime_cidr_ceiling():
     text=(ROOT/"src/rule_engine.h").read_text(encoding="utf-8")
     match=re.search(r"^#define\s+NF_CIDR_TABLE_MAX_ENTRIES\s+(\d+)u?\s*$",text,re.MULTILINE)
@@ -159,7 +166,7 @@ def main():
     print(json.dumps({mode:{k:v for k,v in report.items() if isinstance(v,int)} for mode,report in reports.items()},sort_keys=True))
     manifest = {"schema": 1, "files": {}}
     for name, data in files.items():
-        if len(data)>256*1024:
+        if len(data)>runtime_db_byte_ceiling():
             raise ValueError("database exceeds runtime byte limit")
         (GENERATED/name).write_bytes(data)
         manifest["files"][name] = {"size":len(data),"sha256":hashlib.sha256(data).hexdigest()}

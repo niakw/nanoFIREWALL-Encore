@@ -57,7 +57,7 @@ static int append_cidr(nf_cidr **items,size_t *count,size_t *capacity,const nf_c
 
 int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
     static const char header[]="# nanoFirewall domain-ip v1\n";
-    if(!p||!data||size<sizeof(header)-1u||size>NF_CONFIG_MAX_BYTES||
+    if(!p||!data||size<sizeof(header)-1u||size>NF_DOMAIN_IP_DB_MAX_BYTES||
        memchr(data,0,size)||memcmp(data,header,sizeof(header)-1u))return -1;
     int deny=p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
     if(!deny&&p->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT)return -1;
