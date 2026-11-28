@@ -54,7 +54,7 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
         if (nf_parse_cidr(cidr,&r.destination)!=NF_RULE_OK || r.destination.any ||
             !r.destination.prefix_length) goto fail;
         if (!provider && r.destination.prefix_length!=(r.destination.family==NF_RULE_AF_IPV4?32:128)) goto fail;
-        if (!(provider?exact_selector(names,name):nf_domain_list_match(names,name,NULL))) continue;
+        if (!(provider?exact_selector(names,name):nf_policy_base_domain_selected(p,name))) continue;
         if (!provider) {
             nf_domain_result added=nf_domain_list_add(&seeded,name);
             if (added!=NF_DOMAIN_OK && added!=NF_DOMAIN_DUPLICATE) goto fail;

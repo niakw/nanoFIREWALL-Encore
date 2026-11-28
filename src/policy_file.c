@@ -11,6 +11,22 @@ static int official_contains(const char *const *names,size_t count,const char *n
     while(lo<hi){size_t mid=lo+(hi-lo)/2;int cmp=strcmp(names[mid],name);if(cmp<0)lo=mid+1;else hi=mid;}
     return lo<count&&!strcmp(names[lo],name);
 }
+/* A removed exact shipped selector remains excluded even if a broader
+ * shipped wildcard is still selected. Other DB names follow wildcard
+ * matching normally. The INI is the persistent source of local exceptions. */
+int nf_policy_base_domain_selected(const nf_firewall_policy *p,const char *name) {
+    if(!p||!name)return 0;
+    const nf_domain_list *list;
+    const char *const *official;size_t count;
+    if(p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT){list=&p->deny_domains;official=official_deny_names;count=sizeof(official_deny_names)/sizeof(*official_deny_names);}
+    else if(p->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT){list=&p->allow_domains;official=official_allow_names;count=sizeof(official_allow_names)/sizeof(*official_allow_names);}
+    else return 0;
+    if(official_contains(official,count,name)) {
+        for(size_t i=0;i<list->count;++i)if(!strcmp(list->items[i],name))return 1;
+        return 0;
+    }
+    return nf_domain_list_match(list,name,NULL);
+}
 int nf_policy_custom_eligible(const nf_firewall_policy *p,size_t index) {
     if(!p)return 0;
     const nf_domain_list *list;

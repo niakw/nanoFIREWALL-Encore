@@ -40,7 +40,28 @@ static void check_installed_lists(const char *global_path,const char *allow_path
     printf("installed allowlist: %zu domains, %zu IP rules\n",p.allow_domains.count,p.filters.rule_count);
     nf_firewall_policy_free(&p); free(g);free(a);free(d);
 }
+static void removed_official_domain_stays_excluded(void) {
+    const char *global="[firewall]\nmode=allow_internet_except\n";
+    const char *local="[denylist]\ndomain=*playstation*\ndomain=www.playstation.com\n";
+    const char *db="# nanoFirewall domain-ip v1\ndns\tplaystation.com\t54.215.187.13/32\ndns\twww.playstation.com\t2.20.236.100/32\n";
+    nf_firewall_policy p;nf_firewall_policy_init(&p);
+    assert(parse(global,local,&p)==NF_POLICY_FILE_OK);
+    assert(!nf_policy_base_domain_selected(&p,"playstation.com"));
+    assert(nf_policy_base_domain_selected(&p,"www.playstation.com"));
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==1);
+    assert(!nf_domain_list_match(&p.base_dns_names,"playstation.com",NULL));
+    assert(nf_policy_custom_count(&p)==0);
+    nf_firewall_policy_free(&p);
+    global="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n";
+    local="[allowlist]\ndomain=*.github.com\n";
+    db="# nanoFirewall domain-ip v1\ndns\tgithub.com\t140.82.112.3/32\ndns\tapi.github.com\t140.82.112.5/32\n";
+    assert(parse(global,local,&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==1);
+    assert(nf_policy_custom_count(&p)==0);
+    nf_firewall_policy_free(&p);
+}
 int main(int argc,char **argv) {
+    removed_official_domain_stays_excluded();
     if (argc==6) check_installed_lists(argv[1],argv[2],argv[3],argv[4],argv[5]);
     else assert(argc==1);
     const char *g="[firewall]\nmode=allow_internet_except\nqualification_observe=1\ncompanion_dns_profile=nanodns4096\n";
