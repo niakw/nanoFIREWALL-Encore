@@ -1,13 +1,24 @@
 #include "../src/active_base.h"
 #include "../src/domain_ip_database.h"
 #include "../src/policy_split.h"
+#include "../src/third_party/sha256/sha256.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 static const char g[]="[firewall]\nmode=allow_internet_except\n";
 static const char list[]="[denylist]\ndomain=a.example\ndomain=b.example\n";
 static const char db[]="# nanoFirewall domain-ip v1\ndns\ta.example\t8.8.8.8/32\ndns\tb.example\t8.8.8.9/32\ndns\toutside.example\t9.9.9.9/32\n";
+static void sha_vectors(void){
+    static const unsigned char expected[32]={
+        0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,
+        0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
+    SHA256_CTX ctx;unsigned char digest[32];
+    sha256_init(&ctx);sha256_update(&ctx,(const BYTE *)"a",1);
+    sha256_update(&ctx,(const BYTE *)"bc",2);sha256_final(&ctx,digest);
+    assert(!memcmp(expected,digest,32));
+}
 int main(void){
+    sha_vectors();
     nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);
     assert(nf_policy_parse_split(g,strlen(g),list,strlen(list),&a)==NF_POLICY_FILE_OK);
     assert(nf_domain_ip_apply(&a,db,strlen(db))==0&&a.filters.rule_count==1);
