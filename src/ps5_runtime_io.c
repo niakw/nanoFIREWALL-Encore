@@ -264,8 +264,8 @@ static int custom_valid_until(const nf_firewall_policy *p,const nf_dynamic_ipset
 }
 int nf_ps5_load_or_prepare_active_table(
     const nf_firewall_policy *p,uint64_t wall,uint64_t mono,
-    const nf_dynamic_ipset *custom,nf_cidr **entries,size_t *count,nf_action *action) {
-    if(!p||!custom||!entries||!count||!action||runtime_dir_is_safe()!=0||
+    nf_cidr **entries,size_t *count,nf_action *action) {
+    if(!p||!entries||!count||!action||runtime_dir_is_safe()!=0||
        !p->domain_database_loaded||
        (p->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT&&
         p->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT))
@@ -293,14 +293,24 @@ int nf_ps5_load_or_prepare_active_table(
     }
     free(ready);ready=NULL;
 
+    nf_dynamic_ipset source_set;nf_dynamic_ipset_init(&source_set);
+    if(custom_present&&nf_custom_ip_load(
+           p,custom_bytes,custom_size,wall,mono,&source_set)!=0){
+        nf_dynamic_ipset_free(&source_set);goto done;
+    }
     nf_rule_set fixed={0};nf_cidr *built=NULL;size_t built_count=0;
     nf_action built_action=NF_ACTION_DENY;
     nf_materialize_result materialized=nf_materialize_policy_table(
-        p,NULL,NULL,0,custom,mono,&fixed,&built,&built_count,&built_action);
+        p,NULL,NULL,0,&source_set,mono,&fixed,&built,&built_count,&built_action);
     nf_rule_set_free(&fixed);
-    if(materialized!=NF_MATERIALIZE_OK)goto done;
+    if(materialized!=NF_MATERIALIZE_OK){
+        nf_dynamic_ipset_free(&source_set);goto done;
+    }
     uint64_t valid_until=0;
-    if(custom_valid_until(p,custom,wall,mono,&valid_until)!=0){free(built);goto done;}
+    if(custom_valid_until(p,&source_set,wall,mono,&valid_until)!=0){
+        nf_dynamic_ipset_free(&source_set);free(built);goto done;
+    }
+    nf_dynamic_ipset_free(&source_set);
     char *encoded=NULL;size_t encoded_size=0;
     if(nf_active_table_encode(p->runtime.mode,official,official_size,
           custom_bytes,custom_size,custom_present,wall,valid_until,

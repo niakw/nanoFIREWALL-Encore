@@ -29,7 +29,7 @@ int nf_ps5_save_base(void *,const char *,size_t);
 int nf_ps5_load_custom(const nf_firewall_policy *,uint64_t,uint64_t,nf_dynamic_ipset *);
 int nf_ps5_save_custom(const nf_firewall_policy *,uint64_t,uint64_t,const nf_dynamic_ipset *);
 int nf_ps5_load_or_prepare_active_table(
-    const nf_firewall_policy *,uint64_t,uint64_t,const nf_dynamic_ipset *,
+    const nf_firewall_policy *,uint64_t,uint64_t,
     nf_cidr **,size_t *,nf_action *);
 int nf_ps5_load_notfound(nf_mode,nf_domain_list *);
 int nf_ps5_save_notfound(nf_mode,const nf_domain_list *);

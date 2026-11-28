@@ -364,7 +364,7 @@ static int run_packet_runtime(
     if(policy->domain_database_loaded&&custom_ok){
         nf_cidr *prepared=NULL;size_t prepared_count=0;nf_action prepared_action=NF_ACTION_DENY;
         if(nf_ps5_load_or_prepare_active_table(
-                policy,startup_wall,startup_mono,&runtime.dynamic_ips,
+                policy,startup_wall,startup_mono,
                 &prepared,&prepared_count,&prepared_action)==0){
             if(nf_packet_runtime_adopt_prepared_table(
                     &runtime,&prepared,prepared_count,prepared_action)!=0){
