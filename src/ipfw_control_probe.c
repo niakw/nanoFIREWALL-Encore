@@ -7,6 +7,7 @@
 #include "ipfw_request_ps5.h"
 #include "ipfw_transaction.h"
 #include "ipfw_verify_ps5.h"
+#include "runtime_log.h"
 #include <ps5/kernel.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -22,6 +23,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#define printf nf_log_printf
+#define puts nf_log_puts
 #define ARM_PATH "/data/nanofirewall/ALLOW_IPFW_CONTROL_PROBE_1360"
 #define ARM_TEXT "I_UNDERSTAND_IPFW_CONTROL_PROBE_REQUIRES_EXTERNAL_WAN_DENY_1360\n"
 #define LOCK_PATH "/data/nanofirewall/nanofirewall.lock"
@@ -221,6 +224,11 @@ int main(void){
         puts("probe=LOCKED reason=read-only-ipfw-evidence-not-reviewed");return 3;}
     int lock_fd=-1;if(acquire_lock(&lock_fd)!=0){
         puts("probe=LOCKED reason=runtime-lock-busy-or-unavailable");return 4;}
+    if(nf_log_open("/data/nanofirewall/ipfw-control-probe.log","/data/nanofirewall/ipfw-control-probe.prev.log")!=0){
+        release_lock(&lock_fd);return 22;
+    }
+    if(atexit(nf_log_close)!=0){nf_log_close();release_lock(&lock_fd);return 23;}
+    puts("nanoFirewall-Encore manual disabled-set control probe; no global activation");
     int fd=socket(AF_INET,SOCK_RAW,IPPROTO_RAW);
     if(fd<0){release_lock(&lock_fd);return 5;}
     if(!required_handlers_present(fd)){puts("probe=LOCKED reason=required-ipfw3-handlers-not-present");

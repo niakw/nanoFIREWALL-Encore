@@ -36,6 +36,9 @@ void nf_ps5_probe_snapshot_readonly(nf_ps5_snapshot_source *source);
 /* runtime-core collector callback */
 int nf_ps5_collect_snapshot(void *ctx, nf_runtime_snapshot *snapshot);
 
+/* Current-context local scope; env intentionally not certified. */
+int nf_ps5_collect_packet_scope(void *ctx,nf_runtime_snapshot *snapshot);
+
 /* default-route backend verification callback */
 int nf_ps5_verify_route_isolation(void *ctx);
 

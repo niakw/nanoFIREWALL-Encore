@@ -244,15 +244,15 @@ void nf_ps5_probe_snapshot_readonly(nf_ps5_snapshot_source *source) {
     nf_log_printf("[nanofirewall] address-inventory result=%d count=%zu\n",ar,source->address_count);
     uint32_t fibs=0;
     if(routing_domain_count(&fibs)!=0)
-        nf_log_puts("[nanofirewall] fib-count=UNKNOWN; diagnostic only, enforcement remains refused");
+        nf_log_puts("[nanofirewall] fib-count=UNKNOWN; strict route isolation unavailable; packet filtering separately qualified");
 }
-int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
+static int collect_snapshot_impl(void *opaque,nf_runtime_snapshot *snapshot,int packet_scope) {
     nf_ps5_snapshot_source *source = opaque;
     if (!source || !snapshot)
         return -1;
 
     uint32_t fibs = 0;
-    if (routing_domain_count(&fibs) != 0)
+    if (!packet_scope && routing_domain_count(&fibs) != 0)
         return snapshot_error("net.fibs", errno);
 
     memset(source->routes, 0, sizeof(source->routes));
@@ -264,10 +264,10 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     source->address_count = 0;
     source->trusted_count = 0;
 
-    if (fibs == 1) {
-        if (collect_family(source, AF_INET, 0, &source->route_count, 1, 0) != 0)
+    if (packet_scope || fibs == 1) {
+        if (collect_family(source, AF_INET, 0, &source->route_count, !packet_scope, 0) != 0)
             return snapshot_error("PF_ROUTE IPv4", errno);
-        if (collect_family(source, AF_INET6, 0, &source->route_count, 1, 0) != 0)
+        if (collect_family(source, AF_INET6, 0, &source->route_count, !packet_scope, 0) != 0)
             return snapshot_error("PF_ROUTE IPv6", errno);
     }
 
@@ -281,7 +281,15 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     if (addr_result != NF_ADDR_OK)
         return snapshot_error("interface-addresses", (int)addr_result);
 
-    int prepared = nf_prepare_snapshot(
+    memset(&source->environment,0,sizeof(source->environment));
+    int prepared;
+    if(packet_scope) {
+        /* Current routing context supplies local scope evidence only. No
+         * single-FIB assumption or route-isolation certification. */
+        prepared=nf_prepare_local_scope(source->routes,source->details,source->route_count,
+            source->interfaces,source->interface_count,source->trusted_route_ifindices,
+            source->trusted_count,source->addresses,source->address_count);
+    } else prepared = nf_prepare_snapshot(
             source->routes,
             source->details,
             source->route_count,
@@ -301,6 +309,13 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     snapshot->routes = source->routes;
     snapshot->route_count = source->route_count;
     return 0;
+}
+
+int nf_ps5_collect_snapshot(void *opaque,nf_runtime_snapshot *snapshot) {
+    return collect_snapshot_impl(opaque,snapshot,0);
+}
+int nf_ps5_collect_packet_scope(void *opaque,nf_runtime_snapshot *snapshot) {
+    return collect_snapshot_impl(opaque,snapshot,1);
 }
 
 int nf_ps5_verify_route_isolation(void *opaque) {

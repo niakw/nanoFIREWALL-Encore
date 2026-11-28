@@ -3,7 +3,7 @@
 #include "local_scope.h"
 #include <stdlib.h>
 
-nf_prepare_result nf_prepare_snapshot(
+nf_prepare_result nf_prepare_local_scope(
     nf_route *routes,
     nf_route_network_detail *details,
     size_t route_count,
@@ -12,10 +12,8 @@ nf_prepare_result nf_prepare_snapshot(
     const uint32_t *trusted_route_ifindices,
     size_t trusted_count,
     const nf_interface_address_record *addresses,
-    size_t address_count,
-    uint32_t routing_domain_count,
-    nf_environment *environment) {
-    if (!environment || (!routes && route_count) || (!details && route_count) ||
+    size_t address_count) {
+    if ((!routes && route_count) || (!details && route_count) ||
         (!interfaces && interface_count) ||
         (!trusted_route_ifindices && trusted_count) ||
         (!addresses && address_count))
@@ -49,6 +47,19 @@ nf_prepare_result nf_prepare_snapshot(
     if (scoped != NF_SCOPE_OK)
         return NF_PREPARE_SCOPE_APPLY_FAILED;
 
+    return NF_PREPARE_OK;
+}
+
+nf_prepare_result nf_prepare_snapshot(
+    nf_route *routes, nf_route_network_detail *details, size_t route_count,
+    const nf_interface_meta *interfaces, size_t interface_count,
+    const uint32_t *trusted_route_ifindices, size_t trusted_count,
+    const nf_interface_address_record *addresses, size_t address_count,
+    uint32_t routing_domain_count, nf_environment *environment) {
+    if(!environment)return NF_PREPARE_BAD_INPUT;
+    nf_prepare_result local=nf_prepare_local_scope(routes,details,route_count,
+        interfaces,interface_count,trusted_route_ifindices,trusted_count,addresses,address_count);
+    if(local!=NF_PREPARE_OK)return local;
     nf_env_build_result env = nf_build_environment(
         routes, route_count,
         addresses, address_count,

@@ -58,3 +58,6 @@ Startup: load selected INI and base, rematch valid custom cache, compile and ver
 
 ## Limitations
 Shared CDN IPs may cause collateral denies or overbroad allows; IP filtering cannot distinguish hostnames sharing an address. Unknown wildcard names and unobserved addresses are not guaranteed covered. Weekly DNS observations can become stale; custom TTL cache is not a guarantee of exhaustive resolution. Return traffic, capacity, lifecycle and TLS negative tests require hardware qualification. No kernel patch or unqualified autoload.
+
+### Routing-domain separation
+Packet IPFW scope uses current-context PF_ROUTE and verified interface-address evidence. It does not assert a complete FIB inventory; the route-removal backend still requires a known single FIB. Unknown net.fibs does not by itself prevent IPFW scope preparation. Actual hook coverage and policy enforcement remain hardware qualification requirements.

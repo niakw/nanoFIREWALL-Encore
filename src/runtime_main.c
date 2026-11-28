@@ -86,7 +86,7 @@ static int collect_packet_wrapper(void *opaque,
     app_context *app = opaque;
     nf_runtime_snapshot route_snapshot;
     memset(&route_snapshot, 0, sizeof(route_snapshot));
-    if (nf_ps5_collect_snapshot(&app->snapshot, &route_snapshot) != 0)
+    if (nf_ps5_collect_packet_scope(&app->snapshot, &route_snapshot) != 0)
         return -1;
     snapshot->routes = route_snapshot.routes;
     snapshot->details = app->snapshot.details;
@@ -462,6 +462,26 @@ static int run_packet_runtime(
     return exit_code;
 }
 
+static int run_observe_runtime(app_context *app,const nf_firewall_policy *policy) {
+    uint64_t sequence=0;int last=-2;
+    while(g_running) {
+        nf_runtime_snapshot snapshot;
+        int rc=nf_ps5_collect_packet_scope(&app->snapshot,&snapshot);
+        ++sequence;
+        if(rc!=last||sequence%40==0) {
+            if(rc==0)printf("[nanofirewall] packet-scope=OK routes=%zu interfaces=%zu addresses=%zu; full-FIB inventory not certified\n",
+                snapshot.route_count,app->snapshot.interface_count,app->snapshot.address_count);
+            else printf("[nanofirewall] packet-scope=FAILED errno=%d\n",errno);
+            printf("[nanofirewall] backend=ipfw-observe state=OBSERVE runtime=%s sequence=%llu\n",
+                rc==0?"OBSERVE":"SNAPSHOT_FAILED",(unsigned long long)sequence);
+        }
+        last=rc;
+        if(nf_ps5_publish_status_kind(&app->status,NF_STATE_OBSERVE,NF_STATUS_POLICY_NONE,sequence)!=0)
+            nf_ps5_status_remove(&app->status);
+        sleep_ms(policy->runtime.reconcile_ms);
+    }
+    return 0;
+}
 static int run_route_runtime(
     app_context *app,
     const nf_firewall_policy *policy,
@@ -654,8 +674,7 @@ int main(void) {
         firmware.major, firmware.minor);
 
     if (policy.runtime.mode == NF_MODE_OBSERVE) {
-        exit_code = run_route_runtime(
-            &app, &policy, &firmware);
+        exit_code = run_observe_runtime(&app,&policy);
     } else if (policy.runtime.mode == NF_MODE_NO_INTERNET) {
         /*
          * Prefer the complete packet firewall when qualified. Route

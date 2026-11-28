@@ -49,11 +49,11 @@ $(IPFW_PROBE_ELF): src/ipfw_probe.c src/ipfw_dump.c
 $(IPFW_CONTROL_PROBE_ELF): src/ipfw_control_probe.c \
 		src/ipfw_control_probe_profile.c src/ipfw_request_ps5.c \
 		src/ipfw_encode_ps5.c src/ipfw_verify_ps5.c src/ipfw_dump.c \
-		src/firmware.c
+		src/runtime_log.c src/firmware.c
 	$(CC) $(CFLAGS) -o $@ src/ipfw_control_probe.c \
 		src/ipfw_control_probe_profile.c src/ipfw_request_ps5.c \
 		src/ipfw_encode_ps5.c src/ipfw_verify_ps5.c src/ipfw_dump.c \
-		src/firmware.c
+		src/runtime_log.c src/firmware.c
 
 clean:
 	rm -f $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) \

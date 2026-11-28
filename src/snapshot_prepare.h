@@ -21,6 +21,12 @@ typedef enum {
  * Mutates routes only by applying trust/local-scope flags. Address bytes stay
  * in caller-owned private evidence and are never copied into nf_route.
  */
+/* Scope evidence only: does not assert complete routing-domain inventory. */
+nf_prepare_result nf_prepare_local_scope(
+    nf_route *, nf_route_network_detail *, size_t,
+    const nf_interface_meta *, size_t, const uint32_t *, size_t,
+    const nf_interface_address_record *, size_t);
+
 nf_prepare_result nf_prepare_snapshot(
     nf_route *routes,
     nf_route_network_detail *details,

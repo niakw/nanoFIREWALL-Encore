@@ -31,6 +31,9 @@ static void valid_dual_stack_pipeline(void) {
     memcpy(addresses[1].address,a6,16);
 
     nf_environment env;
+    assert(nf_prepare_local_scope(routes,details,4,&meta,1,&trusted,1,addresses,2)==NF_PREPARE_OK);
+    assert(routes[0].local_scope_verified&&routes[2].local_scope_verified);
+    assert(nf_prepare_snapshot(routes,details,4,&meta,1,&trusted,1,addresses,2,0,&env)==NF_PREPARE_ENVIRONMENT_FAILED);
     assert(nf_prepare_snapshot(routes,details,4,&meta,1,&trusted,1,
                                addresses,2,1,&env)==NF_PREPARE_OK);
     assert(routes[0].trusted_lan && routes[0].local_scope_verified);

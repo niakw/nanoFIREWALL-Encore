@@ -21,7 +21,7 @@ Require:
 - no address/gateway bytes are logged;
 - clean exit/shutdown.
 
-Failure stops qualification.
+Failure stops route-isolation qualification; IPFW control and packet qualification are independent.
 
 ## Stage 2 — read-only native + IPFW calibration
 
@@ -48,7 +48,7 @@ No mutation occurs in this stage.
 
 User console log 08:22:25–08:26:27 UTC: firmware 13.60 raw 0x13600007; denylist parse OK; 1719 selectors and 1457 matched IP rules, no lookup; OBSERVE only, 840+ status ticks. Read-only IPFW sysctls enable and one_pass readable, verbose ENOENT; /dev/pf absent; legacy GET success 56 bytes; IPFW3 SOPT codes 34 entries, object size 16, XGET/XADD/XDEL/SET_SWAP/SET_ENABLE present. The initial ENOMEM size probe is expected negotiation. Actual enable value, handler version/direction, static XGET parser, reserved set occupancy and packet effects remain unproven. net.fibs returns ENOENT; no route snapshot was acquired. Missing sysctl is NOT evidence of one FIB. New read-only probe inventories alternate names and both 6/7-element route MIBs independently; results are diagnostic only and must not bypass the mutation gate. No hardware capabilities/evidence IDs unlocked.
 
-## Stage 3 — locked one-shot control-plane qualification
+## Stage 3 — one-shot control-plane qualification
 
 Only after Stage 2 is reviewed in source control, keep external WAN denial active and create the exact arm token for each manual probe.
 
@@ -62,7 +62,7 @@ It must delete and exactly restore IPv4, then IPv6, proving effects independentl
 
 Run `nanofirewall-ipfw-control-probe-locked.elf`.
 
-The checked-in profile is disabled and must remain so until Stage 2 IPFW evidence has been reviewed. The probe:
+The separate manual profile is now enabled following reviewed Stage 2 evidence on 2026-11-28. Production stays locked. The manual test requires the global IPv4 IPFW enable to be zero and the single reserved default rule baseline. The probe:
 
 1. verifies exact firmware 13.60 and acquires the resident singleton lock;
 2. requires reserved IPFW sets 29/30 to be empty;
@@ -72,7 +72,7 @@ The checked-in profile is disabled and must remain so until Stage 2 IPFW evidenc
 6. installs a two-rule IPv4/IPv6 synthetic batch into disabled staging set 29;
 7. verifies the exact binary rule representation from a fresh XGET dump;
 8. swaps 29 ↔ 30 and back, verifying each result;
-9. deletes the synthetic rules and verifies both sets are empty;
+9. deletes only the owned staging set and verifies both sets are empty;
 10. exercises enable/disable only while both sets are empty;
 11. restores and verifies the exact original set-enable mask.
 
@@ -192,3 +192,6 @@ Packaging, CI, generated IP intelligence and source review never self-certify ha
 
 ## Hardware evidence — 2026-11-28 08:59:57 UTC (0643cbb)
 Main thread label syscall succeeds, PID 111. XGET static/counters reproduce previous results, global enable remains zero. Two IPv4 and four IPv6 records fail BAD_NETMASK for both MIB variants, flags 0x401 (RTF_UP|RTF_LLDATA), addrs 0x13 (DST|GATEWAY|IFP), AF_LINK gateway and IFP length 56, no netmask. Pinned SDK net/route.h defines RTF_LLDATA/RTF_LLINFO=0x400. Classify this precise shape as OTHER, not CONNECTED; no trusted prefix, no route mutation, strict route fallback still refuses OTHER. Synthetic IPv4/IPv6 regression fixtures added. Hardware parsing after fix remains to be verified. FIB count remains unknown; do not synthesize one FIB. Rejection journal is OBSERVE only, no packet effects tested.
+
+## FIB separation (2026-11-28)
+IPFW packet matching operates on packets rather than removing default routes. The native packet collector now uses the demonstrated six-element PF_ROUTE MIB for the current context, then proves local scope against actual interface addresses; it does not require or fabricate net.fibs. The strict route-removal collector retains its original complete FIB gate and refuses unknown count. OBSERVE reports packet-scope status with no policy assurance, not route-isolation success. This does not establish IPFW hook coverage for every routing domain; IPv4/IPv6 effects and bypass testing remain mandatory. The manual control probe writes ipfw-control-probe.log only after obtaining the singleton lock; no global enable mutation, no automatic launch. Use only under external WAN denial.
