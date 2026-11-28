@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 import urllib.parse
 import urllib.request
+import time
 from datetime import datetime, timezone
 def resolver_count(resolvers):
     # UDP/HTTPS/ECS variants at the same provider are not independent votes.
@@ -32,10 +33,21 @@ SOURCEAPP = "nanoFirewallEncore"
 USER_AGENT = "nanoFirewall-Encore-ip-intel/1"
 RIPE = "https://stat.ripe.net/data"
 
-def fetch_json(url: str, timeout: float = 20.0) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.load(response)
+def fetch_json(url: str, timeout: float = 20.0, attempts: int = 3) -> dict:
+    if attempts < 1:
+        raise ValueError("attempts must be positive")
+    last = None
+    for attempt in range(attempts):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                return json.load(response)
+        except (OSError, TimeoutError, ValueError) as exc:
+            last = exc
+            if attempt + 1 < attempts:
+                time.sleep(1.0 + attempt)
+    assert last is not None
+    raise last
 
 def ripe_url(endpoint: str, **params: object) -> str:
     params["sourceapp"] = SOURCEAPP

@@ -29,6 +29,10 @@ domain=api.playstation.com
         self.assertEqual(intel.add_priority_domains(result, ["playstation.com"]), result)
         self.assertEqual(intel.add_priority_domains("[denylist]\ndomain=example.com\n", ["playstation.com"]), "[denylist]\ndomain=example.com\n")
 
+    def test_fetch_json_rejects_zero_attempts(self):
+        with self.assertRaises(ValueError):
+            intel.fetch_json("https://example.invalid", attempts=0)
+
     def test_prefix_requires_global_canonical_network(self):
         self.assertEqual(intel.normalized_prefix("160.33.55.0/24"),
                          "160.33.55.0/24")
