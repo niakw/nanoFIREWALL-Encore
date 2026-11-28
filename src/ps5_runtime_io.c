@@ -180,24 +180,44 @@ static int load_or_prepare_official(nf_firewall_policy *p,const char *list,size_
     return 0;
 }
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
-    if (!path || !policy || runtime_dir_is_safe()!=0) return -1;
+    if (!path || !policy || runtime_dir_is_safe()!=0) {
+        nf_log_puts("[nanofirewall] ERROR stage=config reason=invalid-runtime-directory-or-arguments; no policy loaded");
+        return -1;
+    }
     char *global=NULL,*list=NULL;
     size_t global_size=0,list_size=0;
-    if (read_policy_bytes(path,&global,&global_size)!=0) return -1;
+    if (read_policy_bytes(path,&global,&global_size)!=0) {
+        int saved=errno;
+        nf_log_printf("[nanofirewall] ERROR stage=config file=%s reason=read-failed errno=%d (%s)\n",
+                      path,saved,strerror(saved));
+        return -1;
+    }
+    nf_log_printf("[nanofirewall] INFO stage=config file=%s bytes=%zu\n",path,global_size);
     nf_firewall_policy initial;
     nf_firewall_policy_init(&initial);
     nf_policy_file_result result=nf_firewall_policy_parse(global,global_size,&initial);
     if (result!=NF_POLICY_FILE_OK) {
-        nf_log_printf("[nanofirewall] global-config=%s\n",nf_policy_file_result_name(result));
+        nf_log_printf("[nanofirewall] ERROR stage=config file=%s parser=%s; no rules applied\n",
+                      path,nf_policy_file_result_name(result));
+        if (result==NF_POLICY_FILE_STRICT_WITHOUT_LAN)
+            nf_log_puts("[nanofirewall] ERROR default-deny mode requires a real trusted_interface entry in [firewall]; commented entries are ignored. No LAN interface is assumed. Other backend qualification checks have not run.");
         nf_firewall_policy_free(&initial); free(global); return -1;
     }
     const char *filename=nf_policy_list_filename(initial.runtime.mode);
+    nf_log_printf("[nanofirewall] INFO stage=config parsed=OK mode=%d trusted-interfaces=%zu reconcile-ms=%u\n",
+                  (int)initial.runtime.mode,initial.runtime.trusted_interface_count,
+                  (unsigned)initial.runtime.reconcile_ms);
+    for(size_t i=0;i<initial.runtime.trusted_interface_count;++i)
+        nf_log_printf("[nanofirewall] INFO stage=config trusted-interface[%zu]=%s (not yet verified)\n",
+                      i,initial.runtime.trusted_interfaces[i]);
     nf_firewall_policy_free(&initial);
     if (filename) {
         char full[256];
         int n=snprintf(full,sizeof(full),"%s/%s",NF_PS5_RUNTIME_DIR,filename);
         if (n<0 || (size_t)n>=sizeof(full) || read_policy_bytes(full,&list,&list_size)!=0) {
-            nf_log_printf("[nanofirewall] selected-list=%s unavailable\n",filename);
+            int saved=errno;
+            nf_log_printf("[nanofirewall] ERROR stage=list file=%s reason=unavailable errno=%d (%s); no rules applied\n",
+                          filename,saved,strerror(saved));
             free(global); return -1;
         }
     }
@@ -211,7 +231,9 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
         const char *db=deny?NF_PS5_RUNTIME_DIR "/deny-ip.db":NF_PS5_RUNTIME_DIR "/allow-ip.db";
         char *bytes=NULL;size_t size=0;
         if (read_policy_bytes(db,&bytes,&size)!=0) {
-            nf_log_printf("[nanofirewall] base database missing: %s\n",db);
+            int saved=errno;
+            nf_log_printf("[nanofirewall] ERROR stage=database file=%s reason=read-failed errno=%d (%s); no rules applied\n",
+                          db,saved,strerror(saved));
             nf_firewall_policy_free(policy);free(list);return -1;
         }
         int applied=load_or_prepare_official(policy,list,list_size,bytes,size);
