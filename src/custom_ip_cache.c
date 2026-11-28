@@ -104,3 +104,41 @@ int nf_custom_ip_render(const nf_firewall_policy *p,const nf_dynamic_ipset *set,
 fail:
     free(buf);return -1;
 }
+
+/* Negative results are a separate, persistent exact-name inventory.
+ * Never mistake a wildcard, malformed row, or partial file for a valid cache. */
+int nf_custom_notfound_parse(const char *data,size_t size,nf_domain_list *out) {
+    size_t pos=sizeof(NF_CUSTOM_NOTFOUND_HEADER)-1u;
+    if(!data||!out||size<pos||size>NF_CUSTOM_IP_LIMIT||memchr(data,0,size)||
+       memcmp(data,NF_CUSTOM_NOTFOUND_HEADER,pos))return -1;
+    nf_domain_list candidate={0};
+    while(pos<size){
+        size_t start=pos;
+        while(pos<size&&data[pos]!='\n')++pos;
+        size_t n=pos-start;
+        if(pos==size||!n||n>NF_DOMAIN_PATTERN_MAX)goto fail;
+        char name[NF_DOMAIN_PATTERN_MAX+1u];
+        memcpy(name,data+start,n);name[n]=0;++pos;
+        if(strchr(name,'*')||nf_domain_list_add(&candidate,name)!=NF_DOMAIN_OK)goto fail;
+    }
+    nf_domain_list_free(out);*out=candidate;return 0;
+fail:
+    nf_domain_list_free(&candidate);return -1;
+}
+int nf_custom_notfound_render(const nf_domain_list *list,char **out,size_t *size) {
+    if(!list||!out||!size)return -1;
+    size_t n=sizeof(NF_CUSTOM_NOTFOUND_HEADER)-1u;
+    for(size_t i=0;i<list->count;++i){
+        size_t len=strlen(list->items[i]);
+        if(!len||strchr(list->items[i],'*')||len+1u>NF_CUSTOM_IP_LIMIT-n)return -1;
+        n+=len+1u;
+    }
+    char *buf=malloc(n);if(!buf)return -1;
+    size_t pos=sizeof(NF_CUSTOM_NOTFOUND_HEADER)-1u;
+    memcpy(buf,NF_CUSTOM_NOTFOUND_HEADER,pos);
+    for(size_t i=0;i<list->count;++i){
+        size_t len=strlen(list->items[i]);memcpy(buf+pos,list->items[i],len);
+        pos+=len;buf[pos++]='\n';
+    }
+    *out=buf;*size=n;return 0;
+}

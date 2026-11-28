@@ -11,6 +11,14 @@ static int official_contains(const char *const *names,size_t count,const char *n
     while(lo<hi){size_t mid=lo+(hi-lo)/2;int cmp=strcmp(names[mid],name);if(cmp<0)lo=mid+1;else hi=mid;}
     return lo<count&&!strcmp(names[lo],name);
 }
+/* Immutable shipped inventory includes exact names AND wildcard ownership.
+ * A missing IP row is never permission to resolve an official name locally. */
+static int official_owns(const char *const *names,size_t count,const char *name) {
+    if(official_contains(names,count,name))return 1;
+    for(size_t i=0;i<count;++i)
+        if(strchr(names[i],'*')&&nf_domain_pattern_match(names[i],name))return 1;
+    return 0;
+}
 /* A removed exact shipped selector remains excluded even if a broader
  * shipped wildcard is still selected. Other DB names follow wildcard
  * matching normally. The INI is the persistent source of local exceptions. */
@@ -36,7 +44,7 @@ int nf_policy_custom_eligible(const nf_firewall_policy *p,size_t index) {
     else return 0;
     if(index>=list->count)return 0;
     const char *name=list->items[index];
-    return !strchr(name,'*')&&!official_contains(official,count,name)&&!nf_domain_list_match(&p->base_dns_names,name,NULL);
+    return !strchr(name,'*')&&!official_owns(official,count,name)&&!nf_domain_list_match(&p->base_dns_names,name,NULL);
 }
 size_t nf_policy_custom_count(const nf_firewall_policy *p) {
     if(!p)return 0;

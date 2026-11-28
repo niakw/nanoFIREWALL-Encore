@@ -146,6 +146,11 @@ static int star_match(const char *pattern, const char *value) {
     return *pattern == '\0';
 }
 
+int nf_domain_pattern_match(const char *pattern,const char *domain) {
+    char normalized[NF_DOMAIN_PATTERN_MAX + 1u];
+    return pattern && normalize_domain_name(domain,normalized) && star_match(pattern,normalized);
+}
+
 int nf_domain_list_match(const nf_domain_list *list,
                          const char *domain,
                          size_t *matched_index) {

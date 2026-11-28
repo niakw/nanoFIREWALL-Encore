@@ -32,7 +32,32 @@ static void official_names_are_never_custom(void) {
     assert(nf_policy_custom_count(&p)==1&&!nf_policy_custom_eligible(&p,0)&&!nf_policy_custom_eligible(&p,1));
     nf_firewall_policy_free(&p);
 }
+static void wildcard_official_ownership_and_negative_cache(void) {
+    nf_firewall_policy p;nf_firewall_policy_init(&p);
+    const char *g="[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=unlisted.playstation.co.jp\ndomain=playstation-new.example\ndomain=user-extra.example\n";
+    assert(nf_firewall_policy_parse(g,strlen(g),&p)==NF_POLICY_FILE_OK);
+    assert(!nf_policy_custom_eligible(&p,0)&&!nf_policy_custom_eligible(&p,1));
+    assert(nf_policy_custom_eligible(&p,2)&&nf_policy_custom_count(&p)==1);
+    nf_firewall_policy_free(&p);
+    const char *a="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n[allowlist]\ndomain=unlisted.github.com\ndomain=user-extra.example\n";
+    assert(nf_firewall_policy_parse(a,strlen(a),&p)==NF_POLICY_FILE_OK);
+    assert(!nf_policy_custom_eligible(&p,0)&&nf_policy_custom_eligible(&p,1));
+    nf_firewall_policy_free(&p);
+    nf_domain_list negative={0};
+    const char *input=NF_CUSTOM_NOTFOUND_HEADER "unknown.example\nother.example\n";
+    assert(nf_custom_notfound_parse(input,strlen(input),&negative)==0);
+    assert(negative.count==2&&nf_domain_list_match(&negative,"unknown.example",NULL));
+    assert(!nf_domain_list_match(&negative,"new.unknown.example",NULL));
+    char *out=NULL;size_t size=0;
+    assert(nf_custom_notfound_render(&negative,&out,&size)==0);
+    assert(size==strlen(input)&&!memcmp(out,input,size));free(out);
+    const char *bad=NF_CUSTOM_NOTFOUND_HEADER "*.example\n";
+    assert(nf_custom_notfound_parse(bad,strlen(bad),&negative)!=0&&negative.count==2);
+    assert(nf_custom_notfound_parse(input,strlen(input)-1,&negative)!=0&&negative.count==2);
+    nf_domain_list_free(&negative);
+}
 int main(void){
+    wildcard_official_ownership_and_negative_cache();
     official_names_are_never_custom();
     const char *g="[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=example.com\n";
     nf_firewall_policy p;nf_firewall_policy_init(&p);

@@ -10,7 +10,7 @@ def render():
     for symbol,path in PROFILES.items():
         names={line.strip()[7:].strip().lower() for line in (ROOT/"profiles"/path).read_text().splitlines() if line.strip().startswith("domain=")}
         out.append("static const char *const "+symbol+"[] = {\n")
-        out.extend("    "+json.dumps(n)+",\n" for n in sorted(names) if "*" not in n)
+        out.extend("    "+json.dumps(n)+",\n" for n in sorted(names))
         out.append("};\n")
     return "".join(out)
 if __name__=="__main__":

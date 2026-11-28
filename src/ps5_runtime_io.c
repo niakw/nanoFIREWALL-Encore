@@ -221,6 +221,46 @@ int nf_ps5_save_custom(const nf_firewall_policy *p,uint64_t wall,uint64_t mono,c
     return rc;
 }
 
+static const char *notfound_path(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-custom-notfound.db":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-custom-notfound.db":NULL;
+}
+int nf_ps5_load_notfound(nf_mode mode,nf_domain_list *out) {
+    const char *path=notfound_path(mode);
+    struct stat st;
+    if(!path||!out||runtime_dir_is_safe()!=0)return -1;
+    if(lstat(path,&st)!=0)return errno==ENOENT?0:-1;
+    if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+    char *data=NULL;size_t size=0;
+    if(read_policy_bytes(path,&data,&size)!=0)return -1;
+    int rc=nf_custom_notfound_parse(data,size,out);free(data);return rc;
+}
+int nf_ps5_save_notfound(nf_mode mode,const nf_domain_list *list) {
+    const char *path=notfound_path(mode);
+    if(!path||!list||!list->count||runtime_dir_is_safe()!=0)return -1;
+    struct stat st;
+    int exists=lstat(path,&st)==0;
+    if(exists?(!S_ISREG(st.st_mode)||st.st_nlink!=1):errno!=ENOENT)return -1;
+    char *data=NULL;size_t size=0;
+    if(nf_custom_notfound_render(list,&data,&size)!=0)return -1;
+    if(exists){
+        char *old=NULL;size_t old_size=0;
+        if(read_policy_bytes(path,&old,&old_size)!=0){free(data);return -1;}
+        int same=old_size==size&&!memcmp(old,data,size);
+        free(old);if(same){free(data);return 0;}
+    }
+    char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.tmp.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp)){free(data);return -1;}
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0){free(data);return -1;}
+    int rc=write_all(fd,(const uint8_t *)data,size);free(data);
+    if(rc==0)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(rc==0)rc=rename(tmp,path);
+    if(rc!=0)unlink(tmp);
+    return rc;
+}
+
 int nf_ps5_lock_acquire(const char *path, int *fd_out) {
     if (!path || !fd_out || runtime_dir_is_safe() != 0)
         return -1;

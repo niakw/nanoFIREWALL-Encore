@@ -39,6 +39,9 @@ int nf_domain_list_match(const nf_domain_list *list,
                          const char *domain,
                          size_t *matched_index);
 
+/* Match a single normalized pattern with the same semantics as list matching. */
+int nf_domain_pattern_match(const char *pattern,const char *domain);
+
 const char *nf_domain_result_name(nf_domain_result result);
 
 #endif
