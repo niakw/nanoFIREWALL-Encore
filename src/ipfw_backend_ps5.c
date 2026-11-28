@@ -206,7 +206,13 @@ static int tx_set_state(void *opaque,
         return -1;
     int rc = execute_range_request(backend, request, request_size);
     memset(request, 0, sizeof(request));
-    return rc;
+    if(rc!=0)return rc;
+    nf_ipfw_tx_snapshot snapshot;
+    if(tx_snapshot(backend,&snapshot)!=0||(snapshot.enabled_mask&disable_mask)!=0||
+       (snapshot.enabled_mask&enable_mask)!=enable_mask){
+        nf_log_puts("[nanofirewall] set-enable-readback=FAILED");return -1;
+    }
+    return 0;
 }
 
 static int tx_add_plan(void *opaque,
@@ -293,7 +299,7 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     const nf_ipfw_qualification_profile *qualification,
     uint16_t firmware_major,
     uint16_t firmware_minor) {
-    if (!backend ||
+    if (!backend || !qualification ||
         (!nf_ipfw_qualification_allows_runtime(
             qualification, firmware_major, firmware_minor)&&
          !nf_ipfw_allows_manual_resident(firmware_major,firmware_minor)))

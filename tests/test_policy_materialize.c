@@ -86,6 +86,9 @@ static void dynamic_domain_ips_are_denied_only_while_live(void) {
     nf_flow f={0};f.direction=NF_DIR_OUT;f.family=NF_RULE_AF_IPV4;
     f.protocol=NF_PROTO_TCP;memcpy(f.destination,addresses[0],4);
     assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+    f.direction=NF_DIR_IN;
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    f.direction=NF_DIR_OUT;
     nf_rule_set_free(&out);
 
     assert(nf_materialize_policy(&p,NULL,NULL,0,&set,62000,&out)==

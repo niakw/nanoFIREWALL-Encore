@@ -149,7 +149,8 @@ nf_ipfw_tx_result nf_ipfw_tx_restore(
     int snap=backend->snapshot(backend->ctx,&snapshot);
     if(a!=0||s!=0||st!=0||snap!=0||
        snapshot.active_rule_count!=0||
-       snapshot.staging_rule_count!=0) {
+       snapshot.staging_rule_count!=0||
+       ((snapshot.enabled_mask^session->original_enabled_mask)&(set_bit(NF_IPFW_STAGING_SET)|set_bit(NF_IPFW_ACTIVE_SET)))!=0) {
         session->recovery_compromised=1;
         session->state=NF_IPFW_TX_DEGRADED;
         return NF_IPFW_TX_COMPROMISED;

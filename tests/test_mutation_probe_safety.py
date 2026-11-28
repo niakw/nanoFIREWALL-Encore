@@ -34,7 +34,7 @@ class MutationProbeSafetyTests(unittest.TestCase):
     def test_readonly_probes_remain_separate(self):
         workflow = (ROOT / ".github" / "workflows" / "diagnostic.yml").read_text()
         self.assertIn("read-only-firmware-probes-not-for-autoload", workflow)
-        self.assertIn("mutation-locked-runtime-candidate-not-for-autoload", workflow)
+        self.assertIn("manual-active-runtime-candidate-not-for-autoload", workflow)
 
     def test_runtime_and_sony_constructor_both_gate_live_mutators(self):
         runtime = (ROOT / "src" / "runtime_main.c").read_text()

@@ -352,8 +352,8 @@ static int run_packet_runtime(
     if(result==NF_PACKET_RUNTIME_OK){
         if(nf_ipfw_backend_ps5_activate(&backend)!=0)result=NF_PACKET_RUNTIME_APPLY_FAILED;
         else {
-            printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK rules=%zu; packet effects pending hardware test\n",runtime.active_plan.count);
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
+            if(result==NF_PACKET_RUNTIME_OK)printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK rules=%zu; packet effects pending hardware test\n",runtime.active_plan.count);
         }
     }
     (void)publish_packet_status(app, result, &runtime, sequence++);
@@ -446,8 +446,10 @@ static int run_packet_runtime(
     }
     int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
     if(nf_ipfw_backend_ps5_deactivate(&backend)!=0){
-        puts("[nanofirewall] ipfw-global-restore=FAILED; reboot required if recovery is not possible");
-        exit_code=16;
+        puts("[nanofirewall] ipfw-global-restore=FAILED; retaining managed rules to avoid exposing unknown default rule; reboot required");
+        nf_packet_runtime_fini(&runtime);
+        nf_ipfw_backend_ps5_close(&backend);
+        return 16;
     }
     nf_packet_runtime_result restored =
         nf_packet_runtime_restore(&runtime);
