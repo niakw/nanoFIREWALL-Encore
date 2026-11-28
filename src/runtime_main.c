@@ -356,6 +356,9 @@ static int run_packet_runtime(
         return 14;
     }
 
+    runtime.apply_delta=nf_ipfw_backend_ps5_apply_delta;
+    /* Consolidate discovery/expiry changes, avoid 4 full native dumps/sec. */
+    runtime.reconcile_interval_ms=10000u;
     int custom_ok=policy->domain_database_loaded &&
         nf_ps5_load_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0;
     if(policy->domain_database_loaded)
@@ -370,7 +373,8 @@ static int run_packet_runtime(
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
     update.https=(nf_https_context){firmware->major,firmware->minor};
-    int update_ready=policy->domain_database_loaded&&nf_https_ready(&update.https);
+    /* Base policy changes require a fresh installation, never a live rewrite. */
+    int update_ready=0;
     int update_attempted=0;
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
@@ -401,7 +405,7 @@ static int run_packet_runtime(
     }
 
     if(policy->domain_database_loaded && !update_ready)
-        puts("[nanofirewall] github-update=locked-until-native-HTTPS-qualified; local base retained");
+        puts("[nanofirewall] github-update=deferred-to-restart; static base retained");
     while (g_running) {
         sleep_ms(policy->runtime.reconcile_ms);
         if (!g_running)
@@ -410,8 +414,8 @@ static int run_packet_runtime(
         if (result==NF_PACKET_RUNTIME_OK) {
             if(worker_ready && discovery_collect(&job,&runtime))cache_dirty=1;
         }
-        result = nf_packet_runtime_tick(
-            &runtime, monotonic_ms());
+        if(monotonic_ms()>=runtime.next_reconcile_ms)
+            result = nf_packet_runtime_tick(&runtime, monotonic_ms());
         (void)publish_packet_status(
             app, result, &runtime, sequence++);
 
@@ -458,12 +462,8 @@ static int run_packet_runtime(
                 next_discovery=monotonic_ms()+2000u;
             }
         }
-        if (result == NF_PACKET_RUNTIME_COMPROMISED) {
-            /*
-             * Stay resident: the kernel state may be ambiguous and the
-             * process still owns the only recovery context.
-             */
-            puts("[nanofirewall] packet-runtime=compromised; retaining last kernel state; protection unverified, external isolation required");
+        if (result != NF_PACKET_RUNTIME_OK) {
+            printf("[nanofirewall] packet-runtime=%s; retaining last kernel state; no full-chain retry; protection unverified\n",nf_packet_runtime_result_name(result));
             break;
         }
     }

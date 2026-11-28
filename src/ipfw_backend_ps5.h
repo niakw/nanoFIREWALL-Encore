@@ -33,6 +33,7 @@ void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend);
 nf_ipfw_tx_backend nf_ipfw_backend_ps5_transaction_ops(
     nf_ipfw_backend_ps5 *backend);
 
+int nf_ipfw_backend_ps5_apply_delta(void *,const nf_ipfw_plan *,const nf_ipfw_plan *,nf_action);
 int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *,const nf_ipfw_plan *,uint64_t,
     nf_reject_tracker *,nf_reject_emit,void *,nf_reject_summary *);
 const char *nf_ipfw_backend_result_name(nf_ipfw_backend_result result);

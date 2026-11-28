@@ -39,6 +39,9 @@ nf_ipfw_request_result nf_ipfw_build_delete_request_ps5(
     size_t capacity,
     size_t *request_size);
 
+/* Delete exactly one rule in an explicitly owned set. */
+nf_ipfw_request_result nf_ipfw_build_delete_owned_rule_request_ps5(uint8_t set,uint16_t number,uint8_t *buffer,size_t capacity,size_t *request_size);
+
 /* Delete all rules owned by one non-reserved IPFW set. */
 nf_ipfw_request_result nf_ipfw_build_delete_set_request_ps5(
     uint8_t ipfw_set,

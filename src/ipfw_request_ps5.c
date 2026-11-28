@@ -152,6 +152,18 @@ nf_ipfw_request_result nf_ipfw_build_delete_request_ps5(
     return NF_IPFW_REQUEST_OK;
 }
 
+nf_ipfw_request_result nf_ipfw_build_delete_owned_rule_request_ps5(uint8_t set,uint16_t number,uint8_t *buffer,size_t capacity,size_t *request_size) {
+    if(!valid_set(set)||number<NF_IPFW_DYNAMIC_BASE||number>NF_IPFW_DYNAMIC_END)return NF_IPFW_REQUEST_BAD_INPUT;
+    ipfw_range_header *request=NULL;
+    nf_ipfw_request_result rc=init_range_request(IP_FW_XDEL,buffer,capacity,request_size,&request);
+    if(rc!=NF_IPFW_REQUEST_OK)return rc;
+    request->range.flags=IPFW_RCFLAG_RANGE|IPFW_RCFLAG_SET;
+    request->range.set=set;
+    request->range.start_rule=number;
+    request->range.end_rule=number;
+    return NF_IPFW_REQUEST_OK;
+}
+
 nf_ipfw_request_result nf_ipfw_build_delete_set_request_ps5(
     uint8_t ipfw_set,
     uint8_t *buffer,

@@ -15,6 +15,8 @@ typedef struct {
     int add_calls;
     int swaps;
     int verify_calls;
+    int delta_calls;
+    size_t delta_adds,delta_removes;
 } fake;
 
 static void fixture(fake *f) {
@@ -61,6 +63,12 @@ static int verify(void *opaque,uint8_t set,const nf_ipfw_plan *plan){
 static nf_ipfw_tx_backend tx(fake*f){
     return(nf_ipfw_tx_backend){snap,state,add,swap,del,verify,f};
 }
+static int delta(void *opaque,const nf_ipfw_plan *old,const nf_ipfw_plan *next,nf_action action){
+    fake *f=opaque;(void)action;assert(f->active_count==old->count);
+    for(size_t i=0;i<old->count;++i)if(!nf_ipfw_plan_find_number(next,old->rules[i].rule_number))++f->delta_removes;
+    for(size_t i=0;i<next->count;++i)if(!nf_ipfw_plan_find_number(old,next->rules[i].rule_number))++f->delta_adds;
+    ++f->delta_calls;f->active_count=next->count;return 0;
+}
 static nf_filter_backend_caps caps(void){
     return(nf_filter_backend_caps){
       NF_FILTER_CAP_INBOUND|NF_FILTER_CAP_OUTBOUND|
@@ -77,7 +85,7 @@ static nf_firewall_policy parse(const char*s){
 static nf_packet_runtime runtime(fake*f,nf_firewall_policy*p,int qualified){
     nf_packet_runtime r;nf_ipfw_tx_backend b=tx(f);
     nf_packet_runtime_ops o={collect,companion,f};
-    assert(nf_packet_runtime_init(&r,p,caps(),qualified,&b,&o)==0);return r;
+    assert(nf_packet_runtime_init(&r,p,caps(),qualified,&b,&o)==0);r.apply_delta=delta;return r;
 }
 static int resolve(void*ctx,const char*name,nf_dns_resolution*out){
     (void)ctx;assert(strcmp(name,"www.example.com")==0);
@@ -117,7 +125,7 @@ static void dns_observation_changes_default_deny_policy_atomically(void){
     assert(nf_packet_runtime_observe_dns(&r,"www.example.com",1000,resolve,NULL)==
            NF_DNS_OBSERVATION_OK);
     assert(nf_packet_runtime_tick(&r,1001)==NF_PACKET_RUNTIME_OK);
-    assert(f.swaps==swaps+1);
+    assert(f.swaps==swaps&&f.delta_calls==1&&f.delta_adds==1);
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
 
@@ -132,10 +140,10 @@ static void dns_observation_changes_default_allow_policy_atomically(void){
     assert(nf_packet_runtime_observe_dns(&r,"www.example.com",1000,resolve,NULL)==
            NF_DNS_OBSERVATION_OK);
     assert(nf_packet_runtime_tick(&r,1001)==NF_PACKET_RUNTIME_OK);
-    assert(f.swaps==swaps+1);
+    assert(f.swaps==swaps&&f.delta_calls==1&&f.delta_adds==1);
     assert(r.active_plan.count>0);
     assert(nf_packet_runtime_tick(&r,62000)==NF_PACKET_RUNTIME_OK);
-    assert(f.swaps==swaps+2);
+    assert(f.swaps==swaps&&f.delta_calls==2&&f.delta_removes==1);
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
 

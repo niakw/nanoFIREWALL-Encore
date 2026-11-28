@@ -9,6 +9,9 @@
 #define NF_IPFW_RULE_STEP 10u
 #define NF_IPFW_RULE_MAX 65000u
 #define NF_IPFW_OPS_PER_RULE_MAX 10u
+#define NF_IPFW_DYNAMIC_BASE 51000u
+#define NF_IPFW_DYNAMIC_END 64998u
+#define NF_IPFW_DELTA_MAX 64u
 
 typedef enum {
     NF_IPFW_OP_DIRECTION=1,
@@ -62,6 +65,14 @@ void nf_ipfw_plan_free(nf_ipfw_plan *plan);
 
 nf_ipfw_plan_result nf_ipfw_plan_build(const nf_rule_set *policy,
                                        nf_ipfw_plan *plan);
+
+/* Pin the static prefix and defaults; reuse dynamic IDs by semantic equality.
+ * Initial installation passes NULL for old. Later batches never change the
+ * static prefix, defaults or unchanged dynamic rule identities. */
+int nf_ipfw_plan_pin_dynamic(nf_ipfw_plan *candidate,size_t static_count,const nf_ipfw_plan *old);
+int nf_ipfw_plan_delta_batch(const nf_ipfw_plan *old,const nf_ipfw_plan *desired,nf_action action,nf_ipfw_plan *next);
+int nf_ipfw_plan_rule_equal(const nf_ipfw_plan_rule *a,const nf_ipfw_plan_rule *b);
+const nf_ipfw_plan_rule *nf_ipfw_plan_find_number(const nf_ipfw_plan *plan,uint16_t number);
 
 int nf_ipfw_plan_equal(const nf_ipfw_plan *a,
                        const nf_ipfw_plan *b);

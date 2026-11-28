@@ -37,6 +37,7 @@ typedef struct {
     void *ctx;
 } nf_packet_runtime_ops;
 
+typedef int (*nf_packet_delta_fn)(void *,const nf_ipfw_plan *,const nf_ipfw_plan *,nf_action);
 typedef struct {
     const nf_firewall_policy *policy;
     nf_filter_backend_caps effective_caps;
@@ -48,6 +49,9 @@ typedef struct {
     uint8_t hardware_qualified;
     uint8_t started;
     uint64_t cycles;
+    nf_packet_delta_fn apply_delta;
+    uint64_t next_reconcile_ms;
+    uint32_t reconcile_interval_ms;
 } nf_packet_runtime;
 
 int nf_packet_runtime_init(

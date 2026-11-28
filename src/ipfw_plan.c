@@ -194,6 +194,104 @@ int nf_ipfw_plan_equal(const nf_ipfw_plan *a,
     return 1;
 }
 
+static int same_body(const nf_ipfw_plan_rule *a,const nf_ipfw_plan_rule *b) {
+    if(a->op_count!=b->op_count||a->is_default!=b->is_default)return 0;
+    for(size_t i=0;i<a->op_count;++i)if(!op_equal(&a->ops[i],&b->ops[i]))return 0;
+    return 1;
+}
+int nf_ipfw_plan_rule_equal(const nf_ipfw_plan_rule *a,const nf_ipfw_plan_rule *b) {
+    return a&&b&&a->rule_number==b->rule_number&&same_body(a,b);
+}
+const nf_ipfw_plan_rule *nf_ipfw_plan_find_number(const nf_ipfw_plan *p,uint16_t number) {
+    size_t lo=0,hi=p->count;
+    while(lo<hi){size_t mid=lo+(hi-lo)/2;if(p->rules[mid].rule_number<number)lo=mid+1;else hi=mid;}
+    return lo<p->count&&p->rules[lo].rule_number==number?&p->rules[lo]:NULL;
+}
+static int number_compare(const void *a,const void *b) {
+    const nf_ipfw_plan_rule *x=a,*y=b;
+    return (x->rule_number>y->rule_number)-(x->rule_number<y->rule_number);
+}
+static int dynamic_number(uint16_t n){return n>=NF_IPFW_DYNAMIC_BASE&&n<=NF_IPFW_DYNAMIC_END;}
+int nf_ipfw_plan_pin_dynamic(nf_ipfw_plan *p,size_t n,const nf_ipfw_plan *old) {
+    if(!p||p->count<2||n>p->count-2)return -1;
+    nf_ipfw_plan_rule in=p->rules[p->count-2],out=p->rules[p->count-1];
+    in.rule_number=NF_IPFW_RULE_MAX-1;out.rule_number=NF_IPFW_RULE_MAX;
+    if(old) {
+        size_t old_static=0;
+        while(old_static<old->count&&!dynamic_number(old->rules[old_static].rule_number)&&!old->rules[old_static].is_default)++old_static;
+        if(old_static!=n||old->count<2||
+           !nf_ipfw_plan_rule_equal(&in,&old->rules[old->count-2])||
+           !nf_ipfw_plan_rule_equal(&out,&old->rules[old->count-1]))return -1;
+        for(size_t i=0;i<n;++i)if(!nf_ipfw_plan_rule_equal(&p->rules[i],&old->rules[i]))return -1;
+    }
+    uint16_t free_id=NF_IPFW_DYNAMIC_BASE;
+    size_t end=n;
+    for(size_t i=n;i<p->count-2;++i) {
+        nf_ipfw_plan_rule r=p->rules[i];
+        int duplicate=0;
+        for(size_t j=n;j<end;++j)if(same_body(&r,&p->rules[j])){duplicate=1;break;}
+        if(duplicate)continue;
+        r.rule_number=0;
+        if(old)for(size_t j=n;j<old->count-2;++j)if(same_body(&r,&old->rules[j])){r.rule_number=old->rules[j].rule_number;break;}
+        if(!r.rule_number){
+            while(free_id<=NF_IPFW_DYNAMIC_END&&old&&nf_ipfw_plan_find_number(old,free_id))++free_id;
+            if(free_id>NF_IPFW_DYNAMIC_END)return -1;
+            r.rule_number=free_id++;
+        }
+        p->rules[end++]=r;
+    }
+    p->rules[end++]=in;p->rules[end++]=out;p->count=end;
+    qsort(p->rules,p->count,sizeof(*p->rules),number_compare);
+    return 0;
+}
+/* Limit one reconciliation batch, keep the rest pending. For DENY add first;
+ * for ALLOW revoke first. Never reuse a live number within a batch. */
+int nf_ipfw_plan_delta_batch(const nf_ipfw_plan *old,const nf_ipfw_plan *desired,nf_action action,nf_ipfw_plan *next) {
+    if(!old||!desired||!next||old->count<2||desired->count<2)return -1;
+    nf_ipfw_plan p={0};
+    if(reserve(&p,NF_RULE_MAX_ENTRIES+2u)!=NF_IPFW_PLAN_OK)return -1;
+    size_t budget=NF_IPFW_DELTA_MAX,adds=0,removes=0;
+    for(size_t i=0;i<old->count;++i) {
+        const nf_ipfw_plan_rule *r=&old->rules[i],*d=nf_ipfw_plan_find_number(desired,r->rule_number);
+        if(d&&!nf_ipfw_plan_rule_equal(r,d))goto fail;
+        if(!d&&!dynamic_number(r->rule_number))goto fail;
+    }
+    for(size_t i=0;i<desired->count;++i) {
+        const nf_ipfw_plan_rule *r=&desired->rules[i];
+        if(!nf_ipfw_plan_find_number(old,r->rule_number)){
+            if(!dynamic_number(r->rule_number))goto fail;
+            ++adds;
+        }
+    }
+    for(size_t i=0;i<old->count;++i)if(!nf_ipfw_plan_find_number(desired,old->rules[i].rule_number))++removes;
+    size_t room=NF_RULE_MAX_ENTRIES+2u-old->count;
+    size_t add_budget=0,remove_budget=0;
+    if(action==NF_ACTION_DENY) {
+        add_budget=adds<budget?adds:budget;
+        if(add_budget>room)add_budget=room;
+        budget-=add_budget;
+        remove_budget=removes<budget?removes:budget;
+    } else if(action==NF_ACTION_ALLOW) {
+        remove_budget=removes<budget?removes:budget;
+        budget-=remove_budget;
+        add_budget=adds<budget?adds:budget;
+        if(add_budget>room+remove_budget)add_budget=room+remove_budget;
+    } else goto fail;
+    for(size_t i=0;i<old->count;++i) {
+        const nf_ipfw_plan_rule *r=&old->rules[i];
+        if(remove_budget&&!nf_ipfw_plan_find_number(desired,r->rule_number)){--remove_budget;continue;}
+        p.rules[p.count++]=*r;
+    }
+    for(size_t i=0;i<desired->count&&add_budget;++i) {
+        const nf_ipfw_plan_rule *r=&desired->rules[i];
+        if(!nf_ipfw_plan_find_number(old,r->rule_number)){p.rules[p.count++]=*r;--add_budget;}
+    }
+    qsort(p.rules,p.count,sizeof(*p.rules),number_compare);
+    nf_ipfw_plan_free(next);*next=p;return 0;
+fail:
+    nf_ipfw_plan_free(&p);return -1;
+}
+
 const char *nf_ipfw_plan_result_name(nf_ipfw_plan_result result) {
     switch(result) {
     case NF_IPFW_PLAN_OK:return "OK";

@@ -46,10 +46,16 @@ static nf_packet_runtime_result build_effective(
         return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
     }
 
+    size_t dynamic_count=0;
+    int selective=runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT||runtime->policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT;
+    if(selective)for(size_t i=0;i<runtime->dynamic_ips.count;++i)if(runtime->dynamic_ips.items[i].expires_at_ms>now_ms)++dynamic_count;
+    size_t static_count=effective.rule_count-dynamic_count;
     nf_ipfw_plan_result built =
         nf_ipfw_plan_build(&effective,plan);
     nf_rule_set_free(&effective);
     if (built != NF_IPFW_PLAN_OK)
+        return NF_PACKET_RUNTIME_PLAN_FAILED;
+    if(nf_ipfw_plan_pin_dynamic(plan,static_count,runtime->active_plan.count?&runtime->active_plan:NULL)!=0)
         return NF_PACKET_RUNTIME_PLAN_FAILED;
 
     return NF_PACKET_RUNTIME_OK;
@@ -156,6 +162,8 @@ nf_packet_runtime_result nf_packet_runtime_tick(
     if (runtime->tx_session.recovery_compromised)
         return NF_PACKET_RUNTIME_COMPROMISED;
 
+    if(runtime->reconcile_interval_ms&&now_ms<runtime->next_reconcile_ms)return NF_PACKET_RUNTIME_OK;
+    runtime->next_reconcile_ms=now_ms+runtime->reconcile_interval_ms;
     nf_packet_runtime_result check=check_requirements(runtime);
     if (check!=NF_PACKET_RUNTIME_OK)
         return check;
@@ -188,19 +196,24 @@ nf_packet_runtime_result nf_packet_runtime_tick(
         return NF_PACKET_RUNTIME_VERIFY_FAILED;
     }
 
-    nf_ipfw_tx_result applied=
-        nf_ipfw_tx_apply(&runtime->tx_session,
-                         &candidate,
-                         &runtime->tx_backend);
-    if (applied!=NF_IPFW_TX_OK) {
-        nf_ipfw_plan_free(&candidate);
-        return runtime->tx_session.recovery_compromised?
-               NF_PACKET_RUNTIME_COMPROMISED:
-               NF_PACKET_RUNTIME_APPLY_FAILED;
+    nf_ipfw_plan batch={0};
+    nf_action action=runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_ACTION_DENY:NF_ACTION_ALLOW;
+    if(!runtime->apply_delta||nf_ipfw_plan_delta_batch(&runtime->active_plan,&candidate,action,&batch)!=0){
+        nf_ipfw_plan_free(&candidate);return NF_PACKET_RUNTIME_PLAN_FAILED;
     }
-
+    nf_ipfw_plan_free(&candidate);
+    if(nf_ipfw_plan_equal(&runtime->active_plan,&batch)){
+        nf_ipfw_plan_free(&batch);return NF_PACKET_RUNTIME_OK;
+    }
+    if(runtime->apply_delta(runtime->tx_backend.ctx,&runtime->active_plan,&batch,action)!=0){
+        nf_ipfw_plan_free(&batch);
+        runtime->tx_session.recovery_compromised=1;
+        runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
+        return NF_PACKET_RUNTIME_COMPROMISED;
+    }
     nf_ipfw_plan_free(&runtime->active_plan);
-    runtime->active_plan=candidate;
+    runtime->active_plan=batch;
+    ++runtime->tx_session.generation;
     ++runtime->cycles;
     return NF_PACKET_RUNTIME_OK;
 }

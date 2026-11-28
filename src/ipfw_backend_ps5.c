@@ -188,6 +188,7 @@ static int execute_range_request(nf_ipfw_backend_ps5 *backend,
         return -1;
     size_t length = request_size;
     unsigned opcode=((ip_fw3_opheader *)request)->opcode;
+    nf_log_printf("[nanofirewall] ipfw-control begin opcode=%u\n",opcode);
     errno=0;int rc=ctl3_get(backend->fd,request,&length);
     nf_log_printf("[nanofirewall] ipfw-control opcode=%u rc=%d errno=%d\n",opcode,rc,errno);
     return rc;
@@ -221,6 +222,9 @@ static int tx_add_plan(void *opaque,
     nf_ipfw_backend_ps5 *backend = opaque;
     if (!backend || !plan || plan->count == 0)
         return -1;
+    /* Never reinstall a complete chain while the global hooks are live. */
+    if(backend->live&&(set!=NF_IPFW_ACTIVE_SET||plan->count>NF_IPFW_DELTA_MAX))return -1;
+    nf_log_printf("[nanofirewall] xadd begin set=%u rules=%zu\n",set,plan->count);
 
     /* FreeBSD 11.4 XADD accepts one rule per request. The entire set
      * remains disabled until full verification and atomic swap. */
@@ -231,6 +235,7 @@ static int tx_add_plan(void *opaque,
         if(built!=NF_IPFW_REQUEST_OK){
             nf_log_printf("[nanofirewall] xadd-encode rule=%u result=%s\n",plan->rules[i].rule_number,nf_ipfw_request_result_name(built));return -1;
         }
+        if(backend->live||i%64u==0)nf_log_printf("[nanofirewall] xadd progress set=%u index=%zu number=%u\n",set,i,plan->rules[i].rule_number);
         errno=0;int rc=ctl3_get(backend->fd,request,&n);
         if(rc!=0){nf_log_printf("[nanofirewall] xadd rule=%u index=%zu rc=%d errno=%d\n",plan->rules[i].rule_number,i,rc,errno);return -1;}
     }
@@ -283,6 +288,50 @@ static int tx_verify_plan(void *opaque,
     int ok=owned&&verified==NF_IPFW_VERIFY_OK&&enabled==(set==NF_IPFW_ACTIVE_SET)&&(!backend->live||global_enabled(backend));
     if(!ok)nf_log_printf("[nanofirewall] ipfw-verify set=%u result=%s enabled=%d live=%d owned_chain=%d\n",set,nf_ipfw_verify_result_name(verified),enabled,backend->live,owned);
     return ok?1:0;
+}
+
+static int delete_owned_dynamic(nf_ipfw_backend_ps5 *backend,uint16_t number) {
+    uint8_t request[sizeof(ipfw_range_header)];size_t n=0;
+    if(nf_ipfw_build_delete_owned_rule_request_ps5(NF_IPFW_ACTIVE_SET,number,request,sizeof(request),&n)!=NF_IPFW_REQUEST_OK)return -1;
+    nf_log_printf("[nanofirewall] delta-delete begin number=%u\n",number);
+    return execute_range_request(backend,request,n);
+}
+static int dynamic_action_matches(const nf_ipfw_plan_rule *r,nf_action action) {
+    return r&&r->rule_number>=NF_IPFW_DYNAMIC_BASE&&r->rule_number<=NF_IPFW_DYNAMIC_END&&
+        !r->is_default&&r->op_count&&r->ops[r->op_count-1].opcode==NF_IPFW_OP_ACTION&&r->ops[r->op_count-1].value.action==action;
+}
+int nf_ipfw_backend_ps5_apply_delta(void *opaque,const nf_ipfw_plan *old,const nf_ipfw_plan *next,nf_action action) {
+    nf_ipfw_backend_ps5 *backend=opaque;
+    if(!backend||!backend->live||!old||!next||
+       (action!=NF_ACTION_DENY&&action!=NF_ACTION_ALLOW))return -1;
+    nf_ipfw_plan_rule additions[NF_IPFW_DELTA_MAX];
+    uint16_t removals[NF_IPFW_DELTA_MAX];
+    size_t add_count=0,remove_count=0;
+    for(size_t i=0;i<old->count;++i) {
+        const nf_ipfw_plan_rule *r=&old->rules[i],*n=nf_ipfw_plan_find_number(next,r->rule_number);
+        if(n){if(!nf_ipfw_plan_rule_equal(r,n))return -1;continue;}
+        if(!dynamic_action_matches(r,action)||remove_count==NF_IPFW_DELTA_MAX)return -1;
+        removals[remove_count++]=r->rule_number;
+    }
+    for(size_t i=0;i<next->count;++i) {
+        const nf_ipfw_plan_rule *r=&next->rules[i];
+        if(nf_ipfw_plan_find_number(old,r->rule_number))continue;
+        if(!dynamic_action_matches(r,action)||add_count==NF_IPFW_DELTA_MAX)return -1;
+        additions[add_count++]=*r;
+    }
+    if(add_count+remove_count>NF_IPFW_DELTA_MAX||tx_verify_plan(backend,NF_IPFW_ACTIVE_SET,old)!=1)return -1;
+    nf_ipfw_tx_snapshot snapshot;
+    if(tx_snapshot(backend,&snapshot)!=0||snapshot.staging_rule_count)return -1;
+    nf_log_printf("[nanofirewall] delta begin adds=%zu removes=%zu stable=%zu\n",add_count,remove_count,old->count-remove_count);
+    nf_ipfw_plan add={additions,add_count,add_count};
+    /* No full-set swap, no static removal, no retry after ambiguous failure.
+     * Deny adds precede removals; allow removals precede adds. */
+    if(action==NF_ACTION_DENY&&add_count&&tx_add_plan(backend,NF_IPFW_ACTIVE_SET,&add)!=0)return -1;
+    for(size_t i=0;i<remove_count;++i)if(delete_owned_dynamic(backend,removals[i])!=0)return -1;
+    if(action==NF_ACTION_ALLOW&&add_count&&tx_add_plan(backend,NF_IPFW_ACTIVE_SET,&add)!=0)return -1;
+    if(tx_verify_plan(backend,NF_IPFW_ACTIVE_SET,next)!=1)return -1;
+    nf_log_printf("[nanofirewall] delta complete adds=%zu removes=%zu\n",add_count,remove_count);
+    return 0;
 }
 
 int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan *plan,
