@@ -26,7 +26,7 @@ Every weekly refresh matches public concrete names against the same nanoDNS wild
 Official domains remain upstream-resolved only. The console does not re-resolve
 repository-owned names for enforcement.
 
-For the bounded priority/seed deny host set, the weekly GitHub collector also
+For the bounded `priority_exact_domains` deny host set, the weekly GitHub collector also
 queries Google Public DNS JSON DoH with explicit EDNS Client Subnet samples.
 The configured samples currently represent major French eyeball networks
 (Orange, Free, SFR and Bouygues). This is used to observe locality-dependent

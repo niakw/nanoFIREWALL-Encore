@@ -222,7 +222,7 @@ def collect_dns(domains: list[str], config: dict, audit=None, deny=False) -> lis
             # Google DoH ECS; never resolve these on the console.
             ecs_subnets = [str(ipaddress.ip_network(x,strict=True))
                            for x in config.get("ecs_client_subnets",[])]
-            ecs_targets = set(config.get("priority_exact_domains",[])) | set(config.get("deny_seed_hostnames",[]))
+            ecs_targets = set(config.get("priority_exact_domains",[]))
             selected = [d for d in domains if d in ecs_targets]
             incorporate(pool.map(_google_ecs_one,
                 [(d, subnet, max(timeout,5.0)) for d in selected for subnet in ecs_subnets]))
