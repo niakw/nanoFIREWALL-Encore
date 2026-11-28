@@ -1,12 +1,13 @@
 #include "local_dns_ps5.h"
 #include "custom_ip_cache.h"
 #include "dns_packet.h"
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <unistd.h>
 
 static int query(const char *server,const char *host,uint16_t type,nf_dns_resolution *out) {

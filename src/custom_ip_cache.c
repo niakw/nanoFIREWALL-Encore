@@ -1,4 +1,6 @@
 #include "custom_ip_cache.h"
+#include <sys/socket.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <stdio.h>
