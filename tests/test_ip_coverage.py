@@ -73,9 +73,14 @@ class CoverageTests(unittest.TestCase):
         report=publisher_coverage(profile,deny,groups,{"candidates":{"three.a.test":{}}},[])
         self.assertEqual(report["a"]["observed_domains"],2)
         self.assertEqual(report["a"]["discovered_candidates"],1)
+        self.assertEqual(report["a"]["configured_wildcard_selectors"],1)
+        self.assertEqual(report["a"]["wildcard_selectors_with_evidence"],1)
+        self.assertEqual(report["a"]["discovery_pending"],1)
         shared=shared_ip_report(deny,allow,groups)
         self.assertEqual(shared["cross_publisher_ip_count"],1)
         self.assertEqual(shared["allow_deny_overlap_count"],1)
+        self.assertEqual(shared["shared_domain_ips"][0]["risk"],"allow-deny-overlap")
+        self.assertEqual(shared["max_domains_per_ip"],2)
 
     def test_main_publishes_coverage_and_shared_ip_reports(self):
         source=(ROOT/"tools"/"domain_ip_database.py").read_text()

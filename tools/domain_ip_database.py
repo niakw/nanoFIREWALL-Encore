@@ -121,11 +121,28 @@ def publisher_coverage(profile,data,groups,discovery=None,asn_sources=None):
         for source in asn_sources or []:
             if set(source.get("selectors",[])) & set(selectors):
                 asns.append({"asn":source.get("asn"),"holder":source.get("holder"),"prefixes":len(source.get("prefixes",[]))})
+        configured=[s for s in selectors if s in masks]
+        exact_selectors=[s for s in configured if "*" not in s]
+        wildcard_selectors=[s for s in configured if "*" in s]
+        exact_with_ip=sum(any(name==s for name in domains) for s in exact_selectors)
+        wildcard_with_evidence=sum(
+            any(fnmatch.fnmatchcase(name,s) for name in domains) or s in {name for kind,name,cidr in rows if kind=="provider"}
+            for s in wildcard_selectors)
+        never_attempted=sum(
+            name in discovered and not candidates.get(name,{}).get("last_attempt")
+            for name in discovered)
         out[group["id"]]={"label":group.get("label",group["id"]),
-            "configured_selectors":sum(1 for s in selectors if s in masks),
+            "configured_selectors":len(configured),
+            "configured_exact_selectors":len(exact_selectors),
+            "exact_selectors_with_ip":exact_with_ip,
+            "configured_wildcard_selectors":len(wildcard_selectors),
+            "wildcard_selectors_with_evidence":wildcard_with_evidence,
+            "wildcard_selector_coverage_pct":round(100.0*wildcard_with_evidence/len(wildcard_selectors),2) if wildcard_selectors else None,
             "observed_domains":len(domains),"observed_host_cidrs":len(host_cidrs),
             "provider_cidrs":len(provider_cidrs),"discovered_candidates":len(discovered),
             "discovered_with_ip":len(discovered_with_ip),
+            "discovery_pending":len(discovered-discovered_with_ip),
+            "discovery_never_attempted":never_attempted,
             "discovery_coverage_pct":round(100.0*len(discovered_with_ip)/len(discovered),2) if discovered else None,
             "authoritative_asns":asns}
     return out
@@ -143,15 +160,30 @@ def shared_ip_report(deny_data,allow_data,groups,limit=1000):
             for group in groups:
                 if any(fnmatch.fnmatchcase(name,s) for s in group.get("selectors",[])):gs.add(group["id"])
         domain_groups[cidr]=gs
-    shared=[{"cidr":cidr,"domains":sorted(names),"groups":sorted(domain_groups[cidr])}
-            for cidr,names in reverse.items() if len(names)>1]
-    cross=[x for x in shared if len(x["groups"])>1]
     allow={cidr for name,cidr in dns_rows(allow_data)}
+    shared=[]
+    for cidr,names in reverse.items():
+        if len(names)<=1: continue
+        groups_here=sorted(domain_groups[cidr])
+        risk="allow-deny-overlap" if cidr in allow else ("cross-publisher" if len(groups_here)>1 else "shared-service")
+        shared.append({"cidr":cidr,"domains":sorted(names),"domain_count":len(names),
+                       "groups":groups_here,"group_count":len(groups_here),"risk":risk})
+    cross=[x for x in shared if x["group_count"]>1]
     overlap=sorted(allow & set(reverse))
+    fanout=[x for x in shared if x["domain_count"]>=4]
+    per_group={}
+    for item in cross:
+        for group in item["groups"]: per_group[group]=per_group.get(group,0)+1
     return {"shared_domain_ip_count":len(shared),"cross_publisher_ip_count":len(cross),
-            "allow_deny_overlap_count":len(overlap),"shared_domain_ips":sorted(shared,key=lambda x:x["cidr"])[:limit],
-            "cross_publisher_ips":sorted(cross,key=lambda x:x["cidr"])[:limit],"allow_deny_overlap":overlap[:limit],
-            "truncated":len(shared)>limit or len(cross)>limit or len(overlap)>limit}
+            "high_fanout_ip_count":len(fanout),
+            "max_domains_per_ip":max((x["domain_count"] for x in shared),default=0),
+            "allow_deny_overlap_count":len(overlap),
+            "cross_publisher_by_group":dict(sorted(per_group.items())),
+            "shared_domain_ips":sorted(shared,key=lambda x:x["cidr"])[:limit],
+            "cross_publisher_ips":sorted(cross,key=lambda x:x["cidr"])[:limit],
+            "high_fanout_ips":sorted(fanout,key=lambda x:(-x["domain_count"],x["cidr"]))[:limit],
+            "allow_deny_overlap":overlap[:limit],
+            "truncated":len(shared)>limit or len(cross)>limit or len(fanout)>limit or len(overlap)>limit}
 
 def main():
     files = build()

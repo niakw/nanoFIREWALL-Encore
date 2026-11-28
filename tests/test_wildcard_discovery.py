@@ -30,9 +30,14 @@ class WildcardDiscovery(unittest.TestCase):
             self.assertEqual(selected,["api.example.com"])
             self.assertEqual(next_report["never_attempted"],0)
     def test_rotation(self):
-        masks=["*playstation*","*.a.com","*.b.com","*.c.com"]
+        masks=["*playstation*","*.a.com","*.b.com","*.c.com","*.d.com","*.e.com"]
         self.assertEqual(w.plan_queries(masks,["*playstation*"],0,1),["*playstation*","*.a.com"])
         self.assertEqual(w.plan_queries(masks,["*playstation*"],1,1),["*playstation*","*.b.com"])
+        got=w.plan_queries(masks,["*playstation*"],0,1,["*.c.com","*.d.com"],1)
+        self.assertEqual(got[0],"*playstation*")
+        self.assertEqual(len(got),3)
+        self.assertTrue(got[1] in {"*.c.com","*.d.com"})
+        self.assertTrue(got[2] in {"*.a.com","*.b.com","*.e.com"})
 
     def test_crt_parallelism_is_bounded_and_deterministic(self):
         source=(ROOT/"tools"/"wildcard_discovery.py").read_text()

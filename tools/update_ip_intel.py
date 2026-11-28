@@ -463,7 +463,17 @@ def main() -> None:
         from wildcard_discovery import discover
         discovery_path = generated / "wildcard-discovery.json"
         prior = json.loads(discovery_path.read_text()) if discovery_path.exists() else {}
-        selected, discovery_report = discover(profile, set(domains)|extras, prior, dns_cfg["passive_discovery"], now_dt)
+        discovery_cfg=dict(dns_cfg["passive_discovery"])
+        publisher_masks=[]
+        active_masks={line.split("=",1)[1].strip().lower() for line in profile.splitlines()
+                      if line.startswith("domain=") and "*" in line}
+        for group in cfg.get("publisher_groups",[]):
+            for selector in group.get("selectors",[]):
+                selector=str(selector).lower()
+                if "*" in selector and selector in active_masks and selector not in publisher_masks:
+                    publisher_masks.append(selector)
+        discovery_cfg["secondary_priority_masks"]=publisher_masks
+        selected, discovery_report = discover(profile, set(domains)|extras, prior, discovery_cfg, now_dt)
         extras.update(selected)
     fresh_deny += collect_dns(sorted(extras), dns_cfg, audit=deny_audit, deny=True)
     all_names = set(domains)|extras

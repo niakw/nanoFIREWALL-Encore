@@ -76,13 +76,21 @@ def crt_names(mask,matches):
                     names.add(name)
     return names
 
-def plan_queries(wildcards, priority, week, per_week):
-    critical=sorted(set(priority)&set(wildcards))
-    rest=sorted(set(wildcards)-set(critical))
-    if not rest or not per_week:
-        return critical
-    start=(week*per_week)%len(rest)
-    return critical+[rest[(start+i)%len(rest)] for i in range(min(per_week,len(rest)))]
+def _rotate(items, week, count, salt=0):
+    items=sorted(set(items))
+    if not items or count<=0:
+        return []
+    count=min(count,len(items))
+    start=((week+salt)*count)%len(items)
+    return [items[(start+i)%len(items)] for i in range(count)]
+
+def plan_queries(wildcards, priority, week, per_week, secondary=(), secondary_per_week=0):
+    universe=set(wildcards)
+    critical=sorted(set(priority)&universe)
+    secondary_pool=(set(secondary)&universe)-set(critical)
+    secondary_selected=_rotate(secondary_pool,week,secondary_per_week,17)
+    rest=universe-set(critical)-set(secondary_pool)
+    return critical+secondary_selected+_rotate(rest,week,per_week)
 
 def discover(profile, exact, previous, config, now):
     masks=sorted({line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=") and "*" in line})
@@ -111,7 +119,10 @@ def discover(profile, exact, previous, config, now):
     # Weekly rotation plus priority masks every week. Public APIs are bounded;
     # failures are reported and previous candidate evidence is retained.
     week=int(now.timestamp())//(7*86400)
-    queries=plan_queries(masks,config.get("priority_masks",[]),week,int(config.get("rotating_queries",6)))
+    queries=plan_queries(
+        masks,config.get("priority_masks",[]),week,int(config.get("rotating_queries",6)),
+        config.get("secondary_priority_masks",[]),
+        int(config.get("secondary_rotating_queries",0)))
     crt_workers=max(1,min(4,int(config.get("crt_workers",4)),len(queries) or 1))
     def fetch_crt(mask):
         try:
@@ -140,7 +151,13 @@ def discover(profile, exact, previous, config, now):
     selected=sorted(inventory,key=key)[:limit]
     for name in selected:
         inventory[name]["last_attempt"]=now.isoformat()
+    queried=[x["source"][7:] for x in source_results if x["source"].startswith("crt.sh:")]
+    critical=set(config.get("priority_masks",[]))
+    secondary=set(config.get("secondary_priority_masks",[]))
     return selected,{"generated_at":now.isoformat(),"sources":source_results,"candidates":inventory,
                      "discovered_total":len(inventory),"selected_this_run":selected,
                      "never_attempted":sum(not x.get("last_attempt") for x in inventory.values()),
-                     "queried_masks":[x["source"][7:] for x in source_results if x["source"].startswith("crt.sh:")]}
+                     "queried_masks":queried,
+                     "queried_critical_masks":sum(x in critical for x in queried),
+                     "queried_publisher_masks":sum(x in secondary for x in queried),
+                     "dns_budget":limit}
