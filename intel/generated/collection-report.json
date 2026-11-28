@@ -5,7 +5,7 @@
     "google.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 886,
+  "deny_fresh": 903,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -104,5 +104,5 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [],
-  "generated_at": "2026-11-28T17:03:12+00:00"
+  "generated_at": "2026-11-28T22:21:59+00:00"
 }
