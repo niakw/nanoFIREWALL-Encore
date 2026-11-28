@@ -10,9 +10,9 @@ The target product has three configurable production profiles:
 
 1. **NO INTERNET** — default WAN deny while preserving explicitly trusted LAN.
 2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` allowlist; a basic-web starter profile is included.
-3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` denylist; a synchronized profile mirrors all 1,719 masks from nanoDNS-Encore `nanodns4096.ini`.
+3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` denylist; a synchronized profile mirrors the current nanoDNS-Encore `nanodns4096.ini` inventory.
 
-Installed lists contain domains only. Local official databases provide IP seeds; unknown exact names use the console's configured system resolver and a short revalidation cache (60 seconds; DNS TTL is unavailable through the pinned SDK). One unfiltered fallback (Control D 76.76.2.0) is queried only for a missing A or AAAA family; no console DNS configuration changes. The pinned PS5 SDK returns one IPv4 address per lookup; the fallback supplies missing families subject to availability and answer TTL. Concrete PlayStation web endpoints are prioritized independently of the weekly base. Wildcards match known names, not arbitrary undiscovered hosts. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Domain and packet-rule stores are bounded to 4,096 entries and the INI to 256 KiB.
+Installed lists contain domains only. Local official databases provide IP seeds; unknown exact names use the console's configured system resolver and a short revalidation cache (60 seconds; DNS TTL is unavailable through the pinned SDK). One unfiltered fallback (Control D 76.76.2.0) is queried only for a missing A or AAAA family; no console DNS configuration changes. The pinned PS5 SDK returns one IPv4 address per lookup; the fallback supplies missing families subject to availability and answer TTL. Concrete PlayStation web endpoints are prioritized independently of the weekly base. Wildcards match known names, not arbitrary undiscovered hosts. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Ordered packet rules are bounded to 4,096 entries. Database-backed generated destinations use a separate canonical IPFW table with an 8,192-entry software ceiling; this is not a qualified PS5 kernel capacity. INI/database files remain bounded to 256 KiB. Official NFA1 and final NFT1 ACTIVE snapshots avoid unchanged-launch selector matching, merge and sorting.
 
 See [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md) and [policy modes](docs/POLICY_MODES.md).
 
@@ -29,7 +29,7 @@ The resident path is no longer just a policy model. The primary selective-enforc
 - ordered first-match firewall rules with explicit default IN/OUT policies;
 - IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
 - atomic IPFW staging/active-set transactions with binary dump verification;
-- bounded domain policy, bundled per-domain IP databases, system-resolver client and bounded personalized caches;
+- bounded domain policy, bundled per-domain IP databases, persistent NFA1/NFT1 prepared ACTIVE snapshots, system-resolver client and bounded personalized caches;
 - weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
 
 - bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;
