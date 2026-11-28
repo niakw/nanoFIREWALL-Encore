@@ -186,7 +186,7 @@ jobs:
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/config.c src/rule_engine.c src/domain_list.c src/dynamic_ipset.c \
-            src/policy_file.c src/policy_materialize.c \
+            src/policy_file.c src/policy_materialize.c src/domain_ip_database.c \
             tests/test_policy_materialize.c -o policy-materialize-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-materialize-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
@@ -233,7 +233,7 @@ jobs:
             src/config.c src/rule_engine.c src/domain_list.c src/dynamic_ipset.c \
             src/policy_file.c src/policy_materialize.c src/filter_caps.c \
             src/policy_requirements.c src/dns_observation.c src/ipfw_plan.c \
-            src/ipfw_transaction.c src/packet_runtime.c \
+            src/ipfw_transaction.c src/packet_runtime.c src/domain_ip_database.c \
             tests/test_packet_runtime.c -o packet-runtime-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./packet-runtime-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/runtime_log.c tests/test_runtime_log.c -o runtime-log-tests
