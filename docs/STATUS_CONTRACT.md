@@ -122,3 +122,7 @@ DENY_COUNTER lines remain the observed per-rule interval events (table lookups a
 ## Passive traffic observation
 
 The resident attempts read-only BPF taps on addressed, up, non-loopback interfaces; no promiscuous mode or packet injection. The rejection journal records endpoint/protocol/direction, observed plaintext UDP DNS names or bounded DNS response hints, and the expected rule decision from the exact active plan. The tap is not an IPFW verdict channel: `actual=UNKNOWN` is intentional; an outgoing packet with expected BLOCK is a possible bypass, not conclusive proof of transmission. Encrypted DNS, cached names, absent BPF devices and shared IPs limit attribution. No packet payload is written and the trace is bounded; `TRACE_UNAVAILABLE` and `TRACE_LIMIT` distinguish missing coverage. Idle counter intervals are omitted. Native rule installation and filtering are unchanged.
+
+## Debug logging and retention
+
+`[firewall] debug=0` (default, also for older INIs) disables BPF capture and periodic/final counter sampling; lifecycle/error logging remains. `debug=1` enables bounded traffic observations and rejection counters. Restart required. Main current/previous files: 256 KiB each; traffic current/previous: 512 KiB each; combined ceiling 1.5 MiB for these four files. Rotation replaces the previous generation; oversized legacy regular files are pruned at startup, including when debug is off. Symlinks and hardlinks are refused. Existing bounded traffic logs are retained when debug is off. No filtering decisions depend on logging.

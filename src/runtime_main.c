@@ -492,6 +492,7 @@ static int run_packet_runtime(
                  * Manual 13.60 qualification samples every 5 seconds so short
                  * packet-path tests are observable; a qualified production
                  * profile may use the lower-overhead 60-second cadence. */
+                if(policy->runtime.debug){
                 int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker);
                 counters_available=initial_counter_rc==0;
                 if(initial_counter_rc!=0) {
@@ -504,6 +505,7 @@ static int run_packet_runtime(
                        qualified?"qualified":"manual-qualification");
                 nf_traffic_trace_start();
                 next_sample=monotonic_ms()+counter_interval_ms;
+                }
             }
         }
     }
@@ -543,8 +545,8 @@ static int run_packet_runtime(
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
-        if(result==NF_PACKET_RUNTIME_OK)nf_traffic_trace_poll(&backend.table,monotonic_ms());
-        if(result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
+        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK)nf_traffic_trace_poll(&backend.table,monotonic_ms());
+        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
             int rc=sample_reject_counters(&backend,&runtime,&tracker);
             if(rc!=0) {
                 tracker.valid=0;
@@ -632,7 +634,7 @@ static int run_packet_runtime(
         return 16;
     }
     /* Last read-only sample before hooks are disabled and counters removed. */
-    if(result==NF_PACKET_RUNTIME_OK&&backend.live){
+    if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.live){
         nf_reject_log_printf("COUNTER_FINAL before restoring original firewall state");
         if(sample_reject_counters(&backend,&runtime,&tracker)!=0)
             nf_reject_log_printf("COUNTER_UNAVAILABLE phase=shutdown; no rejection count inferred");
@@ -831,6 +833,8 @@ int main(void) {
            policy.filters.default_out==NF_ACTION_DENY?"DENY":"ALLOW",
            policy.allow_domains.count,policy.deny_domains.count,policy.filters.rule_count,
            policy.runtime.trusted_interface_count,(unsigned)policy.runtime.reconcile_ms);
+    nf_log_set_debug(policy.runtime.debug);
+    printf("[nanofirewall] debug=%u traffic-journal=%s\n",(unsigned)policy.runtime.debug,policy.runtime.debug?"enabled":"disabled");
     /* Legacy observation override no longer gates configured policy. Explicit mode=observe remains diagnostic. */
     uint32_t raw_firmware = kernel_get_fw_version();
     nf_firmware_version firmware;
@@ -866,10 +870,14 @@ int main(void) {
         return 5;
     }
 
-    if(nf_reject_log_open(NF_PS5_RUNTIME_DIR "/network-rejected.log",NF_PS5_RUNTIME_DIR "/network-rejected.prev.log")!=0)
-        puts("[nanofirewall] reject-log=unavailable");
-    else nf_reject_log_printf("SESSION mode=%s; counter intervals only; no individual packet capture",
-        policy.runtime.mode==NF_MODE_OBSERVE?"OBSERVE_NO_FILTER":"ACTIVE_CANDIDATE");
+    if(nf_log_prune_traffic(NF_PS5_RUNTIME_DIR "/network-rejected.log",NF_PS5_RUNTIME_DIR "/network-rejected.prev.log")!=0)
+        puts("[nanofirewall] traffic-log-prune=failed");
+    if(policy.runtime.debug){
+        if(nf_reject_log_open(NF_PS5_RUNTIME_DIR "/network-rejected.log",NF_PS5_RUNTIME_DIR "/network-rejected.prev.log")!=0)
+            puts("[nanofirewall] traffic-log=unavailable");
+        else nf_reject_log_printf("SESSION mode=%s; bounded passive observations; actual IPFW verdicts require native evidence",
+            policy.runtime.mode==NF_MODE_OBSERVE?"OBSERVE_NO_FILTER":"ACTIVE_CANDIDATE");
+    }
     int exit_code;
     int ipfw_ready = nf_ipfw_qualification_allows_runtime(
         nf_ipfw_qualification_current(),

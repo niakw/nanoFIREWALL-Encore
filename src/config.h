@@ -27,6 +27,7 @@ typedef struct {
                            [NF_CONFIG_INTERFACE_NAME_MAX + 1u];
     size_t trusted_interface_count;
     uint32_t reconcile_ms;
+    uint8_t debug;
 } nf_config;
 
 typedef enum {
@@ -42,7 +43,8 @@ typedef enum {
     NF_CONFIG_DUPLICATE_INTERFACE,
     NF_CONFIG_TOO_MANY_INTERFACES,
     NF_CONFIG_BAD_RECONCILE,
-    NF_CONFIG_STRICT_WITHOUT_LAN
+    NF_CONFIG_STRICT_WITHOUT_LAN,
+    NF_CONFIG_BAD_DEBUG
 } nf_config_result;
 
 void nf_config_defaults(nf_config *config);

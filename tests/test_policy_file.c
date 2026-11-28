@@ -164,6 +164,13 @@ static void generated_nanodns4096_profile_parses_all_domains(void) {
 }
 
 int main(void) {
+    nf_firewall_policy debug_p;nf_firewall_policy_init(&debug_p);
+    const char *debug_on="[firewall]\nmode=no_internet\ndebug=1\n";
+    const char *debug_bad="[firewall]\ndebug=yes\n";
+    assert(nf_firewall_policy_parse(debug_on,strlen(debug_on),&debug_p)==NF_POLICY_FILE_OK&&debug_p.runtime.debug==1);
+    nf_firewall_policy_free(&debug_p);nf_firewall_policy_init(&debug_p);
+    assert(nf_firewall_policy_parse(debug_bad,strlen(debug_bad),&debug_p)==NF_POLICY_FILE_BAD_DEBUG);
+    nf_firewall_policy_free(&debug_p);
     no_internet_is_total_wan_deny_profile();
     block_except_is_default_deny_plus_allowlist();
     allow_except_is_default_allow_plus_denylist_and_dns_profile();

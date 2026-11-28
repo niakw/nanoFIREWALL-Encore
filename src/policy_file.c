@@ -237,7 +237,7 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
     nf_firewall_policy_init(&p);
     int section = SECTION_NONE;
     int seen_fw = 0, seen_rules = 0, seen_allow = 0, seen_deny = 0;
-    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0;
+    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0, seen_debug = 0;
 
     char *cur = buf;
     while (*cur) {
@@ -395,6 +395,11 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
                 result = NF_POLICY_FILE_SYNTAX;
         } else if (strcmp(key, "trusted_interface") == 0) {
             result = add_interface(&p, value);
+        } else if (strcmp(key, "debug") == 0) {
+            if(seen_debug)result=NF_POLICY_FILE_DUPLICATE_KEY;
+            else if(!strcmp(value,"0")||!strcmp(value,"1")){
+                p.runtime.debug=(uint8_t)(value[0]=='1');seen_debug=1;
+            }else result=NF_POLICY_FILE_BAD_DEBUG;
         } else if (strcmp(key, "reconcile_ms") == 0) {
             if (seen_reconcile) {
                 result = NF_POLICY_FILE_DUPLICATE_KEY;
@@ -518,6 +523,7 @@ const char *nf_policy_file_result_name(nf_policy_file_result r) {
     case NF_POLICY_FILE_MODE_LIST_MISMATCH: return "MODE_LIST_MISMATCH";
     case NF_POLICY_FILE_STRICT_WITHOUT_LAN: return "STRICT_WITHOUT_LAN";
     case NF_POLICY_FILE_OOM: return "OOM";
+    case NF_POLICY_FILE_BAD_DEBUG: return "BAD_DEBUG";
     default: return "UNKNOWN";
     }
 }

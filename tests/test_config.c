@@ -109,6 +109,13 @@ static void oversized_input_is_rejected_before_copy(void) {
 }
 
 int main(void) {
+    nf_config debug_cfg;
+    const char *debug_on="[firewall]\ndebug=1\n";
+    const char *debug_bad="[firewall]\ndebug=2\n";
+    const char *debug_dup="[firewall]\ndebug=1\ndebug=0\n";
+    assert(nf_config_parse(debug_on,strlen(debug_on),&debug_cfg)==NF_CONFIG_OK&&debug_cfg.debug==1);
+    assert(nf_config_parse(debug_bad,strlen(debug_bad),&debug_cfg)==NF_CONFIG_BAD_DEBUG);
+    assert(nf_config_parse(debug_dup,strlen(debug_dup),&debug_cfg)==NF_CONFIG_DUPLICATE_KEY);
     defaults_are_observe_only();
     strict_accepts_automatic_or_explicit_lan();
     unknown_policy_never_falls_back_silently();

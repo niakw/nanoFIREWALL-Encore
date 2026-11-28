@@ -71,7 +71,7 @@ nf_config_result nf_config_parse(const char *text, size_t length,
     int in_firewall = 0;
     int seen_firewall_section = 0;
     int seen_mode = 0;
-    int seen_reconcile = 0;
+    int seen_reconcile = 0, seen_debug = 0;
 
     char *cursor = buffer;
     while (*cursor) {
@@ -158,6 +158,11 @@ nf_config_result nf_config_parse(const char *text, size_t length,
                 seen_mode = 1;
         } else if (strcmp(key, "trusted_interface") == 0) {
             result = add_interface(&candidate, value);
+        } else if (strcmp(key, "debug") == 0) {
+            if(seen_debug)result=NF_CONFIG_DUPLICATE_KEY;
+            else if(!strcmp(value,"0")||!strcmp(value,"1")){
+                candidate.debug=(uint8_t)(value[0]=='1');seen_debug=1;
+            }else result=NF_CONFIG_BAD_DEBUG;
         } else if (strcmp(key, "reconcile_ms") == 0) {
             if (seen_reconcile) {
                 result = NF_CONFIG_DUPLICATE_KEY;
@@ -207,6 +212,7 @@ const char *nf_config_result_name(nf_config_result result) {
     case NF_CONFIG_TOO_MANY_INTERFACES: return "TOO_MANY_INTERFACES";
     case NF_CONFIG_BAD_RECONCILE: return "BAD_RECONCILE";
     case NF_CONFIG_STRICT_WITHOUT_LAN: return "STRICT_WITHOUT_LAN";
+    case NF_CONFIG_BAD_DEBUG: return "BAD_DEBUG";
     default: return "UNKNOWN";
     }
 }

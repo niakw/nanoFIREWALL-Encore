@@ -23,6 +23,18 @@ int main(void) {
     assert(strstr(line,"first session"));fclose(f);
     f=fopen(path,"r");assert(f);assert(fgets(line,sizeof(line),f));
     assert(strstr(line,"second session 42"));fclose(f);
+    assert(nf_reject_log_open(path,prev)==0);
+    char payload[900];memset(payload,'x',sizeof(payload)-1);payload[sizeof(payload)-1]=0;
+    for(unsigned i=0;i<1600;++i)assert(nf_reject_log_printf("%s",payload)>0);
+    nf_reject_log_close();
+    struct stat st;assert(!stat(path,&st)&&st.st_size<=NF_TRAFFIC_LOG_MAX);
+    assert(!stat(prev,&st)&&st.st_size<=NF_TRAFFIC_LOG_MAX);
+    assert(truncate(prev,NF_TRAFFIC_LOG_MAX+1)==0);
+    assert(nf_log_prune_traffic(path,prev)==0&&access(prev,F_OK)!=0);
+    assert(nf_log_open(path,prev)==0);nf_log_close();
+    assert(truncate(prev,NF_MAIN_LOG_MAX+1)==0);
+    assert(nf_log_open(path,prev)==0);nf_log_close();
+    assert(!stat(prev,&st)&&st.st_size<=NF_MAIN_LOG_MAX);
     assert(unlink(path)==0);assert(symlink(prev,path)==0);
     assert(nf_log_open(path,prev)!=0);
     assert(unlink(path)==0);assert(unlink(prev)==0);assert(rmdir(dir)==0);
