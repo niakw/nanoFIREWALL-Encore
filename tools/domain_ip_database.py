@@ -12,7 +12,7 @@ SIE_SELECTORS = ("*playstation*", "*sony*")
 
 def runtime_cidr_ceiling():
     text=(ROOT/"src/rule_engine.h").read_text(encoding="utf-8")
-    match=re.search(r"^#define\\s+NF_CIDR_TABLE_MAX_ENTRIES\\s+(\\d+)u?\\s*$",text,re.MULTILINE)
+    match=re.search(r"^#define\s+NF_CIDR_TABLE_MAX_ENTRIES\s+(\d+)u?\s*$",text,re.MULTILINE)
     if not match:
         raise ValueError("runtime CIDR ceiling unavailable")
     return int(match.group(1))
