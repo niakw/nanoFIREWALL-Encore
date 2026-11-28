@@ -285,7 +285,6 @@ static void *update_worker(void *opaque) {
     return NULL;
 }
 static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t packets,uint64_t bytes) {
-    (void)ctx;
     char destination[INET6_ADDRSTRLEN+8]="any",source[INET6_ADDRSTRLEN+8]="any",port[32]="any";
     unsigned direction=0,protocol=0;
     for(size_t i=0;i<r->op_count;++i){
@@ -301,8 +300,16 @@ static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t pac
                 snprintf(op->opcode==NF_IPFW_OP_DESTINATION?destination:source,sizeof(destination),"%s/%u",a,(unsigned)ip->prefix_length);
         }
     }
-    nf_reject_log_printf("DENY_COUNTER rule=%u direction=%s protocol_rule=%u src_rule=%s dst_rule=%s dst_port_rule=%s packets_delta=%llu bytes_delta=%llu",
+    const nf_ipfw_backend_ps5 *backend=ctx;
+    int table_match=backend&&backend->table.count&&
+        (r->rule_number==backend->table.lookup_number||r->rule_number==backend->table.lookup_number+1u);
+    if(table_match){
+        if(direction==NF_DIR_IN)snprintf(source,sizeof(source),"IP_TABLE");
+        else snprintf(destination,sizeof(destination),"IP_TABLE");
+    }
+    nf_reject_log_printf("DENY_COUNTER rule=%u direction=%s protocol_rule=%u src_rule=%s dst_rule=%s dst_port_rule=%s match=%s packets_delta=%llu bytes_delta=%llu",
         (unsigned)r->rule_number,direction==NF_DIR_OUT?"OUT":direction==NF_DIR_IN?"IN":"ANY",protocol,source,destination,port,
+        table_match?"IP_TABLE_AGGREGATE":r->is_default?"DEFAULT_POLICY":"EXPLICIT_RULE",
         (unsigned long long)packets,(unsigned long long)bytes);
 }
 
@@ -312,7 +319,7 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
     nf_reject_summary stats;
     int rc=nf_ipfw_backend_ps5_reject_sample(
         backend,&runtime->active_plan,runtime->tx_session.generation,
-        tracker,emit_rejected_rule,NULL,&stats);
+        tracker,emit_rejected_rule,backend,&stats);
     if(rc==0) {
         if(stats.baseline_reset)
             nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",

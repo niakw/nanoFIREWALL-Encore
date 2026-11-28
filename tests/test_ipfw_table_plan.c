@@ -72,6 +72,8 @@ int main(void){
     rules[2].ops[3].value.action=NF_ACTION_DENY;
     rules[2].ops[0].value.direction=NF_DIR_IN;
     assert(nf_ipfw_table_plan_build(&src,NF_ACTION_DENY,&out)!=0&&out.count==2);
+    rules[2].ops[2].opcode=NF_IPFW_OP_SOURCE;
+    assert(nf_ipfw_table_plan_build(&src,NF_ACTION_DENY,&out)==0&&out.count==2);
     nf_ipfw_table_plan_free(&out);
     const size_t n=4000;
     nf_ipfw_plan_rule *large=calloc(n+2,sizeof(*large));assert(large);
