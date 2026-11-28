@@ -84,7 +84,33 @@ static void compact_only_selected_exact_union(void) {
     assert(p.filters.rules[2].destination.prefix_length==128);
     nf_firewall_policy_free(&p);
 }
+static void commented_domains_match_deleted_domains(void) {
+    const char *globals[]={
+        "[firewall]\nmode=allow_internet_except\n",
+        "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n"};
+    const char *removed[]={
+        "[denylist]\ndomain=*playstation*\ndomain=www.playstation.com\n",
+        "[allowlist]\ndomain=*.github.com\ndomain=api.github.com\n"};
+    const char *commented[]={
+        "[denylist]\ndomain=*playstation*\n # domain=playstation.com\ndomain=www.playstation.com\n",
+        "[allowlist]\ndomain=*.github.com\n#domain=github.com\ndomain=api.github.com\n"};
+    const char *dbs[]={
+        "# nanoFirewall domain-ip v1\ndns\tplaystation.com\t54.215.187.13/32\ndns\twww.playstation.com\t2.20.236.100/32\n",
+        "# nanoFirewall domain-ip v1\ndns\tgithub.com\t140.82.112.3/32\ndns\tapi.github.com\t140.82.112.5/32\n"};
+    for(size_t i=0;i<2;++i){
+        nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);
+        assert(parse(globals[i],removed[i],&a)==NF_POLICY_FILE_OK);
+        assert(parse(globals[i],commented[i],&b)==NF_POLICY_FILE_OK);
+        assert(nf_domain_ip_apply(&a,dbs[i],strlen(dbs[i]))==0);
+        assert(nf_domain_ip_apply(&b,dbs[i],strlen(dbs[i]))==0);
+        assert(a.filters.rule_count==1&&b.filters.rule_count==1);
+        assert(!memcmp(a.filters.rules,b.filters.rules,sizeof(*a.filters.rules)));
+        assert(nf_policy_custom_count(&a)==nf_policy_custom_count(&b));
+        nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);
+    }
+}
 int main(int argc,char **argv) {
+    commented_domains_match_deleted_domains();
     compact_only_selected_exact_union();
     removed_official_domain_stays_excluded();
     if (argc==6) check_installed_lists(argv[1],argv[2],argv[3],argv[4],argv[5]);

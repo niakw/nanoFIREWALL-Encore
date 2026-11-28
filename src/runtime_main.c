@@ -231,14 +231,13 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
     if(!nf_policy_custom_eligible(runtime->policy,job->index))return 0;
     nf_dns_resolution *r=&job->resolution;
     uint32_t retention=r->ttl_seconds;
-    /* A local deny retention window is not a DNS TTL. It avoids reopening
-     * a destination between discovery and the next consolidated batch.
+    /* Deny retention is for the next launch cache, not a DNS TTL.
      * Never extend an allowlist observation. */
     if(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&retention<120u)retention=120u;
     int ok=nf_dynamic_ipset_merge(&runtime->dynamic_ips,job->index,monotonic_ms(),
                                   retention,r->families,r->addresses,r->count)==NF_DYNAMIC_IP_OK;
     printf("[nanofirewall] local-discovery=%s hostname=%s addresses=%zu\n",
-           ok?"resolved":"capacity-error",job->hostname,r->count);
+           ok?"resolved-next-start":"capacity-error",job->hostname,r->count);
     return ok;
 }
 static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,size_t *cursor) {
@@ -349,9 +348,6 @@ static int run_packet_runtime(
         return 14;
     }
 
-    runtime.apply_delta=nf_ipfw_backend_ps5_apply_delta;
-    /* Consolidate discovery/expiry changes, avoid 4 full native dumps/sec. */
-    runtime.reconcile_interval_ms=10000u;
     size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
     int custom_ok=custom_count &&
         nf_ps5_load_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0;
@@ -370,7 +366,6 @@ static int run_packet_runtime(
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
     update.https=(nf_https_context){.major=firmware->major,.minor=firmware->minor,.stop=discovery_stopping};
-    int update_pending=0;
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     uint64_t next_sample=0;
@@ -387,7 +382,11 @@ static int run_packet_runtime(
         if(nf_ipfw_backend_ps5_activate(&backend)!=0)result=NF_PACKET_RUNTIME_APPLY_FAILED;
         else {
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
-            if(result==NF_PACKET_RUNTIME_OK)printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK rules=%zu; packet effects pending hardware test\n",runtime.active_plan.count);
+            if(result==NF_PACKET_RUNTIME_OK){
+                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK rules=%zu; packet effects pending hardware test\n",runtime.active_plan.count);
+                puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
+                next_sample=monotonic_ms()+60000u;
+            }
         }
     }
     (void)publish_packet_status(app, result, &runtime, sequence++);
@@ -413,10 +412,10 @@ static int run_packet_runtime(
             break;
 
         if (result==NF_PACKET_RUNTIME_OK) {
+            /* Only next-start cache state changes here, never active_plan. */
+            nf_dynamic_ipset_expire(&runtime.dynamic_ips,monotonic_ms());
             if(worker_ready && discovery_collect(&job,&runtime))cache_dirty=1;
         }
-        if(monotonic_ms()>=runtime.next_reconcile_ms)
-            result = nf_packet_runtime_tick(&runtime, monotonic_ms());
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
             (void)publish_packet_status(app,result,&runtime,sequence++);
             next_status=monotonic_ms()+app->status.heartbeat_ms;
@@ -434,29 +433,20 @@ static int run_packet_runtime(
                 if(counters_available!=0)puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");
             }
             counters_available=rc==0;
-            next_sample=monotonic_ms()+5000u;
+            next_sample=monotonic_ms()+60000u;
         }
         if(result!=NF_PACKET_RUNTIME_OK)tracker.valid=0;
         if(g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
             if(update.running&&atomic_load_explicit(&update.done,memory_order_acquire)) {
                 pthread_join(update.thread,NULL);update.running=0;
                 if(update.result==1) {
-                    nf_packet_runtime_result staged=nf_db_stage_active(&runtime,policy,update.bytes,update.size,monotonic_ms());
-                    if(staged==NF_PACKET_RUNTIME_OK) {
-                        update_pending=1;
-                        custom_count=nf_policy_custom_count(policy);
-                        worker_ready=custom_count!=0;
-                        if(worker_ready)custom_ok=1;
-                        puts("[nanofirewall] github-update=verified-delta-pending");
-                    } else printf("[nanofirewall] github-update=rejected-local-retained reason=%s\n",nf_packet_runtime_result_name(staged));
+                    nf_packet_runtime_result validated=nf_db_validate_next(&runtime,policy,update.bytes,update.size,monotonic_ms());
+                    if(validated==NF_PACKET_RUNTIME_OK) {
+                        int saved=nf_ps5_save_base(&update.mode,update.bytes,update.size);
+                        puts(saved==0?"[nanofirewall] github-update=verified-saved-next-start; active rules unchanged":
+                            "[nanofirewall] github-update=save-failed; old disk base retained");
+                    } else printf("[nanofirewall] github-update=rejected-local-retained reason=%s\n",nf_packet_runtime_result_name(validated));
                 } else printf("[nanofirewall] github-update=%s\n",update.result==0?"unchanged":"failed-local-retained");
-                if(!update_pending){free(update.bytes);update.bytes=NULL;}
-            }
-            if(update_pending&&runtime.converged) {
-                int saved=nf_ps5_save_base(&update.mode,update.bytes,update.size);
-                puts(saved==0?"[nanofirewall] github-update=delta-complete-persisted":
-                    "[nanofirewall] github-update=delta-complete-save-failed; old disk base retained");
-                update_pending=0;
                 free(update.bytes);update.bytes=NULL;
             }
             if(cache_dirty && custom_ok && monotonic_ms()>=next_cache_save) {
@@ -464,7 +454,7 @@ static int run_packet_runtime(
                 if(nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
                     cache_dirty=0;
             }
-            if(result==NF_PACKET_RUNTIME_OK && !update.running && !update_pending && worker_ready && monotonic_ms()>=next_discovery) {
+            if(result==NF_PACKET_RUNTIME_OK && !update.running && worker_ready && monotonic_ms()>=next_discovery) {
                 discovery_start(&job,&runtime,&discovery_cursor);
                 next_discovery=monotonic_ms()+30000u;
             }
@@ -493,6 +483,9 @@ static int run_packet_runtime(
     if(update.running)pthread_join(update.thread,NULL);
     free(update.bytes);
     if(job.running)pthread_join(job.thread,NULL);
+    /* Flush collected next-start evidence; shutdown only restores IPFW. */
+    if(cache_dirty&&custom_ok&&result==NF_PACKET_RUNTIME_OK)
+        (void)nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips);
     puts("[nanofirewall] shutdown: network workers drained");
     int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
     /* Fault exit must not intentionally reopen the network. Preserve the

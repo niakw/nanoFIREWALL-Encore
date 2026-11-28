@@ -69,7 +69,7 @@ int nf_db_fetch_update(nf_mode mode,const char *local,size_t local_size,nf_db_fe
     }
     *out=data;*size=count;return 1;
 }
-nf_packet_runtime_result nf_db_stage_active(nf_packet_runtime *runtime,nf_firewall_policy *p,
+nf_packet_runtime_result nf_db_validate_next(nf_packet_runtime *runtime,const nf_firewall_policy *p,
         const char *data,size_t size,uint64_t now) {
     if(!runtime||!p||runtime->policy!=p||!p->domain_database_loaded||!nf_db_mode_supported(p->runtime.mode)||
        p->base_rule_start>p->filters.rule_count||
@@ -84,12 +84,7 @@ nf_packet_runtime_result nf_db_stage_active(nf_packet_runtime *runtime,nf_firewa
         if(nf_rule_set_add(&candidate.filters,&p->filters.rules[i])!=NF_RULE_OK)goto fail;
     if(nf_domain_ip_apply(&candidate,data,size)!=0)goto fail;
     result=nf_packet_runtime_preflight(runtime,&candidate,now);
-    if(result!=NF_PACKET_RUNTIME_OK)goto fail;
-    nf_rule_set_free(&p->filters);nf_domain_list_free(&p->base_dns_names);
-    p->filters=candidate.filters;p->base_dns_names=candidate.base_dns_names;
-    p->base_rule_start=candidate.base_rule_start;
-    runtime->converged=0;
-    return NF_PACKET_RUNTIME_OK;
+    /* Validate without adopting the candidate in the active session. */
 fail:
     nf_rule_set_free(&candidate.filters);nf_domain_list_free(&candidate.base_dns_names);return result;
 }

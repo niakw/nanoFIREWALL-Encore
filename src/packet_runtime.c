@@ -52,7 +52,7 @@ static nf_packet_runtime_result build_effective(
     nf_rule_set_free(&effective);
     if (built != NF_IPFW_PLAN_OK)
         return NF_PACKET_RUNTIME_PLAN_FAILED;
-    if(nf_ipfw_plan_pin_dynamic(plan,static_count,runtime->active_plan.count?&runtime->active_plan:NULL)!=0)
+    if(nf_ipfw_plan_pin_dynamic(plan,static_count,NULL)!=0)
         return NF_PACKET_RUNTIME_PLAN_FAILED;
 
     return NF_PACKET_RUNTIME_OK;
@@ -158,78 +158,21 @@ nf_packet_runtime_result nf_packet_runtime_start(
 
     nf_ipfw_plan_free(&runtime->active_plan);
     runtime->active_plan=candidate;
-    runtime->converged=1;
     ++runtime->cycles;
     return NF_PACKET_RUNTIME_OK;
 }
 
-nf_packet_runtime_result nf_packet_runtime_tick(
-    nf_packet_runtime *runtime,
-    uint64_t now_ms) {
-    if (!runtime || !runtime->started)
-        return NF_PACKET_RUNTIME_APPLY_FAILED;
-    if (runtime->tx_session.recovery_compromised)
-        return NF_PACKET_RUNTIME_COMPROMISED;
-
-    if(runtime->reconcile_interval_ms&&now_ms<runtime->next_reconcile_ms)return NF_PACKET_RUNTIME_OK;
-    runtime->next_reconcile_ms=now_ms+runtime->reconcile_interval_ms;
-    runtime->converged=0;
-    nf_packet_runtime_result check=check_requirements(runtime);
-    if (check!=NF_PACKET_RUNTIME_OK)
-        return check;
-
-    nf_dynamic_ipset_expire(&runtime->dynamic_ips,now_ms);
-    nf_ipfw_plan candidate;
-    nf_ipfw_plan_init(&candidate);
-    nf_packet_runtime_result built=
-        build_effective(runtime,now_ms,&candidate);
-    if (built!=NF_PACKET_RUNTIME_OK) {
-        nf_ipfw_plan_free(&candidate);
-        return built;
-    }
-
-    if (nf_ipfw_plan_equal(&runtime->active_plan,&candidate)) {
-        int verified=runtime->tx_backend.verify_plan(
-            runtime->tx_backend.ctx,
-            NF_IPFW_ACTIVE_SET,
-            &runtime->active_plan);
-        nf_ipfw_plan_free(&candidate);
-        ++runtime->cycles;
-        if (verified==1) {
-            runtime->converged=1;
-            return NF_PACKET_RUNTIME_OK;
-        }
-        if (verified<0) {
-            runtime->tx_session.recovery_compromised=1;
-            runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
-            return NF_PACKET_RUNTIME_COMPROMISED;
-        }
-        runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
-        return NF_PACKET_RUNTIME_VERIFY_FAILED;
-    }
-
-    nf_ipfw_plan batch={0};
-    nf_action action=runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_ACTION_DENY:NF_ACTION_ALLOW;
-    if(!runtime->apply_delta||nf_ipfw_plan_delta_batch(&runtime->active_plan,&candidate,action,&batch)!=0){
-        nf_ipfw_plan_free(&candidate);return NF_PACKET_RUNTIME_PLAN_FAILED;
-    }
-    int complete=nf_ipfw_plan_equal(&candidate,&batch);
-    nf_ipfw_plan_free(&candidate);
-    if(nf_ipfw_plan_equal(&runtime->active_plan,&batch)){
-        nf_ipfw_plan_free(&batch);return NF_PACKET_RUNTIME_PLAN_FAILED;
-    }
-    if(runtime->apply_delta(runtime->tx_backend.ctx,&runtime->active_plan,&batch,action)!=0){
-        nf_ipfw_plan_free(&batch);
-        runtime->tx_session.recovery_compromised=1;
-        runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
-        return NF_PACKET_RUNTIME_COMPROMISED;
-    }
-    nf_ipfw_plan_free(&runtime->active_plan);
-    runtime->active_plan=batch;
-    runtime->converged=complete?1u:0u;
-    ++runtime->tx_session.generation;
+/* Readback only: no rebuild or native mutation after startup. */
+nf_packet_runtime_result nf_packet_runtime_tick(nf_packet_runtime *runtime,uint64_t now_ms) {
+    (void)now_ms;
+    if(!runtime||!runtime->started||!runtime->active_plan.count)return NF_PACKET_RUNTIME_APPLY_FAILED;
+    if(runtime->tx_session.recovery_compromised)return NF_PACKET_RUNTIME_COMPROMISED;
+    int verified=runtime->tx_backend.verify_plan(runtime->tx_backend.ctx,NF_IPFW_ACTIVE_SET,&runtime->active_plan);
     ++runtime->cycles;
-    return NF_PACKET_RUNTIME_OK;
+    if(verified==1)return NF_PACKET_RUNTIME_OK;
+    runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
+    if(verified<0){runtime->tx_session.recovery_compromised=1;return NF_PACKET_RUNTIME_COMPROMISED;}
+    return NF_PACKET_RUNTIME_VERIFY_FAILED;
 }
 
 nf_dns_observation_result nf_packet_runtime_observe_dns(
