@@ -67,10 +67,11 @@ static nf_packet_runtime_result build_effective(
         }
         int table_rc=0;
         if(count){
-            if(use_prepared)
+            if(use_prepared){
                 table_rc=nf_ipfw_plan_take_table_canonical(
                     plan,&runtime->prepared_table,count,NF_IPFW_DYNAMIC_BASE,action);
-            else
+                if(table_rc==0)entries=NULL;
+            }else
                 table_rc=nf_ipfw_plan_take_table_canonical(
                     plan,&entries,count,NF_IPFW_DYNAMIC_BASE,action);
         }
