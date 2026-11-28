@@ -252,6 +252,8 @@ static int table_readback(nf_ipfw_backend_ps5 *b){
 }
 static int table_load(nf_ipfw_backend_ps5 *b){
     if(b->live||b->table_owned||!b->table.count||!table_namespace_ok())return -1;
+    /* Reject unsupported hooks/baseline before the first table mutation. */
+    for(unsigned j=0;j<2;++j)if(b->enable_present[j]){int value=-1;if(read_enable(j,&value)||value!=0)return -1;}
     _Alignas(8) uint8_t control[sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)];
     size_t n=0;
     if(nf_ipfw_table_create_wire(0,control,sizeof(control),&n)||table_set(b,control,n))return -1;
@@ -263,6 +265,7 @@ static int table_load(nf_ipfw_backend_ps5 *b){
         size_t count=b->table.count-i;if(count>NF_IPFW_TABLE_BATCH_MAX)count=NF_IPFW_TABLE_BATCH_MAX;
         if(nf_ipfw_table_add_wire(0,b->table.entries+i,count,buf,cap,&n)){rc=-1;break;}
         nf_log_printf("[nanofirewall] table-xadd begin index=%zu count=%zu bytes=%zu\n",i,count,n);
+        if(!table_namespace_ok()){rc=-1;break;}
         int got=ctl3_get(b->fd,buf,&n);
         nf_log_printf("[nanofirewall] table-xadd end index=%zu rc=%d errno=%d\n",i,got,errno);
         if(got||!nf_ipfw_table_add_reply_ok(0,b->table.entries+i,count,buf,n)){rc=-1;break;}

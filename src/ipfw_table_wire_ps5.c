@@ -35,6 +35,9 @@ int nf_ipfw_table_add_wire(uint8_t set,const nf_cidr *entries,size_t count,void 
     size_t n=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_ctlv)+count*sizeof(ipfw_obj_tentry);
     if(init(buf,cap,n,used,set))return -1;
     ipfw_obj_header *h=buf;obj(h,IP_FW_TABLE_XADD,1,set);
+    /* manage_table_ent_v1 passes ntlv.type to find_ref_table, which
+     * compares it to the actual table subtype. Zero is not IPFW_TABLE_ADDR. */
+    h->ntlv.type=IPFW_TABLE_ADDR;
     ipfw_obj_ctlv *c=(void *)(h+1);
     c->head.length=(uint32_t)(n-sizeof(*h));c->count=(uint32_t)count;c->flags=IPFW_CTF_ATOMIC;
     ipfw_obj_tentry *e=(void *)(c+1);
@@ -52,7 +55,7 @@ int nf_ipfw_table_add_reply_ok(uint8_t set,const nf_cidr *entries,size_t count,c
     if(size!=n)return 0;
     const ipfw_obj_header *h=buf;
     if(h->opheader.opcode!=IP_FW_TABLE_XADD||h->opheader.version!=1||
-       h->idx!=1||h->ntlv.set!=set||h->ntlv.idx!=1||
+       h->idx!=1||h->ntlv.set!=set||h->ntlv.idx!=1||h->ntlv.type!=IPFW_TABLE_ADDR||
        h->ntlv.head.type!=IPFW_TLV_TBL_NAME||h->ntlv.head.length!=sizeof(h->ntlv)||
        memcmp(h->ntlv.name,NF_IPFW_TABLE_NAME,sizeof(NF_IPFW_TABLE_NAME)))return 0;
     const ipfw_obj_ctlv *c=(const void *)(h+1);

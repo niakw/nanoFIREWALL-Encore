@@ -19,7 +19,7 @@ int main(void){
     ipfw_obj_ctlv *c=(void *)(h+1);
     ipfw_obj_tentry *e=(void *)(c+1);
     assert(h->opheader.opcode==IP_FW_TABLE_XADD&&h->opheader.version==1);
-    assert(c->count==2&&c->flags==IPFW_CTF_ATOMIC);
+    assert(c->count==2&&c->flags==IPFW_CTF_ATOMIC&&h->ntlv.type==IPFW_TABLE_ADDR);
     assert(e[0].subtype==AF_INET&&e[1].subtype==AF_INET6&&e[0].masklen==24);
     assert(!nf_ipfw_table_add_reply_ok(29,entries,2,buf,n));
     e[0].result=e[1].result=IPFW_TR_ADDED;
