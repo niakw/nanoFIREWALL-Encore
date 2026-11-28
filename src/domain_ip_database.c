@@ -64,10 +64,9 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
     const nf_domain_list *names=deny?&p->deny_domains:&p->allow_domains;
 
     nf_domain_list seeded;nf_domain_list_init(&seeded);
+    nf_cidr *cidrs=NULL;size_t count=0,capacity=0;
     for(size_t i=0;i<p->base_dns_names.count;++i)
         if(nf_domain_list_add(&seeded,p->base_dns_names.items[i])!=NF_DOMAIN_OK)goto fail;
-
-    nf_cidr *cidrs=NULL;size_t count=0,capacity=0;
     size_t pos=sizeof(header)-1u;
     while(pos<size){
         char row[512];size_t start=pos;

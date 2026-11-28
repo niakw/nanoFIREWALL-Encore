@@ -16,9 +16,9 @@ typedef struct {
     nf_domain_list base_dns_names;
     char companion_dns_profile[NF_POLICY_DNS_PROFILE_MAX + 1u];
     size_t base_rule_start; /* INI rules precede the replaceable DB suffix. */
-    /* Compact mirror of the prepared official DB suffix. This is portable
-     * policy data, not native IPFW state, and is kept alongside the legacy
-     * rule suffix until direct table projection fully replaces it. */
+    /* Compact prepared official DB addresses. This is portable policy data,
+     * not native IPFW state; official addresses are intentionally not copied
+     * into the static rule array. */
     nf_cidr *base_cidrs;
     size_t base_cidr_count;
     size_t base_cidr_capacity;
