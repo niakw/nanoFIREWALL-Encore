@@ -32,16 +32,16 @@ static void official_names_are_never_custom(void) {
     assert(nf_policy_custom_count(&p)==1&&!nf_policy_custom_eligible(&p,0)&&!nf_policy_custom_eligible(&p,1));
     nf_firewall_policy_free(&p);
 }
-static void wildcard_official_ownership_and_negative_cache(void) {
+static void wildcard_exact_user_additions_and_negative_cache(void) {
     nf_firewall_policy p;nf_firewall_policy_init(&p);
     const char *g="[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=unlisted.playstation.co.jp\ndomain=playstation-new.example\ndomain=user-extra.example\n";
     assert(nf_firewall_policy_parse(g,strlen(g),&p)==NF_POLICY_FILE_OK);
-    assert(!nf_policy_custom_eligible(&p,0)&&!nf_policy_custom_eligible(&p,1));
-    assert(nf_policy_custom_eligible(&p,2)&&nf_policy_custom_count(&p)==1);
+    assert(nf_policy_custom_eligible(&p,0)&&nf_policy_custom_eligible(&p,1));
+    assert(nf_policy_custom_eligible(&p,2)&&nf_policy_custom_count(&p)==3);
     nf_firewall_policy_free(&p);
     const char *a="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n[allowlist]\ndomain=unlisted.github.com\ndomain=user-extra.example\n";
     assert(nf_firewall_policy_parse(a,strlen(a),&p)==NF_POLICY_FILE_OK);
-    assert(!nf_policy_custom_eligible(&p,0)&&nf_policy_custom_eligible(&p,1));
+    assert(nf_policy_custom_eligible(&p,0)&&nf_policy_custom_eligible(&p,1));
     nf_firewall_policy_free(&p);
     nf_domain_list negative={0};
     const char *input=NF_CUSTOM_NOTFOUND_HEADER "unknown.example\nother.example\n";
@@ -57,7 +57,7 @@ static void wildcard_official_ownership_and_negative_cache(void) {
     nf_domain_list_free(&negative);
 }
 int main(void){
-    wildcard_official_ownership_and_negative_cache();
+    wildcard_exact_user_additions_and_negative_cache();
     official_names_are_never_custom();
     const char *g="[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=example.com\n";
     nf_firewall_policy p;nf_firewall_policy_init(&p);
