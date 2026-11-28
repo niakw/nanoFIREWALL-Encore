@@ -324,7 +324,7 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
         if(stats.baseline_reset)
             nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",
                 (unsigned long long)runtime->tx_session.generation);
-        nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu rebased_rules=%zu",
+        nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu rebased_rules=%zu blocked_packets_total=%llu blocked_bytes_total=%llu accepted_packets_total=%llu accepted_bytes_total=%llu",
             (unsigned long long)runtime->tx_session.generation,
             (unsigned long long)stats.packets,
             (unsigned long long)stats.bytes,
@@ -335,7 +335,15 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
             (unsigned long long)stats.accepted_bytes,
             (unsigned long long)stats.default_allow_packets,
             (unsigned long long)stats.default_allow_bytes,
-            stats.rebased_rules);
+            stats.rebased_rules,
+            (unsigned long long)stats.blocked_packets_total,
+            (unsigned long long)stats.blocked_bytes_total,
+            (unsigned long long)stats.accepted_packets_total,
+            (unsigned long long)stats.accepted_bytes_total);
+        if(stats.rebased_rules&&stats.blocked_packets_total)
+            nf_reject_log_printf("DENY_TOTAL packets=%llu bytes=%llu; cumulative kernel evidence, not new rejection events",
+                (unsigned long long)stats.blocked_packets_total,
+                (unsigned long long)stats.blocked_bytes_total);
     }
     return rc;
 }
@@ -487,6 +495,7 @@ static int run_packet_runtime(
                 if(initial_counter_rc!=0) {
                     tracker.valid=0;
                     puts("[nanofirewall] reject-counters=initial-baseline-unavailable; retrying");
+                    nf_reject_log_printf("COUNTER_UNAVAILABLE phase=initial; no rejection count inferred");
                 }
                 printf("[nanofirewall] reject-counter-interval-ms=%llu profile=%s\n",
                        (unsigned long long)counter_interval_ms,
@@ -535,8 +544,10 @@ static int run_packet_runtime(
             int rc=sample_reject_counters(&backend,&runtime,&tracker);
             if(rc!=0) {
                 tracker.valid=0;
-                if(counters_available!=0)
+                if(counters_available!=0){
                     puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");
+                    nf_reject_log_printf("COUNTER_UNAVAILABLE phase=interval; no rejection count inferred");
+                }
             }
             counters_available=rc==0;
             next_sample=monotonic_ms()+counter_interval_ms;
@@ -614,6 +625,12 @@ static int run_packet_runtime(
         nf_packet_runtime_fini(&runtime);
         nf_ipfw_backend_ps5_close(&backend);
         return 16;
+    }
+    /* Last read-only sample before hooks are disabled and counters removed. */
+    if(result==NF_PACKET_RUNTIME_OK&&backend.live){
+        nf_reject_log_printf("COUNTER_FINAL before restoring original firewall state");
+        if(sample_reject_counters(&backend,&runtime,&tracker)!=0)
+            nf_reject_log_printf("COUNTER_UNAVAILABLE phase=shutdown; no rejection count inferred");
     }
     if(nf_ipfw_backend_ps5_deactivate(&backend)!=0){
         puts("[nanofirewall] ipfw-global-restore=FAILED; retaining managed rules to avoid exposing unknown default rule; reboot required");

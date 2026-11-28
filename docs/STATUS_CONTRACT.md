@@ -114,3 +114,7 @@ NFA1 and NFT1 are integrity/source-consistency formats, not signatures against a
 ## Bidirectional table and hook diagnostics
 
 The compact table is referenced by exactly two native lookup rules (outbound destination and inbound source). Both have no protocol or port selector. Their counters are aggregate IP-table matches, not per-address or per-protocol telemetry. HOOK_CONTROL_READBACK reports each available enable control separately. A missing separate IPv6 sysctl remains UNKNOWN; PACKET_EFFECT_NOT_VERIFIED distinguishes successful kernel readback from proof of intercepted packets. Native interface-constrained advanced rules are rejected before mutation; no silent weakening.
+
+## Rejection journal — raw totals and final sample
+
+DENY_COUNTER lines remain the observed per-rule interval events (table lookups are aggregate, not individual packet capture). STATS includes raw cumulative kernel accepted/blocked totals as well as deltas; DENY_TOTAL explicitly identifies cumulative evidence when a rule is rebased. COUNTER_UNAVAILABLE records failed reads without fabricating zero or rejection events. COUNTER_FINAL samples immediately before clean deactivation and restoration so the last partial interval is not silently dropped. No filtering or rule ordering is changed by these read-only observations.

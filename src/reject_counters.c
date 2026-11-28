@@ -32,6 +32,11 @@ int nf_reject_collect(nf_reject_tracker *t,uint64_t generation,const nf_ipfw_pla
         if(!r||!r->has_counters||!rule->op_count||rule->op_count>NF_IPFW_OPS_PER_RULE_MAX||
            (i&&plan->rules[i-1].rule_number>=rule->rule_number))goto fail;
         next[i]=(nf_reject_sample){.id=r->rule_id,.number=rule->rule_number,.fingerprint=fingerprint(rule),.packets=r->packets,.bytes=r->bytes};
+        /* Raw totals are kernel evidence even on the first/rebased sample. */
+        uint64_t *total_packets=deny(rule)?&out->blocked_packets_total:&out->accepted_packets_total;
+        uint64_t *total_bytes=deny(rule)?&out->blocked_bytes_total:&out->accepted_bytes_total;
+        if(UINT64_MAX-*total_packets<r->packets||UINT64_MAX-*total_bytes<r->bytes)goto fail;
+        *total_packets+=r->packets;*total_bytes+=r->bytes;
         const nf_reject_sample *prior=reset?NULL:previous(t,rule->rule_number);
         if(!prior||prior->id!=next[i].id||prior->fingerprint!=next[i].fingerprint||
            prior->packets>r->packets||prior->bytes>r->bytes){++out->rebased_rules;continue;}
