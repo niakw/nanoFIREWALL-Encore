@@ -3,6 +3,7 @@
 #include "status_wire.h"
 #include "policy_split.h"
 #include "domain_ip_database.h"
+#include "active_base.h"
 #include "custom_ip_cache.h"
 #include "runtime_log.h"
 
@@ -109,6 +110,54 @@ static int read_policy_bytes(const char *path, char **out, size_t *length) {
     *out=buffer; *length=size; return 0;
 }
 
+static const char *official_active_path(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-official-active.db":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-official-active.db":NULL;
+}
+/* Publication is separate from kernel access. Compare bytes, then fsync and
+ * rename the complete candidate; never write an existing snapshot in place. */
+static int save_official_active(const char *path,const char *data,size_t size){
+    if(!path||!data||!size||size>NF_ACTIVE_BASE_MAX||runtime_dir_is_safe()!=0)return -1;
+    struct stat st;
+    if(lstat(path,&st)==0){
+        if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+        char *old=NULL;size_t old_size=0;
+        if(read_policy_bytes(path,&old,&old_size)==0){
+            int same=old_size==size&&!memcmp(old,data,size);free(old);
+            if(same)return 0;
+        }
+    }else if(errno!=ENOENT)return -1;
+    char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.prepare.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp))return -1;
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    int rc=write_all(fd,(const uint8_t *)data,size);
+    if(!rc)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(!rc)rc=rename(tmp,path);
+    if(rc)unlink(tmp);
+    return rc;
+}
+static int load_or_prepare_official(nf_firewall_policy *p,const char *list,size_t ln,const char *db,size_t dn){
+    const char *path=official_active_path(p->runtime.mode);
+    if(!path)return -1;
+    char *prepared=NULL;size_t n=0;
+    if(read_policy_bytes(path,&prepared,&n)==0&&nf_active_base_decode(p,list,ln,db,dn,prepared,n)==0){
+        free(prepared);
+        nf_log_printf("[nanofirewall] official-active=HIT entries=%zu; no matching or compaction\n",p->filters.rule_count-p->base_rule_start);
+        return 0;
+    }
+    free(prepared);prepared=NULL;
+    /* Explicit preparation on a changed/missing/corrupt source snapshot only.
+     * No native control calls occur here. No stale snapshot is installed. */
+    if(nf_domain_ip_apply(p,db,dn)!=0||
+       nf_active_base_encode(p,list,ln,db,dn,&prepared,&n)!=0)return -1;
+    int rc=save_official_active(path,prepared,n);free(prepared);
+    if(rc)return -1;
+    p->domain_database_loaded=1;
+    nf_log_printf("[nanofirewall] official-active=PREPARED entries=%zu\n",p->filters.rule_count-p->base_rule_start);
+    return 0;
+}
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
     if (!path || !policy || runtime_dir_is_safe()!=0) return -1;
     char *global=NULL,*list=NULL;
@@ -132,28 +181,28 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
         }
     }
     result=nf_policy_parse_split(global,global_size,list,list_size,policy);
-    free(global); free(list);
+    free(global);
     nf_log_printf("[nanofirewall] selected-list=%s parse=%s\n",
         filename?filename:"none",nf_policy_file_result_name(result));
-    if (result!=NF_POLICY_FILE_OK) return -1;
+    if (result!=NF_POLICY_FILE_OK) {free(list);return -1;}
     if (filename) {
         int deny=policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
         const char *db=deny?NF_PS5_RUNTIME_DIR "/deny-ip.db":NF_PS5_RUNTIME_DIR "/allow-ip.db";
         char *bytes=NULL;size_t size=0;
         if (read_policy_bytes(db,&bytes,&size)!=0) {
             nf_log_printf("[nanofirewall] base database missing: %s\n",db);
-            nf_firewall_policy_free(policy);return -1;
+            nf_firewall_policy_free(policy);free(list);return -1;
         }
-        int applied=nf_domain_ip_apply(policy,bytes,size);
+        int applied=load_or_prepare_official(policy,list,list_size,bytes,size);
         free(bytes);
         if (applied!=0) {
             nf_log_printf("[nanofirewall] invalid base database: %s\n",db);
-            nf_firewall_policy_free(policy);return -1;
+            nf_firewall_policy_free(policy);free(list);return -1;
         }
         policy->domain_database_loaded=1;
-        nf_log_printf("[nanofirewall] local database matched rules=%zu; no network lookup performed\n",policy->filters.rule_count);
+        nf_log_printf("[nanofirewall] local official snapshot entries=%zu; no network lookup performed\n",policy->filters.rule_count);
     }
-    return 0;
+    free(list);return 0;
 }
 
 static const char *custom_path(nf_mode mode) {
@@ -163,6 +212,27 @@ static const char *custom_path(nf_mode mode) {
 static const char *base_path(nf_mode mode) {
     return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-ip.db":
            mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-ip.db":NULL;
+}
+/* Resident-side source comparison; do not parse the policy or rebuild the
+ * prepared snapshot unless its exact source bytes have changed. */
+int nf_ps5_prepare_official_if_changed(nf_mode mode){
+    const char *name=nf_policy_list_filename(mode),*base=base_path(mode),*active=official_active_path(mode);
+    if(!name||!base||!active||runtime_dir_is_safe()!=0)return -1;
+    char path[256];int k=snprintf(path,sizeof(path),"%s/%s",NF_PS5_RUNTIME_DIR,name);
+    if(k<0||(size_t)k>=sizeof(path))return -1;
+    char *list=NULL,*db=NULL,*ready=NULL;size_t ln=0,dn=0,rn=0;int rc=-1;
+    if(read_policy_bytes(path,&list,&ln)||read_policy_bytes(base,&db,&dn))goto done;
+    if(!read_policy_bytes(active,&ready,&rn)&&nf_active_base_matches(mode,list,ln,db,dn,ready,rn)){rc=0;goto done;}
+    /* List-only preparation is independent of actual LAN/interface identity.
+     * The full runtime policy is parsed at launch; this is only its DB suffix. */
+    const char *g=mode==NF_MODE_ALLOW_INTERNET_EXCEPT?"[firewall]\nmode=allow_internet_except\n":
+                  "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n";
+    nf_firewall_policy candidate;nf_firewall_policy_init(&candidate);
+    if(nf_policy_parse_split(g,strlen(g),list,ln,&candidate)==NF_POLICY_FILE_OK)
+        rc=load_or_prepare_official(&candidate,list,ln,db,dn)==0?1:-1;
+    nf_firewall_policy_free(&candidate);
+done:
+    free(list);free(db);free(ready);return rc;
 }
 int nf_ps5_read_base(nf_mode mode,char **out,size_t *size) {
     const char *path=base_path(mode);

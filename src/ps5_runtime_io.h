@@ -23,6 +23,8 @@ typedef struct {
 int nf_ps5_load_config(const char *path, nf_config *config);
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy);
 int nf_ps5_read_base(nf_mode,char **,size_t *);
+/* 0 unchanged, 1 prepared, -1 failed; no native mutation. */
+int nf_ps5_prepare_official_if_changed(nf_mode);
 int nf_ps5_save_base(void *,const char *,size_t);
 int nf_ps5_load_custom(const nf_firewall_policy *,uint64_t,uint64_t,nf_dynamic_ipset *);
 int nf_ps5_save_custom(const nf_firewall_policy *,uint64_t,uint64_t,const nf_dynamic_ipset *);

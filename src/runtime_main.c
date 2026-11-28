@@ -370,6 +370,7 @@ static int run_packet_runtime(
     uint64_t next_discovery=0;
     int cache_dirty=0;
     uint64_t next_cache_save=0;
+    uint64_t next_official_prepare=monotonic_ms()+30000u;
     uint64_t next_status=0;
     app->status.heartbeat_ms=2000u;
     static update_job update;
@@ -457,11 +458,18 @@ static int run_packet_runtime(
                     nf_packet_runtime_result validated=nf_db_validate_next(&runtime,policy,update.bytes,update.size,monotonic_ms());
                     if(validated==NF_PACKET_RUNTIME_OK) {
                         int saved=nf_ps5_save_base(&update.mode,update.bytes,update.size);
+                        if(saved==0&&nf_ps5_prepare_official_if_changed(update.mode)<0)
+                            puts("[nanofirewall] official-active=prepare-failed; stale snapshot cannot be used");
                         puts(saved==0?"[nanofirewall] github-update=verified-saved-next-start; active rules unchanged":
                             "[nanofirewall] github-update=save-failed; old disk base retained");
                     } else printf("[nanofirewall] github-update=rejected-local-retained reason=%s\n",nf_packet_runtime_result_name(validated));
                 } else printf("[nanofirewall] github-update=%s\n",update.result==0?"unchanged":"failed-local-retained");
                 free(update.bytes);update.bytes=NULL;
+            }
+            if(monotonic_ms()>=next_official_prepare){
+                next_official_prepare=monotonic_ms()+30000u;
+                if(nf_ps5_prepare_official_if_changed(policy->runtime.mode)<0)
+                    puts("[nanofirewall] official-active=source-check-failed; running policy unchanged");
             }
             if(cache_dirty && custom_ok && monotonic_ms()>=next_cache_save) {
                 next_cache_save=monotonic_ms()+30000u;

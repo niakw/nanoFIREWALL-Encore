@@ -23,7 +23,7 @@ class FirewallPackageTests(unittest.TestCase):
             self.assertTrue(report["candidate_only"])
             self.assertFalse(report["hardware_qualified"])
             with zipfile.ZipFile(out) as z:
-                self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH, "data/nanofirewall/allow-ip.db", "data/nanofirewall/deny-ip.db"})
+                self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH, "data/nanofirewall/allow-ip.db", "data/nanofirewall/deny-ip.db", "data/nanofirewall/allow-official-active.db", "data/nanofirewall/deny-official-active.db"})
                 self.assertEqual(z.read(mod.ELF_PATH), elf.read_bytes())
                 self.assertEqual(z.read(mod.INI_PATH), ini.read_bytes())
                 self.assertIn(b"[allowlist]", z.read(mod.ALLOW_PATH))
@@ -31,6 +31,13 @@ class FirewallPackageTests(unittest.TestCase):
                 self.assertNotIn(b"[firewall]", z.read(mod.DENY_PATH))
                 self.assertNotIn(b"cidr=", z.read(mod.DENY_PATH))
                 self.assertNotIn(b"cidr=", z.read(mod.ALLOW_PATH))
+                import hashlib
+                for mode,path in (("allow",mod.ALLOW_PATH),("deny",mod.DENY_PATH)):
+                    prepared=z.read("data/nanofirewall/"+mode+"-official-active.db")
+                    self.assertEqual(prepared[:4],b"NFA1")
+                    self.assertEqual(prepared[16:48],hashlib.sha256(z.read(path)).digest())
+                    self.assertEqual(prepared[48:80],hashlib.sha256(z.read("data/nanofirewall/"+mode+"-ip.db")).digest())
+                    self.assertEqual(prepared[80:112],hashlib.sha256(prepared[:80]+prepared[112:]).digest())
             self.assertTrue(out.with_suffix(".zip.json").exists())
             with self.assertRaises(FileExistsError):
                 mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))

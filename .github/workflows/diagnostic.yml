@@ -25,6 +25,10 @@ jobs:
             gcc -std=c11 -Wall -Wextra -Werror -fanalyzer -I src \
               -c "$src" -o "/tmp/nf-analyzer/$(basename "$src" .c).o"
           done
+      - name: Prepared official base roundtrip and corruption tests
+        run: |
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c src/policy_split.c src/domain_ip_database.c src/active_base.c src/third_party/sha256/sha256.c tests/test_active_base.c -o active-base-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./active-base-tests
       - name: Portable table projection tests
         run: |
           cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/rule_engine.c src/ipfw_plan.c src/ipfw_table_plan.c tests/test_ipfw_table_plan.c -o ipfw-table-plan-tests

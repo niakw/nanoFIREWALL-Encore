@@ -23,7 +23,7 @@ DIAGNOSTIC_SOURCES := src/diagnostic.c src/firmware.c src/policy.c src/controlle
 	src/verify_snapshot.c src/scope_builder.c src/interface_addresses.c \
 	src/native_abi_gate.c src/environment_builder.c
 
-RUNTIME_SOURCES := src/reject_counters.c src/database_update.c src/native_https_ps5.c src/third_party/sha256/sha256.c src/custom_ip_cache.c src/local_dns_ps5.c src/local_dns_fallback_ps5.c src/domain_ip_database.c src/policy_split.c src/runtime_log.c src/ipfw_probe.c src/runtime_main.c src/policy.c src/controller.c \
+RUNTIME_SOURCES := src/active_base.c src/reject_counters.c src/database_update.c src/native_https_ps5.c src/third_party/sha256/sha256.c src/custom_ip_cache.c src/local_dns_ps5.c src/local_dns_fallback_ps5.c src/domain_ip_database.c src/policy_split.c src/runtime_log.c src/ipfw_probe.c src/runtime_main.c src/policy.c src/controller.c \
 	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
 	src/config.c src/local_scope.c src/status_wire.c src/verify_snapshot.c \
 	src/scope_builder.c src/interface_addresses.c src/environment_builder.c \

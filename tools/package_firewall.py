@@ -5,6 +5,8 @@ import hashlib
 import json
 from pathlib import Path
 import stat
+import subprocess
+import tempfile
 import zipfile
 
 ELF_PATH = "data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"
@@ -55,6 +57,29 @@ def list_bytes(path: str, section: str) -> bytes:
     header = [line for line in lines[:start] if line.startswith("#")]
     return ("\n".join(header + [marker] + selected) + "\n").encode("utf-8")
 
+def prepare_official_active(files):
+    """Build the exact same portable selector/compactor used by PS5."""
+    root = Path(__file__).resolve().parents[1]
+    sources = ["tools/prepare_active_base.c", "src/active_base.c", "src/config.c",
+               "src/rule_engine.c", "src/domain_list.c", "src/policy_file.c",
+               "src/policy_split.c", "src/domain_ip_database.c", "src/third_party/sha256/sha256.c"]
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td)
+        tool = work / "prepare-active"
+        subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                        *[str(root/p) for p in sources], "-o", str(tool)], check=True)
+        for mode in ("allow", "deny"):
+            listing = work / "list.ini"
+            database = work / "source.db"
+            prepared = work / "active.db"
+            listing.write_bytes(files[ALLOW_PATH if mode == "allow" else DENY_PATH])
+            database.write_bytes(files["data/nanofirewall/"+mode+"-ip.db"])
+            subprocess.run([str(tool), mode, str(listing), str(database), str(prepared)], check=True)
+            data = prepared.read_bytes()
+            if not data.startswith(b"NFA1") or len(data)>MAX_INI:
+                raise ValueError("invalid prepared official snapshot")
+            files["data/nanofirewall/"+mode+"-official-active.db"] = data
+
 def package(elf_path: str, ini_path: str, version: str, output: str,
             allowlist: str, denylist: str):
     if not version or not version.strip():
@@ -90,6 +115,7 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
              ALLOW_PATH: list_bytes(allowlist, "allowlist"),
              DENY_PATH: list_bytes(denylist, "denylist")}
     files.update({"data/nanofirewall/"+name:data for name,data in databases.items()})
+    prepare_official_active(files)
     with zipfile.ZipFile(out, "x") as z:
         for name, data in sorted(files.items()):
             z.writestr(entry(name), data)
