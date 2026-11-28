@@ -87,6 +87,10 @@ static nf_materialize_result add_base_cidrs(
         rule.source_ports.any=1;rule.destination=*cidr;rule.destination_ports.any=1;rule.any_interface=1;
         nf_materialize_result result=add(set,&rule);
         if(result!=NF_MATERIALIZE_OK)return result;
+        rule.direction=NF_DIR_IN;rule.source=rule.destination;
+        rule.destination=(nf_cidr){.any=1,.family=NF_RULE_AF_ANY};
+        result=add(set,&rule);
+        if(result!=NF_MATERIALIZE_OK)return result;
     }
     return NF_MATERIALIZE_OK;
 }
@@ -144,6 +148,10 @@ static nf_materialize_result add_dynamic_ips(
         result=add(set,&rule);
         if(result!=NF_MATERIALIZE_OK)break;
         index[slot]=set->rule_count;
+        rule.direction=NF_DIR_IN;rule.source=rule.destination;
+        rule.destination=(nf_cidr){.any=1,.family=NF_RULE_AF_ANY};
+        result=add(set,&rule);
+        if(result!=NF_MATERIALIZE_OK)break;
     }
     free(index);
     return result;

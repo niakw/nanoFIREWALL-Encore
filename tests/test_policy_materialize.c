@@ -89,7 +89,8 @@ static void dynamic_domain_ips_are_denied_only_while_live(void) {
     f.protocol=NF_PROTO_TCP;memcpy(f.destination,addresses[0],4);
     assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
     f.direction=NF_DIR_IN;
-    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    memcpy(f.source,addresses[0],4);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
     f.direction=NF_DIR_OUT;
     nf_rule_set_free(&out);
 
@@ -172,11 +173,11 @@ static void custom_shared_addresses_keep_first_live_occurrence(void) {
     nf_dynamic_ipset ips={.items=items,.count=sizeof(items)/sizeof(*items),.capacity=sizeof(items)/sizeof(*items)};
     nf_rule_set out={0};size_t prefix=99;
     assert(nf_materialize_policy_split(&p,NULL,NULL,0,&ips,1500,&out,&prefix)==NF_MATERIALIZE_OK);
-    assert(prefix==0&&out.rule_count==3);
-    assert(out.rules[0].destination.address[0]==9);
-    assert(out.rules[1].destination.address[0]==8);
-    assert(out.rules[2].family==NF_RULE_AF_IPV6);
-    assert(out.rules[2].destination.prefix_length==128);
+    assert(prefix==0&&out.rule_count==6);
+    assert(out.rules[0].destination.address[0]==9&&out.rules[1].source.address[0]==9);
+    assert(out.rules[2].destination.address[0]==8&&out.rules[3].source.address[0]==8);
+    assert(out.rules[4].family==NF_RULE_AF_IPV6);
+    assert(out.rules[4].destination.prefix_length==128&&out.rules[5].source.prefix_length==128);
     nf_rule_set_free(&out);nf_firewall_policy_free(&p);
 }
 static void database_table_materialization_keeps_ips_out_of_fixed_rules(void) {
@@ -214,11 +215,38 @@ static void database_legacy_materialization_rehydrates_compact_base_only_on_dema
     assert(p.filters.rule_count==0&&p.base_cidr_count==1);
     nf_rule_set out={0};size_t static_count=99;
     assert(nf_materialize_policy_split(&p,NULL,NULL,0,NULL,0,&out,&static_count)==NF_MATERIALIZE_OK);
-    assert(static_count==0&&out.rule_count==1);
+    assert(static_count==0&&out.rule_count==2);
     assert(out.rules[0].action==NF_ACTION_DENY&&out.rules[0].destination.address[0]==8);
     nf_rule_set_free(&out);nf_firewall_policy_free(&p);
 }
+static void ip_deny_all_protocols_all_ports_both_directions(void) {
+    nf_firewall_policy p=parse("[firewall]\nmode=allow_internet_except\n[denylist]\ncidr=203.0.113.8/32\ncidr=2001:db8::8/128\n");
+    nf_rule_set out={0};
+    assert(nf_materialize_policy(&p,NULL,NULL,0,NULL,0,&out)==NF_MATERIALIZE_OK);
+    assert(out.rule_count==4);
+    nf_cidr remote[2];
+    assert(nf_parse_cidr("203.0.113.8/32",&remote[0])==NF_RULE_OK);
+    assert(nf_parse_cidr("2001:db8::8/128",&remote[1])==NF_RULE_OK);
+    for(size_t family=0;family<2;++family)for(unsigned dir=NF_DIR_IN;dir<=NF_DIR_OUT;++dir){
+        nf_flow f={.family=remote[family].family,.direction=(nf_direction)dir};
+        uint8_t *peer=dir==NF_DIR_IN?f.source:f.destination;
+        memcpy(peer,remote[family].address,16);
+        for(unsigned protocol=0;protocol<=255;++protocol){
+            f.protocol=(nf_protocol)protocol;
+            assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+        }
+        for(unsigned port=0;port<=65535u;++port){
+            f.source_port=(uint16_t)port;f.destination_port=(uint16_t)(65535u-port);
+            f.protocol=NF_PROTO_TCP;assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+            f.protocol=NF_PROTO_UDP;assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
+        }
+        peer[family?15:3]^=1u;
+        assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    }
+    nf_rule_set_free(&out);nf_firewall_policy_free(&p);
+}
 int main(void) {
+    ip_deny_all_protocols_all_ports_both_directions();
     database_legacy_materialization_rehydrates_compact_base_only_on_demand();
     database_table_materialization_keeps_ips_out_of_fixed_rules();
     custom_shared_addresses_keep_first_live_occurrence();

@@ -162,6 +162,12 @@ static nf_policy_file_result add_list_cidr(nf_firewall_policy *p,
         return NF_POLICY_FILE_BAD_RULE;
     if (parsed != NF_RULE_OK)
         return NF_POLICY_FILE_OOM;
+    rule.direction=NF_DIR_IN;
+    rule.source=rule.destination;
+    rule.destination=(nf_cidr){.any=1,.family=NF_RULE_AF_ANY};
+    parsed=nf_rule_set_add(&p->filters,&rule);
+    if(parsed==NF_RULE_TOO_MANY)return NF_POLICY_FILE_BAD_RULE;
+    if(parsed!=NF_RULE_OK)return NF_POLICY_FILE_OOM;
 
     if (action == NF_ACTION_ALLOW)
         ++p->allowlist_count;

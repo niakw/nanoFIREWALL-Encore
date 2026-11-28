@@ -63,9 +63,10 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
             if(r->is_default!=(i>=src->count-2u))goto fail;
             if(r->rule_number>=NF_IPFW_DYNAMIC_BASE&&r->rule_number<=NF_IPFW_DYNAMIC_END) {
                 if(r->is_default||r->op_count!=4||
-                   r->ops[0].opcode!=NF_IPFW_OP_DIRECTION||r->ops[0].value.direction!=NF_DIR_OUT||
+                   r->ops[0].opcode!=NF_IPFW_OP_DIRECTION||
+                   (r->ops[0].value.direction!=NF_DIR_OUT&&r->ops[0].value.direction!=NF_DIR_IN)||
                    r->ops[1].opcode!=NF_IPFW_OP_FAMILY||
-                   r->ops[2].opcode!=NF_IPFW_OP_DESTINATION||
+                   r->ops[2].opcode!=(r->ops[0].value.direction==NF_DIR_OUT?NF_IPFW_OP_DESTINATION:NF_IPFW_OP_SOURCE)||
                    r->ops[3].opcode!=NF_IPFW_OP_ACTION||r->ops[3].value.action!=action)goto fail;
                 const nf_cidr *entry=&r->ops[2].value.cidr;
                 if(!nf_ipfw_table_cidr_valid(entry)||entry->family!=r->ops[1].value.family)goto fail;

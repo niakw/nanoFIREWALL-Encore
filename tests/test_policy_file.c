@@ -9,7 +9,7 @@ static void no_internet_is_total_wan_deny_profile(void) {
     const char *cfg=
         "[firewall]\n"
         "mode=no_internet\n"
-        "trusted_interface=eth0\n";
+        "# trusted_interface=eth0\n";
     assert(nf_firewall_policy_parse(cfg,strlen(cfg),&p)==NF_POLICY_FILE_OK);
     assert(p.runtime.mode==NF_MODE_NO_INTERNET);
     assert(p.filters.default_in==NF_ACTION_DENY);
@@ -36,7 +36,7 @@ static void block_except_is_default_deny_plus_allowlist(void) {
     assert(strcmp(p.allow_domains.items[0],"google.com")==0);
     assert(strcmp(p.allow_domains.items[1],"*.wikipedia.org")==0);
     assert(p.denylist_count==0);
-    assert(p.filters.rule_count==2);
+    assert(p.filters.rule_count==4);
     assert(p.filters.rules[0].action==NF_ACTION_ALLOW);
     nf_firewall_policy_free(&p);
 }

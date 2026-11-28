@@ -127,7 +127,7 @@ static void dns_observation_prepares_default_deny_next_start(void){
     assert(nf_packet_runtime_restore(&r)==NF_PACKET_RUNTIME_RESTORED);
     nf_packet_runtime_fini(&r);r=runtime(&f,&p,1);r.dynamic_ips=pending;
     assert(nf_packet_runtime_start(&r,2000)==NF_PACKET_RUNTIME_OK);
-    assert(r.active_plan.count==initial_count+1&&f.add_calls==2);
+    assert(r.active_plan.count==initial_count+2&&f.add_calls==2);
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
 
@@ -172,10 +172,10 @@ static void database_policy_installs_before_any_companion_probe(void) {
     static const char db[]="# nanoFirewall domain-ip v1\ndns\texample.com\t8.8.8.8/32\n";
     assert(nf_domain_ip_apply(&p,db,strlen(db))==0);
     p.domain_database_loaded=1;
-    assert(p.base_rule_start==1&&p.base_cidr_count==1);
+    assert(p.base_rule_start==2&&p.base_cidr_count==1);
     nf_packet_runtime r=runtime(&f,&p,1);
     assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
-    assert(r.active_plan.table_count==1&&r.active_plan.count==3);
+    assert(r.active_plan.table_count==1&&r.active_plan.count==4);
     assert(r.active_plan.table_entries[0].address[0]==8);
     assert(f.companion_calls==0 && f.add_calls>0);
     assert(nf_packet_runtime_tick(&r,100)==NF_PACKET_RUNTIME_OK);
