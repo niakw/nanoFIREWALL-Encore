@@ -2,7 +2,9 @@
 static const nf_ipfw_control_probe_profile CURRENT={
     .schema=NF_IPFW_CONTROL_PROBE_PROFILE_SCHEMA,
     .firmware_major=13,.firmware_minor=60,
-    .enabled=0,.evidence_id=0,
+    /* Reviewed read-only PS5 13.60 inventory, 2026-11-28 08:49:54 UTC.
+     * Manual disabled-set probe only; production profile remains locked. */
+    .enabled=1,.evidence_id=20261128u,
 };
 const nf_ipfw_control_probe_profile *nf_ipfw_control_probe_profile_current(void){
     return &CURRENT;

@@ -10,6 +10,7 @@
 #include <ps5/kernel.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <netinet/in.h>
 #include <net/if.h>
 #include <netinet/ip_fw.h>
@@ -102,20 +103,24 @@ static int read_dump(int fd,probe_dump *o){
     }
     return -1;
 }
+static int global_disabled(void){
+    int enabled=-1;size_t n=sizeof(enabled);
+    return sysctlbyname("net.inet.ip.fw.enable",&enabled,&n,NULL,0)==0&&n==sizeof(enabled)&&enabled==0;
+}
 static int required_handlers_present(int fd){
     uint8_t buffer[SOPTCODE_MAX_BYTES];memset(buffer,0,sizeof(buffer));
     ipfw_obj_lheader *h=(ipfw_obj_lheader*)buffer;
     h->opheader.opcode=IP_FW_DUMP_SOPTCODES;h->size=sizeof(buffer);
     size_t n=sizeof(buffer);
-    if(ctl3_get(fd,buffer,&n)!=0||n<sizeof(*h)||h->size>n||
+    if(ctl3_get(fd,buffer,&n)!=0||n<sizeof(*h)||h->size<sizeof(*h)||h->size>n||
        h->objsize!=sizeof(ipfw_sopt_info)||
        h->count>(h->size-sizeof(*h))/sizeof(ipfw_sopt_info))return 0;
     int xget=0,xadd=0,xdel=0,swap=0,enable=0;
     const ipfw_sopt_info *items=(const ipfw_sopt_info*)(h+1);
-    for(uint32_t i=0;i<h->count;++i)switch(items[i].opcode){
+    for(uint32_t i=0;i<h->count;++i){if(items[i].version!=0)continue;switch(items[i].opcode){
         case IP_FW_XGET:xget=1;break;case IP_FW_XADD:xadd=1;break;
         case IP_FW_XDEL:xdel=1;break;case IP_FW_SET_SWAP:swap=1;break;
-        case IP_FW_SET_ENABLE:enable=1;break;default:break;}
+        case IP_FW_SET_ENABLE:enable=1;break;default:break;}}
     memset(buffer,0,sizeof(buffer));return xget&&xadd&&xdel&&swap&&enable;
 }
 static nf_ipfw_plan synthetic_plan(void){
@@ -153,7 +158,13 @@ static nf_ipfw_plan synthetic_plan(void){
     }
     return (nf_ipfw_plan){rules,2,2};
 }
-static int exec_req(int fd,uint8_t *b,size_t size){size_t n=size;return ctl3_get(fd,b,&n);}
+static int exec_req(int fd,uint8_t *b,size_t size){
+    const ip_fw3_opheader *op=(const ip_fw3_opheader *)b;
+    unsigned code=op->opcode;size_t n=size;errno=0;
+    int rc=ctl3_get(fd,b,&n);
+    printf("ipfw-control opcode=%u rc=%d errno=%d bytes=%zu\n",code,rc,errno,n);
+    return rc;
+}
 static int set_state(int fd,uint32_t disable,uint32_t enable){
     uint8_t b[sizeof(ipfw_range_header)];size_t n=0;
     if(nf_ipfw_build_set_enable_request_ps5(disable,enable,b,sizeof(b),&n)!=NF_IPFW_REQUEST_OK)return -1;
@@ -170,9 +181,9 @@ static int add_plan(int fd,const nf_ipfw_plan *plan){
     if(nf_ipfw_build_add_plan_request_ps5(plan,NF_IPFW_STAGING_SET,b,cap,&n)==NF_IPFW_REQUEST_OK)rc=exec_req(fd,b,n);
     memset(b,0,cap);free(b);return rc;
 }
-static int delete_rule(int fd,uint16_t rule){
+static int delete_owned_set(int fd,uint8_t set){
     uint8_t b[sizeof(ipfw_range_header)];size_t n=0;
-    if(nf_ipfw_build_delete_request_ps5(rule,b,sizeof(b),&n)!=NF_IPFW_REQUEST_OK)return -1;
+    if(nf_ipfw_build_delete_set_request_ps5(set,b,sizeof(b),&n)!=NF_IPFW_REQUEST_OK)return -1;
     int rc=exec_req(fd,b,n);memset(b,0,sizeof(b));return rc;
 }
 static int verify_plan_in_set(int fd,uint8_t set,const nf_ipfw_plan *plan){
@@ -195,7 +206,9 @@ static int restore_original_mask(int fd,uint32_t original){
     return verify_empty_and_mask(fd,enable)?0:-1;
 }
 static int best_effort_cleanup(int fd,uint32_t original,const nf_ipfw_plan *plan){
-    for(size_t i=0;i<plan->count;++i)(void)delete_rule(fd,plan->rules[i].rule_number);
+    (void)plan;
+    (void)delete_owned_set(fd,NF_IPFW_STAGING_SET);
+    (void)delete_owned_set(fd,NF_IPFW_ACTIVE_SET);
     return restore_original_mask(fd,original);
 }
 int main(void){
@@ -212,11 +225,19 @@ int main(void){
     if(fd<0){release_lock(&lock_fd);return 5;}
     if(!required_handlers_present(fd)){puts("probe=LOCKED reason=required-ipfw3-handlers-not-present");
         close(fd);release_lock(&lock_fd);return 6;}
+    if(!global_disabled()){puts("probe=LOCKED reason=global-ipfw-not-disabled-or-unreadable");close(fd);release_lock(&lock_fd);return 19;}
     probe_dump before;if(read_dump(fd,&before)!=0){close(fd);release_lock(&lock_fd);return 7;}
     if(nf_ipfw_dump_count_set(&before.dump,NF_IPFW_STAGING_SET)!=0||
        nf_ipfw_dump_count_set(&before.dump,NF_IPFW_ACTIVE_SET)!=0){
         puts("probe=LOCKED reason=reserved-sets-not-empty");free_dump(&before);
         close(fd);release_lock(&lock_fd);return 8;}
+    /* This first manual probe accepts only the observed baseline: one
+     * reserved default rule, with no other policy to interfere with. */
+    if(before.dump.rule_count!=1||before.dump.rules[0].set!=RESVD_SET||
+       before.dump.rules[0].rule_number!=IPFW_DEFAULT_RULE){
+        puts("probe=LOCKED reason=unexpected-baseline-rules");free_dump(&before);
+        close(fd);release_lock(&lock_fd);return 20;
+    }
     uint32_t original=before.dump.enabled_set_mask;free_dump(&before);
     nf_ipfw_plan plan=synthetic_plan();
     if(arm_file_valid_and_consume()!=0){puts("probe=LOCKED reason=arming-file-missing-invalid-or-not-consumable");
@@ -231,9 +252,9 @@ int main(void){
     puts("set_swap phase=forward result=PASS");
     if(swap_sets(fd)!=0||!verify_plan_in_set(fd,NF_IPFW_STAGING_SET,&plan)){failure=13;goto cleanup;}
     puts("set_swap phase=reverse result=PASS");
-    for(size_t i=0;i<plan.count;++i)if(delete_rule(fd,plan.rules[i].rule_number)!=0){failure=14;goto cleanup;}
+    if(delete_owned_set(fd,NF_IPFW_STAGING_SET)!=0){failure=14;goto cleanup;}
     if(!verify_empty_and_mask(fd,0)){failure=15;goto cleanup;}
-    puts("xdel_range rules=2 result=PASS");
+    puts("xdel_set rules=2 result=PASS");
     if(set_state(fd,0,managed)!=0||!verify_empty_and_mask(fd,managed)){failure=16;goto cleanup;}
     puts("set_enable phase=enable-empty-sets result=PASS");
     if(set_state(fd,managed,0)!=0||!verify_empty_and_mask(fd,0)){failure=17;goto cleanup;}
@@ -244,6 +265,8 @@ cleanup:
         if(!failure)failure=18;
     }else puts("cleanup=PROVEN reserved_sets_empty=1 enable_mask_restored=1");
     close(fd);release_lock(&lock_fd);
+    if(!global_disabled()){puts("global-enable=unexpected-state");return 21;}
+    puts("global-enable=0 unchanged");
     if(failure)return failure;
     puts("qualification control_plane=XADD,XDEL,SET_SWAP,SET_ENABLE,DUMP_VERIFY PASS");
     puts("packet_effects=NOT_TESTED external_capture_required=1");

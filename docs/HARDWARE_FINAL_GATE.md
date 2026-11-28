@@ -184,3 +184,8 @@ Only after packet effects + lifecycle + external capture:
 The route-fallback qualification may coexist with IPFW qualification, but it does not substitute for packet-filter evidence in selective modes.
 
 Packaging, CI, generated IP intelligence and source review never self-certify hardware qualification.
+
+## Hardware evidence — 2026-11-28 08:49:54 UTC (resident e1ce076)
+- IPFW enable=0, one_pass=1; verbose absent. XGET static 80 bytes, counters 104 bytes, both parsed OK. One rule, enabled mask ffffffff, sets 29/30 empty. All five required handlers version 0; dir=0 is not evidence of socket operation direction (FreeBSD releng/11.4 dump_soptcodes does not populate that field).
+- Both 6/7 element PF_ROUTE MIB reads succeed: IPv4 2008 bytes, IPv6 3208 bytes; detailed parser returns BAD_NETMASK (10). FIB count unknown, all queried names ENOENT. getifaddrs succeeds: eth0=1, lo0=2, wlan0=3, wlan1=4; five address records. wlan0 is the interface carrying non-loopback IPv4 in this log; do not auto-trust it. OBSERVE rejection journal created normally.
+- Authorize only separate one-shot disabled-set control probe (explicit arm token + external WAN denial + freshly verified global enable=0 and single reserved default rule). It never toggles the global enable. Production capability profile remains zero. Cleanup scoped exclusively to sets 29/30, never global rule numbers. Native global enable/disable, IPv6 hooks, return traffic, rule order and independent capture remain separate hardware gates. Runtime refuses packet policy verification if global IPv4 enable is not 1; this is a guard, not implementation of global activation. Route fallback remains unqualified. New route diagnostics log structural metadata only to isolate bad masks.

@@ -295,9 +295,14 @@ jobs:
           ! grep -Fq '.hardware_qualified = 1' src/qualification_gate.c
           grep -Eq '\.evidence_id[[:space:]]*=[[:space:]]*0' src/ipfw_qualification.c
           grep -Eq '\.capabilities[[:space:]]*=[[:space:]]*0' src/ipfw_qualification.c
-          grep -Eq '\.enabled[[:space:]]*=[[:space:]]*0' src/ipfw_control_probe_profile.c
-          grep -Eq '\.evidence_id[[:space:]]*=[[:space:]]*0' src/ipfw_control_probe_profile.c
+          grep -Eq '\.enabled[[:space:]]*=[[:space:]]*1' src/ipfw_control_probe_profile.c
+          grep -Fq '20261128u' src/ipfw_control_probe_profile.c
           grep -Fq 'https_evidence_id=0' src/native_https_ps5.c
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manual-disabled-set-control-probe-never-autoload
+          path: nanofirewall-ipfw-control-probe-locked.elf
+          if-no-files-found: error
       - name: Package observe-mode hardware qualification candidate
         shell: bash
         run: |

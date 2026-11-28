@@ -5,6 +5,7 @@
 #include "ipfw_verify_ps5.h"
 
 #include <sys/socket.h>
+#include <sys/sysctl.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/ip_fw.h>
@@ -118,9 +119,13 @@ static int get_dump(nf_ipfw_backend_ps5 *backend,
     return -1;
 }
 
+static int global_enabled(void){
+    int value=0;size_t n=sizeof(value);
+    return sysctlbyname("net.inet.ip.fw.enable",&value,&n,NULL,0)==0&&n==sizeof(value)&&value==1;
+}
 static int tx_snapshot(void *opaque, nf_ipfw_tx_snapshot *snapshot) {
     nf_ipfw_backend_ps5 *backend = opaque;
-    if (!backend || !snapshot)
+    if (!backend || !snapshot || !global_enabled())
         return -1;
 
     dump_owner owner;
@@ -238,7 +243,7 @@ static int tx_verify_plan(void *opaque,
     nf_ipfw_verify_result verified =
         nf_ipfw_verify_plan_dump_ps5(&owner.dump, set, plan);
     dump_owner_free(&owner);
-    return verified == NF_IPFW_VERIFY_OK ? 1 : 0;
+    return verified == NF_IPFW_VERIFY_OK && global_enabled() ? 1 : 0;
 }
 
 int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan *plan,
@@ -273,6 +278,7 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     }
 
     backend->fd = fd;
+    if(!global_enabled()) {nf_ipfw_backend_ps5_close(backend);return NF_IPFW_BACKEND_UNQUALIFIED;}
     return NF_IPFW_BACKEND_OK;
 }
 

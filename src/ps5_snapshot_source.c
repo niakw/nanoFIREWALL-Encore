@@ -103,6 +103,24 @@ static int collect_family(nf_ps5_snapshot_source *source,
         source->routes + *total,
         source->details + *total,
         capacity, &produced);
+    if(diagnostic && parsed!=NF_ROUTE_PARSE_OK) {
+        size_t offset=0;
+        while(offset<actual && actual-offset>=layout.header_size) {
+            uint16_t msglen=0;memcpy(&msglen,buffer+offset+layout.off_msglen,sizeof(msglen));
+            if(msglen<layout.header_size||msglen>actual-offset)break;
+            nf_route r;nf_route_network_detail d;size_t n=0;
+            nf_route_parse_result pr=nf_parse_route_snapshot_detailed(buffer+offset,msglen,&layout,&r,&d,1,&n);
+            if(pr!=NF_ROUTE_PARSE_OK){
+                uint32_t flags=0,addrs=0;memcpy(&flags,buffer+offset+layout.off_flags,sizeof(flags));memcpy(&addrs,buffer+offset+layout.off_addrs,sizeof(addrs));
+                nf_log_printf("[nanofirewall] route-entry offset=%zu length=%u flags=0x%x addrs=0x%x result=%s\n",offset,(unsigned)msglen,flags,addrs,nf_route_parse_result_name(pr));
+                size_t cur=offset+layout.header_size,end=offset+msglen;
+                for(unsigned bit=0;bit<32;++bit){if(!(addrs&((uint32_t)1u<<bit)))continue;if(end-cur<2)break;unsigned len=buffer[cur],af=buffer[cur+1];size_t span=len?(len+layout.sockaddr_align-1)&~(layout.sockaddr_align-1):layout.sockaddr_align;
+                    nf_log_printf("[nanofirewall] route-entry sockaddr bit=%u length=%u family=%u\n",bit,len,af);
+                    if(span>end-cur)break;cur+=span;}
+            }
+            offset+=msglen;
+        }
+    }
     free(buffer);
 
     if(diagnostic)nf_log_printf("[nanofirewall] route-probe family=%d mib=%d parse=%d routes=%zu\n",family,explicit_fib?7:6,(int)parsed,produced);
