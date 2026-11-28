@@ -1,5 +1,5 @@
 # IPFW table migration — ABI preparation
-Status: offline implementation; not enabled in resident transport.
+Status: native resident candidate integration implemented and host/PS5-build CI validated; packet effects and kernel behavior are not hardware-qualified.
 
 Reference: FreeBSD releng/11.0 sbin/ipfw/{main.c,tables.c,ipfw2.c},
 sys/netpfil/ipfw/{ip_fw_table.c,ip_fw_sockopt.c}; pinned PS5 SDK
@@ -19,19 +19,24 @@ encoders prepare bounded atomic batches (software ceiling 256, not a measured
 PS5 limit), validate individual add results, and encode the named lookup rule.
 No new kernel calls or automatic hardware tests are introduced by this commit.
 
-Remaining before replacement: implement and test full XLIST verification,
-name-to-index binding in rule dumps, ownership and set-move behavior including
-net.inet.ip.fw.tables_sets, rollback and destroy ordering, aggregate reject
-counters, actual transport integration and exact firmware qualification.
-Prepared ACTIVE file must be a deterministic persisted snapshot with source
-fingerprints, no recalc on unchanged launch. Do not silently fall back to
-thousands of individual rules if table transport is unavailable.
-Do not increase the database capacity ceiling until preparation and installation
-capacity are independently verified. No claim that PS5 supports these handlers
-or that atomic insertion eliminates kernel lock risks.
+Implemented candidate path: full XLIST content verification, name-to-index
+binding, table ownership checks, set staging/swap/cleanup ordering, aggregate
+reject counters and native transport integration. The generated address suffix
+has no per-address IPFW-rule fallback.
+
+Preparation is persisted in two layers: NFA1 for official selector/compaction
+and NFT1 for the final official+custom canonical table. NFT1 binds exact source
+bytes and custom expiry; an unchanged launch does not redo merge/sort. Fixed
+LAN-sensitive rules are still derived at launch. The portable ordered-rule
+ceiling remains 4,096 while the compact table software ceiling is 8,192.
+
+Remaining gate: exact-firmware hardware qualification of table operations,
+hook coverage, packet effects, capacity margin, rollback and shutdown behavior.
+No CI result claims that PS5 supports 8,192 entries or that atomic insertion
+eliminates kernel lock risks.
 
 ## Native transport integration
 
-Use the existing global table namespace only (`tables_sets=0`, read-only check). Never change it or reuse an existing table. Create a named table once, submit bounded atomic v1 batches, verify the entire table, then install fixed rules and one named lookup in disabled staging. Verify the exported rule and named kernel index before and after swap. On cleanup remove referencing rules before destroying the owned table; do not destroy on staging cleanup after a successful swap. No generated per-address fallback. Native table counters are aggregate; no fabricated per-IP rejection events. This is candidate code, not evidence of firmware support. Prepared ACTIVE persistence still pending.
+Use the existing global table namespace only (`tables_sets=0`, read-only check). Never change it or reuse an existing table. Create a named table once, submit bounded atomic v1 batches, verify the entire table, then install fixed rules and one named lookup in disabled staging. Verify the exported rule and named kernel index before and after swap. On cleanup remove referencing rules before destroying the owned table; do not destroy on staging cleanup after a successful swap. No generated per-address fallback. Native table counters are aggregate; no fabricated per-IP rejection events. This is candidate code, not evidence of firmware support. Prepared ACTIVE persistence is implemented but remains a performance/correctness mechanism, not qualification evidence.
 
 The v1 XADD object header explicitly declares `ntlv.type=IPFW_TABLE_ADDR`: FreeBSD `find_ref_table` checks it against the actual subtype. The table rule carries a named object TLV, not a guessed numeric index. This migration does not change the PS5 native qualification record or permit autoload.

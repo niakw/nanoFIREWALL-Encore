@@ -96,7 +96,10 @@ With independent containment still active:
 
 - test `no_internet`, `block_internet_except`, `allow_internet_except` and `rules`;
 - prove default ALLOW/DENY, IPv4/IPv6, TCP/UDP, CIDR, port and ordered-rule effects through IPFW;
-- prove nanoDNS live TTL address learning and static IP-intelligence coexistence;
+- prove persisted custom TTL address learning and static IP-intelligence coexistence;
+- verify NFA1 source-hash rejection and NFT1 official/custom source-hash, corruption, clock-rollback and expiry rejection;
+- verify an unchanged NFT1 launch adopts the canonical table without merge/sort or per-address rule reconstruction;
+- test >4,096 compact CIDRs through portable plan/table/XLIST verification while keeping ordered rules capped at 4,096;
 - separately start the resident route fallback in strict/no-internet mode;
 - require VERIFIED from a fresh post-apply snapshot;
 - prove trusted LAN remains reachable;
