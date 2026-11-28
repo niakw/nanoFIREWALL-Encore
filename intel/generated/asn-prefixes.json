@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T11:35:28+00:00",
+  "generated_at": "2026-11-28T11:39:54+00:00",
   "schema": 1,
   "sources": [
     {
@@ -588,6 +588,105 @@
       "selectors": [
         "*.blizzard.com",
         "*.battle.net"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 11278,
+      "holder": "NINTENDO - Nintendo Of America inc.",
+      "prefixes": [
+        "8.14.212.0/24",
+        "8.45.177.0/24",
+        "173.226.198.0/24",
+        "192.159.184.0/23",
+        "192.159.184.0/24",
+        "192.159.186.0/24",
+        "192.159.188.0/22",
+        "192.159.189.0/24",
+        "192.159.190.0/24",
+        "192.159.191.0/24",
+        "192.195.204.0/24",
+        "205.166.76.0/24",
+        "207.108.201.0/24",
+        "2620:a0:e0::/48"
+      ],
+      "query_endtime": "2026-11-28T00:00:00",
+      "query_starttime": "2026-11-14T00:00:00",
+      "selectors": [
+        "*nintendo*",
+        "*nintendowifi*"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 7060,
+      "holder": "EA - Electronic Arts, Inc.",
+      "prefixes": [
+        "159.153.130.0/24"
+      ],
+      "query_endtime": "2026-11-28T00:00:00",
+      "query_starttime": "2026-11-14T00:00:00",
+      "selectors": [
+        "*.ea.com",
+        "*.easports.com",
+        "*.origin.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 47791,
+      "holder": "EA-FI-HELSINKI Electronic Arts Limited",
+      "prefixes": [
+        "159.153.96.0/24"
+      ],
+      "query_endtime": "2026-11-28T00:00:00",
+      "query_starttime": "2026-11-14T00:00:00",
+      "selectors": [
+        "*.ea.com",
+        "*.easports.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 206071,
+      "holder": "EA-DE-COLOGNE Electronic Arts Limited",
+      "prefixes": [
+        "159.153.181.0/24"
+      ],
+      "query_endtime": "2026-11-28T00:00:00",
+      "query_starttime": "2026-11-14T00:00:00",
+      "selectors": [
+        "*.ea.com",
+        "*.easports.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 4356,
+      "holder": "EPICGA-HQ-AS - Epic Games Inc.",
+      "prefixes": [
+        "199.255.40.0/22"
+      ],
+      "query_endtime": "2026-11-28T00:00:00",
+      "query_starttime": "2026-11-14T00:00:00",
+      "selectors": [
+        "*.epicgames.com",
+        "*.epicgames.dev"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 397645,
+      "holder": "EPICGA-DC1-AS - Epic Games Inc.",
+      "prefixes": [
+        "148.78.112.0/24",
+        "148.78.121.0/24"
+      ],
+      "query_endtime": "2026-11-28T00:00:00",
+      "query_starttime": "2026-11-14T00:00:00",
+      "selectors": [
+        "*.epicgames.com",
+        "*.epicgames.dev"
       ],
       "source": "RIPE NCC RIPEstat announced-prefixes"
     }

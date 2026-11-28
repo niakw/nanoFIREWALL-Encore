@@ -3,9 +3,9 @@
   "allow_missing_consensus": [
     "githubusercontent.com",
     "google.com",
-    "gstatic.com",
     "www.bing.com"
   ],
+  "asn_deferred": [],
   "deny_fresh": 797,
   "deny_missing": [
     "1cpublishing.eu",
@@ -105,5 +105,5 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [],
-  "generated_at": "2026-11-28T11:35:28+00:00"
+  "generated_at": "2026-11-28T11:39:54+00:00"
 }

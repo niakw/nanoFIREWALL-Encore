@@ -1,0 +1,2475 @@
+{
+  "domains": {
+    "1cpublishing.eu": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "2kcoretech.online": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "ads.unity.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "arcsygames.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "arenanet.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "bandainamcogames.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "bigantstudios.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "blooberteam.pl": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "bluepointgames.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "bn-ent.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "bn765.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "capcomid.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "cdpred.services": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "chucklefishgames.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "d3publisher.com": {
+      "1.1.1.1": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "system": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      }
+    },
+    "deck13spotlight.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "deep-silver.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "dungeonfighteronline.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "ehomegames.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "epicgames-download2.akamaized.net": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "freefire.com": {
+      "1.1.1.1": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "system": {
+        "A": "TIMEOUT",
+        "AAAA": "TIMEOUT"
+      }
+    },
+    "freefiremobile.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "gameanalytics.io": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "gamesourceentertainment.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "gamespy.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "glumobile.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "gog-statics.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "gogcdn.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "grindinggear.games": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "gungho.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "gust.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "hangame.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "hyperchargegame.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "interceptgames.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "justdan.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "koei.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "konami.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "konami.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "lostark.game": {
+      "1.1.1.1": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "system": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      }
+    },
+    "matchmaker.unity3d.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "maximum-ent.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "metaquest.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "minecraftservices.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "narakabladepoint.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "nexon.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "nexon.co.kr": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "oculuscdn.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "palworldgame.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "playbattlegrounds.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "playdemic.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "playfabapi.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "pmstudios.com": {
+      "1.1.1.1": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "system": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      }
+    },
+    "polyphony.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "postal.game": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "psn.akadns99.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "pvp.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "rbxcdn.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "rebellion.co.uk": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "redgamesco.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "relay.unity3d.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "riotcdn.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "roblox.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "rsgameservices.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "scopely.io": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "sega.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "snk-corp.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "snowcastle.games": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "spiders-games.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "spike-chunsoft.co.jp": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "square-enix.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "steamchina.com.cn": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "steamcontent.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "steamserver.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "steamstatic.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "steamusercontent.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "steelwoolgames.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "superpowerupgames.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "superrare.games": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "team17digital.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "tencentgames.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "TIMEOUT",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "ubistatic.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "unitedgames-entertainment.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "unitygamingservices.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "wbagora.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "xboxlive.com-c.edgekey.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "xboxlive.com.akadns.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "xboxlive.com.akamaized.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "xboxlive.com.edgesuite.net": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "xboxlive.com.nsatc.net": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "xboxlive.download.akamai.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "xboxlive.ipv6.microsoft.com.akadns.net": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "xboxlive.wns.windows.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "xboxservices.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
+    "xboxservices.com.akadns.net": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    },
+    "xsvc.microsoft.com": {
+      "1.1.1.1": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "76.76.2.0": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "94.140.14.140": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      },
+      "system": {
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
+      }
+    }
+  },
+  "generated_at": "2026-11-28T11:39:54+00:00"
+}
