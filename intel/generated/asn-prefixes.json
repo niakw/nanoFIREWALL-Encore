@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T22:21:59+00:00",
+  "generated_at": "2026-11-28T23:31:06+00:00",
   "schema": 1,
   "sources": [
     {
@@ -687,6 +687,156 @@
       "selectors": [
         "*.epicgames.com",
         "*.epicgames.dev"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 17685,
+      "holder": "PLAYONLINE - SQUARE ENIX CO., LTD.",
+      "prefixes": [
+        "61.195.48.0/20",
+        "61.195.53.0/24",
+        "61.195.55.0/24",
+        "61.195.56.0/24"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.square-enix.com",
+        "*.square-enix.net",
+        "*.finalfantasy.com",
+        "*.finalfantasyxiv.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 23784,
+      "holder": "POLEXCHENGE - SQUARE ENIX CO., LTD.",
+      "prefixes": [
+        "119.252.32.0/19",
+        "124.150.152.0/21",
+        "202.67.48.0/20",
+        "219.117.144.0/20",
+        "219.117.144.0/24",
+        "219.117.145.0/24",
+        "219.117.146.0/24",
+        "219.117.147.0/24"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.square-enix.com",
+        "*.square-enix.net",
+        "*.finalfantasy.com",
+        "*.finalfantasyxiv.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 41415,
+      "holder": "square-enix Square Enix Limited",
+      "prefixes": [
+        "185.215.128.0/24",
+        "185.215.130.0/24",
+        "209.130.141.0/24"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.square-enix.com",
+        "*.square-enix-games.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 46555,
+      "holder": "RSOE-NA - TAKE-TWO INTERACTIVE SOFTWARE, INC.",
+      "prefixes": [
+        "104.255.104.0/22",
+        "104.255.104.0/24",
+        "104.255.105.0/24",
+        "104.255.106.0/24",
+        "104.255.107.0/24",
+        "164.153.136.0/23",
+        "164.153.136.0/24",
+        "164.153.137.0/24",
+        "164.153.138.0/23",
+        "164.153.138.0/24",
+        "164.153.139.0/24",
+        "192.81.240.0/22",
+        "192.81.240.0/24",
+        "192.81.241.0/24",
+        "192.81.242.0/24",
+        "192.81.243.0/24",
+        "192.81.244.0/22",
+        "192.81.244.0/24",
+        "192.81.245.0/24",
+        "192.81.246.0/24",
+        "192.81.247.0/24",
+        "198.133.210.0/24"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.take2games.com",
+        "*.rockstargames.com",
+        "*.rockstarservices.com",
+        "*.rsgameservices.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 54107,
+      "holder": "ZYNGA-CORP - TAKE-TWO INTERACTIVE SOFTWARE, INC.",
+      "prefixes": [
+        "74.114.10.0/24",
+        "74.114.12.0/24",
+        "74.114.15.0/24",
+        "199.48.104.0/24",
+        "199.48.107.0/24"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.take2games.com",
+        "*.rockstargames.com",
+        "*.rockstarservices.com",
+        "*.rsgameservices.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 202021,
+      "holder": "RSOE-EU Take-Two Interactive Software, Inc.",
+      "prefixes": [
+        "185.56.64.0/22",
+        "185.56.64.0/24",
+        "185.56.65.0/24",
+        "185.56.66.0/24",
+        "185.56.67.0/24"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.take2games.com",
+        "*.rockstargames.com",
+        "*.rockstarservices.com",
+        "*.rsgameservices.com"
+      ],
+      "source": "RIPE NCC RIPEstat announced-prefixes"
+    },
+    {
+      "asn": 207421,
+      "holder": "AS_FR_BANDAINAMCOENT BANDAI NAMCO HOLDINGS EUROPE SAS",
+      "prefixes": [
+        "94.231.214.0/24",
+        "2a10:b00::/29"
+      ],
+      "query_endtime": "2026-11-28T16:00:00",
+      "query_starttime": "2026-11-14T16:00:00",
+      "selectors": [
+        "*.bandainamcoent.eu",
+        "*.bandainamcoent.com"
       ],
       "source": "RIPE NCC RIPEstat announced-prefixes"
     }
