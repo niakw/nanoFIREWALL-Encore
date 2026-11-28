@@ -8,7 +8,7 @@
 | observe | read-only | none | none |
 | rules | explicit | inline rules | none |
 
-Selective sidecars use [allowlist] or [denylist] and repeated domain= entries only. Exact names and * patterns are accepted; a bare * is rejected. Example:
+Selective sidecars use [allowlist] or [denylist] and repeated domain= entries. The allowlist additionally supports explicit cidr= entries. The default shipped allowlist includes all four nanoDNS upstreams as exact /32 entries: 76.76.2.0, 76.76.10.0, 94.140.14.140 and 94.140.14.141. These are editable static IP permissions in both directions, on all protocols and ports; no implicit DNS exemption. The denylist remains domain-only, with generated address intelligence in its separate database. Exact names and * patterns are accepted; a bare * is rejected. Example:
 ```ini
 [denylist]
 domain=*playstation*

@@ -32,7 +32,12 @@ class FirewallPackageTests(unittest.TestCase):
                 self.assertIn(b"[denylist]", z.read(mod.DENY_PATH))
                 self.assertNotIn(b"[firewall]", z.read(mod.DENY_PATH))
                 self.assertNotIn(b"cidr=", z.read(mod.DENY_PATH))
-                self.assertNotIn(b"cidr=", z.read(mod.ALLOW_PATH))
+                self.assertEqual(
+                    {line for line in z.read(mod.ALLOW_PATH).splitlines() if line.startswith(b"cidr=")},
+                    {b"cidr=76.76.2.0/32", b"cidr=76.76.10.0/32",
+                     b"cidr=94.140.14.140/32", b"cidr=94.140.14.141/32"})
+                self.assertEqual(z.read(mod.ALLOW_PATH),
+                                 mod.list_bytes(str(ROOT/"profiles/block-internet-except-basic-web.ini"), "allowlist"))
                 import hashlib
                 for mode,path in (("allow",mod.ALLOW_PATH),("deny",mod.DENY_PATH)):
                     prepared=z.read("data/nanofirewall/"+mode+"-official-active.db")

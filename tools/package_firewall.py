@@ -50,7 +50,7 @@ def list_bytes(path: str, section: str) -> bytes:
             raise ValueError("unexpected section after list")
         if stripped and not stripped.startswith(("#", ";")) and not stripped.startswith(("domain=", "cidr=")):
             raise ValueError("unexpected list entry")
-        if stripped.startswith("domain="):
+        if stripped.startswith("domain=") or (section == "allowlist" and stripped.startswith("cidr=")):
             selected.append(stripped)
     if not any(line.startswith(("domain=", "cidr=")) for line in selected):
         raise ValueError("empty list")

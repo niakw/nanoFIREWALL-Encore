@@ -25,7 +25,7 @@ Back up existing INIs and databases before upgrading. Preserve personalized INIs
 mode=allow_internet_except
 reconcile_ms=250
 ```
-The selected denylist contains only domain= entries. For block_internet_except, edit allowlist.ini instead and configure the actual trusted LAN interface. no_internet needs no secondary list but requires trusted LAN configuration. observe is read-only; rules is the advanced inline IP rule mode. See POLICY_MODES.md.
+The selected denylist contains only domain= entries. For block_internet_except, edit allowlist.ini (domain= and cidr=); it includes the four exact default nanoDNS upstream addresses. LAN scope is detected automatically unless an explicit trusted interface is set. no_internet needs no secondary list and grants no public DNS exception. observe is read-only; rules is the advanced inline IP rule mode. See POLICY_MODES.md.
 
 ## Logs and verification
 Read /data/nanofirewall/nanofirewall.log and nanofirewall.prev.log. For list modes, confirm `official-active=HIT` or `PREPARED`, then `active-table=HIT` or `PREPARED`, followed by the native staging/readback sequence and `ipfw=ACTIVE_READBACK_OK`. These messages prove only internal preparation/control-plane consistency. External packet capture is still required to prove filtering, IPv4/IPv6 coverage and return traffic. Positive custom caches are loaded only for eligible user-owned exact domains and are never shipped over existing local caches.

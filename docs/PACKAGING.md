@@ -6,7 +6,7 @@ Final installation paths:
 
 - `data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf`
 - `data/nanofirewall/nanofirewall.ini` (global)
-- `data/nanofirewall/allowlist.ini` (from basic-web profile)
+- `data/nanofirewall/allowlist.ini` (from basic-web profile, including explicit nanoDNS upstream CIDRs)
 - `data/nanofirewall/denylist.ini` (domain-only)
 - `data/nanofirewall/allow-ip.db`
 - `data/nanofirewall/deny-ip.db`

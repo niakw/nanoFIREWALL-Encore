@@ -32,13 +32,30 @@ static void check_installed_lists(const char *global_path,const char *allow_path
     nf_firewall_policy_free(&p);
     const char *block="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\ncompanion_dns_profile=nanodns4096\n";
     assert(nf_policy_parse_split(block,strlen(block),a,an,&p)==NF_POLICY_FILE_OK);
-    assert(p.allow_domains.count>=14 && p.filters.rule_count==0);
+    assert(p.allow_domains.count>=14 && p.filters.rule_count==8);
     assert(nf_policy_custom_count(&p)==0);
     db=read_file(allow_db,&dbn);
     assert(nf_domain_ip_apply(&p,db,dbn)==0);
     free(db);
-    assert(p.filters.rule_count==0&&p.base_cidr_count>0);
-    printf("installed allowlist: %zu domains, %zu compact IP entries\n",p.allow_domains.count,p.base_cidr_count);
+    assert(p.filters.rule_count==8&&p.base_rule_start==8&&p.base_cidr_count>0);
+    static const uint8_t servers[][4]={{76,76,2,0},{76,76,10,0},{94,140,14,140},{94,140,14,141}};
+    for(size_t i=0;i<sizeof(servers)/sizeof(servers[0]);++i)for(unsigned dir=NF_DIR_IN;dir<=NF_DIR_OUT;++dir){
+        nf_flow flow={.direction=(nf_direction)dir,.family=NF_RULE_AF_IPV4};
+        memcpy(dir==NF_DIR_IN?flow.source:flow.destination,servers[i],4);
+        for(unsigned protocol=0;protocol<256;++protocol){
+            flow.protocol=(nf_protocol)protocol;
+            assert(nf_rule_evaluate(&p.filters,&flow,NULL)==NF_ACTION_ALLOW);
+        }
+        for(unsigned port=0;port<=65535u;++port){
+            flow.source_port=(uint16_t)port;flow.destination_port=(uint16_t)(65535u-port);
+            flow.protocol=NF_PROTO_TCP;assert(nf_rule_evaluate(&p.filters,&flow,NULL)==NF_ACTION_ALLOW);
+            flow.protocol=NF_PROTO_UDP;assert(nf_rule_evaluate(&p.filters,&flow,NULL)==NF_ACTION_ALLOW);
+        }
+    }
+    nf_flow other={.direction=NF_DIR_OUT,.family=NF_RULE_AF_IPV4,.protocol=NF_PROTO_UDP,
+                   .destination={8,8,8,8},.destination_port=53};
+    assert(nf_rule_evaluate(&p.filters,&other,NULL)==NF_ACTION_DENY);
+    printf("installed allowlist: %zu domains, %zu compact IP entries, 4 explicit dual-direction DNS IPs\n",p.allow_domains.count,p.base_cidr_count);
     nf_firewall_policy_free(&p); free(g);free(a);free(d);
 }
 static void removed_official_domain_stays_excluded(void) {
