@@ -77,6 +77,34 @@ int nf_ipfw_table_list_wire(uint8_t set,void *buf,size_t cap,size_t *used) {
     }
     obj(buf,IP_FW_TABLE_XLIST,1,set);return 0;
 }
+int nf_ipfw_table_find_wire(uint8_t set,const nf_cidr *entry,void *buf,size_t cap,size_t *used) {
+    size_t n=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_tentry);
+    if(!entry||!nf_ipfw_table_cidr_valid(entry)||init(buf,cap,n,used,set))return -1;
+    ipfw_obj_header *h=buf;obj(h,IP_FW_TABLE_XFIND,1,set);
+    h->ntlv.type=IPFW_TABLE_ADDR;
+    ipfw_obj_tentry *e=(void *)(h+1);
+    e->head.length=sizeof(*e);e->idx=1;
+    e->subtype=entry->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6;
+    e->masklen=entry->prefix_length;
+    memcpy(&e->k,entry->address,entry->family==NF_RULE_AF_IPV4?4u:16u);
+    return 0;
+}
+int nf_ipfw_table_find_reply_ok(uint8_t set,const nf_cidr *entry,const void *buf,size_t size) {
+    if(!entry||!nf_ipfw_table_cidr_valid(entry)||!buf||set>=RESVD_SET||
+       ((uintptr_t)buf%8u)||size!=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_tentry))return 0;
+    const ipfw_obj_header *h=buf;
+    const ipfw_obj_tentry *e=(const void *)(h+1);
+    if(h->opheader.opcode!=IP_FW_TABLE_XFIND||h->opheader.version!=1||
+       h->idx!=1||h->ntlv.set!=set||h->ntlv.idx!=1||
+       h->ntlv.type!=IPFW_TABLE_ADDR||h->ntlv.head.type!=IPFW_TLV_TBL_NAME||
+       h->ntlv.head.length!=sizeof(h->ntlv)||
+       memcmp(h->ntlv.name,NF_IPFW_TABLE_NAME,sizeof(NF_IPFW_TABLE_NAME))||
+       e->head.length!=sizeof(*e)||e->idx!=1||
+       e->subtype!=(entry->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6)||
+       e->masklen!=entry->prefix_length||
+       memcmp(&e->k,entry->address,entry->family==NF_RULE_AF_IPV4?4u:16u))return 0;
+    return 1;
+}
 int nf_ipfw_table_destroy_wire(uint8_t set,void *buf,size_t cap,size_t *used) {
     if(init(buf,cap,sizeof(ipfw_obj_header),used,set))return -1;
     obj(buf,IP_FW_TABLE_XDESTROY,0,set);return 0;

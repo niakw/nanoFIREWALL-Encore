@@ -9,6 +9,8 @@ int nf_ipfw_table_create_wire(uint8_t set,void *buf,size_t cap,size_t *used);
 int nf_ipfw_table_add_wire(uint8_t set,const nf_cidr *entries,size_t count,void *buf,size_t cap,size_t *used);
 int nf_ipfw_table_add_reply_ok(uint8_t set,const nf_cidr *entries,size_t count,const void *buf,size_t size);
 int nf_ipfw_table_list_wire(uint8_t set,void *buf,size_t cap,size_t *used);
+int nf_ipfw_table_find_wire(uint8_t set,const nf_cidr *entry,void *buf,size_t cap,size_t *used);
+int nf_ipfw_table_find_reply_ok(uint8_t set,const nf_cidr *entry,const void *buf,size_t size);
 int nf_ipfw_table_destroy_wire(uint8_t set,void *buf,size_t cap,size_t *used);
 int nf_ipfw_table_lookup_wire(uint8_t set,uint16_t number,nf_action action,void *buf,size_t cap,size_t *used);
 int nf_ipfw_table_list_reply_ok(uint8_t set,const nf_cidr *entries,size_t count,const void *buf,size_t size,uint32_t *kernel_index);

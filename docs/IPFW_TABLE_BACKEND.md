@@ -52,3 +52,20 @@ named lookup-rule insertion and rule/table verification must all succeed before
 the set swap and global firewall activation. A non-zero exposed value is refused.
 This treats a hidden sysctl as an unknown interface detail, not as proof of
 table support; the native control plane itself remains the qualification gate.
+
+
+## Native lookup self-test during hardware qualification
+
+XLIST proves that the kernel can export inserted entries, but does not exercise
+the address-table lookup callback used by packet filtering. Before activation,
+the backend now issues bounded read-only `IP_FW_TABLE_XFIND` requests for
+representative IPv4/IPv6 entries. During the current firmware 13.60
+investigation it also checks `54.215.187.13/32` when that exact address is
+already present in the prepared table. This is evidence-only and never adds,
+resolves or persists an address.
+
+The bounded XFIND self-test is repeated after the ruleset swap while global
+hooks are still disabled. A failed native lookup aborts activation even if XADD
+and XLIST succeeded. This distinguishes "entry can be listed" from
+"addr:radix can actually find the key" without local DNS resolution, packet
+capture or live rule mutation.

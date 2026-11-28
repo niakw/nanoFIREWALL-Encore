@@ -269,6 +269,44 @@ static int table_readback(nf_ipfw_backend_ps5 *b){
     }
     free(buf);return rc;
 }
+
+/* XFIND exercises the actual addr:radix lookup callback, whereas XLIST only
+ * proves that stored keys can be exported. The explicit target is queried only
+ * if that /32 already exists in the prepared table; it never adds policy. */
+static int table_find_one(nf_ipfw_backend_ps5 *b,const nf_cidr *entry,const char *label) {
+    _Alignas(8) uint8_t buf[sizeof(ipfw_obj_header)+sizeof(ipfw_obj_tentry)];
+    size_t n=0;
+    if(!b||!entry||nf_ipfw_table_find_wire(0,entry,buf,sizeof(buf),&n))return -1;
+    nf_log_printf("[nanofirewall] table-xfind begin sample=%s family=%u prefix=%u\n",
+                  label,(unsigned)entry->family,(unsigned)entry->prefix_length);
+    errno=0;int rc=ctl3_get(b->fd,buf,&n);int e=errno;
+    int ok=rc==0&&nf_ipfw_table_find_reply_ok(0,entry,buf,n);
+    nf_log_printf("[nanofirewall] table-xfind end sample=%s rc=%d errno=%d bytes=%zu verify=%s\n",
+                  label,rc,e,n,ok?"OK":"FAILED");
+    memset(buf,0,sizeof(buf));
+    return ok?0:-1;
+}
+static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
+    if(!b||!b->table_owned||!b->table.count)return -1;
+    const nf_cidr *v4=NULL,*v6=NULL,*target=NULL;
+    static const uint8_t target4[4]={54,215,187,13};
+    for(size_t i=0;i<b->table.count;++i){
+        const nf_cidr *e=&b->table.entries[i];
+        if(!v4&&e->family==NF_RULE_AF_IPV4)v4=e;
+        if(!v6&&e->family==NF_RULE_AF_IPV6)v6=e;
+        if(e->family==NF_RULE_AF_IPV4&&e->prefix_length==32&&!memcmp(e->address,target4,4))target=e;
+    }
+    unsigned tested=0;
+    if(v4){if(table_find_one(b,v4,"ipv4")!=0)return -1;++tested;}
+    if(v6){if(table_find_one(b,v6,"ipv6")!=0)return -1;++tested;}
+    if(target&&target!=v4){
+        if(table_find_one(b,target,"target-54.215.187.13")!=0)return -1;
+        ++tested;
+    }
+    nf_log_printf("[nanofirewall] table-xfind-selftest=OK samples=%u target-present=%u\n",
+                  tested,target?1u:0u);
+    return tested?0:-1;
+}
 static int table_load(nf_ipfw_backend_ps5 *b){
     if(!b){nf_log_puts("[nanofirewall] table-load=FAILED reason=null-backend");return -1;}
     if(b->live||b->table_owned||!b->table.count){
@@ -327,6 +365,10 @@ static int table_load(nf_ipfw_backend_ps5 *b){
     if(rc)return -1;
     if(table_readback(b)){
         nf_log_puts("[nanofirewall] table-load=FAILED reason=full-readback");
+        return -1;
+    }
+    if(table_lookup_selftest(b)){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=native-xfind");
         return -1;
     }
     nf_log_printf("[nanofirewall] table-load=OK entries=%zu kernel-index=%u namespace=%s\n",
@@ -464,7 +506,9 @@ static int tx_verify_plan(void *opaque,
     if (!backend || !plan || get_dump(backend, &owner,0) != 0)
         return -1;
 
-    int verified=(!backend->table.count||backend->live||table_readback(backend)==0)&&verify_projected(backend,&owner.dump,set,plan);
+    int table_ok=!backend->table.count||backend->live||
+                 (table_readback(backend)==0&&table_lookup_selftest(backend)==0);
+    int verified=table_ok&&verify_projected(backend,&owner.dump,set,plan);
     int enabled=(owner.dump.enabled_set_mask&((uint32_t)1u<<set))!=0;
     int owned=nf_ipfw_dump_owned_chain(&owner.dump,NF_IPFW_ACTIVE_SET,NF_IPFW_STAGING_SET,RESVD_SET,IPFW_DEFAULT_RULE);
     dump_owner_free(&owner);
