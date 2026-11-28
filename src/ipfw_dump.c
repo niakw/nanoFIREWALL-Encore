@@ -177,6 +177,20 @@ nf_ipfw_dump_result nf_ipfw_dump_parse_counters(const uint8_t *b,size_t n,
     nf_ipfw_dump_rule_view *v,size_t cap,nf_ipfw_dump *d) {
     return parse_dump(b,n,v,cap,d,1);
 }
+int nf_ipfw_dump_owned_chain(const nf_ipfw_dump *d,uint8_t active,uint8_t staging,uint8_t reserved,uint32_t default_number) {
+    if(!d||!d->rules||active>=32||staging>=32||reserved>=32||
+       active==staging||active==reserved||staging==reserved||
+       !(d->enabled_set_mask&((uint32_t)1u<<active))||
+       (d->enabled_set_mask&((uint32_t)1u<<staging)))return 0;
+    size_t defaults=0;
+    for(size_t i=0;i<d->rule_count;++i) {
+        const nf_ipfw_dump_rule_view *r=&d->rules[i];
+        if(r->set==reserved&&r->rule_number==default_number){++defaults;continue;}
+        if(r->set!=active&&r->set!=staging)return 0;
+        if(r->rule_number>=default_number)return 0;
+    }
+    return defaults==1;
+}
 size_t nf_ipfw_dump_count_set(const nf_ipfw_dump *dump,uint8_t set) {
     if (!dump)
         return 0;

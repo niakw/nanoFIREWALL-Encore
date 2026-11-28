@@ -15,6 +15,13 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         between=self.source[gate:sock]
         self.assertIn("NF_IPFW_BACKEND_UNQUALIFIED",between)
 
+    def test_runtime_fault_does_not_restore_disabled_firewall(self):
+        runtime=(ROOT/"src"/"runtime_main.c").read_text(encoding="utf-8")
+        fault=runtime.index("fault-exit: retained kernel rules/hooks")
+        restore=runtime.index("nf_ipfw_backend_ps5_deactivate(&backend)",fault)
+        self.assertIn("return 16;",runtime[fault:restore])
+        self.assertIn("nf_ipfw_dump_owned_chain",self.source)
+
     def test_current_profile_is_still_locked(self):
         q=(ROOT/"src"/"ipfw_qualification.c").read_text(encoding="utf-8")
         self.assertIn(".evidence_id=0",q.replace(" ",""))

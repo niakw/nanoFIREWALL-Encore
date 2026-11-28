@@ -56,6 +56,9 @@ nf_ipfw_dump_result nf_ipfw_dump_parse(
  * counter response in the static verification path. */
 nf_ipfw_dump_result nf_ipfw_dump_parse_counters(const uint8_t *,size_t,
     nf_ipfw_dump_rule_view *,size_t,nf_ipfw_dump *);
+/* One reserved default rule, no foreign rules, staging disabled.
+ * This checks control-plane ownership, not packet effects. */
+int nf_ipfw_dump_owned_chain(const nf_ipfw_dump *,uint8_t active,uint8_t staging,uint8_t reserved,uint32_t default_number);
 size_t nf_ipfw_dump_count_set(const nf_ipfw_dump *dump,uint8_t set);
 
 const nf_ipfw_dump_rule_view *nf_ipfw_dump_find(

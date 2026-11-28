@@ -90,7 +90,22 @@ static void parses_real_counter_layout(void) {
     put16(c+56,16);
     assert(nf_ipfw_dump_parse_counters(c,n+48,v,4,&d)==NF_IPFW_DUMP_BAD_RULE);
 }
+static void rejects_foreign_chain_and_enabled_staging(void) {
+    nf_ipfw_dump_rule_view v[4]={{.set=30,.rule_number=10000},{.set=29,.rule_number=10000},{.set=31,.rule_number=65535}};
+    nf_ipfw_dump d={.rules=v,.rule_count=3,.enabled_set_mask=(1u<<30)};
+    assert(nf_ipfw_dump_owned_chain(&d,30,29,31,65535));
+    d.enabled_set_mask|=1u<<29;
+    assert(!nf_ipfw_dump_owned_chain(&d,30,29,31,65535));
+    d.enabled_set_mask=1u<<30;
+    v[1].set=0;
+    assert(!nf_ipfw_dump_owned_chain(&d,30,29,31,65535));
+    v[1].set=29;v[2].rule_number=65534;
+    assert(!nf_ipfw_dump_owned_chain(&d,30,29,31,65535));
+    v[2].rule_number=65535;d.rule_count=4;v[3]=v[2];
+    assert(!nf_ipfw_dump_owned_chain(&d,30,29,31,65535));
+}
 int main(void){
+    rejects_foreign_chain_and_enabled_staging();
     parses_real_counter_layout();
     parses_counts_and_views();
     corruption_fails_closed();

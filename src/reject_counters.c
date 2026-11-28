@@ -20,11 +20,19 @@ int nf_reject_collect(nf_reject_tracker *t,uint64_t generation,const nf_ipfw_pla
     }
     if(!reset)for(size_t i=0;i<plan->count;++i){
         const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(dump,set,plan->rules[i].rule_number);
-        if(!deny(&plan->rules[i]))continue;
         uint64_t packets=r->packets-t->samples[i].packets,bytes=r->bytes-t->samples[i].bytes;
         if(!packets&&!bytes)continue;
-        if(UINT64_MAX-out->packets<packets||UINT64_MAX-out->bytes<bytes)return -1;
-        out->packets+=packets;out->bytes+=bytes;++out->matched;
+        if(deny(&plan->rules[i])) {
+            if(UINT64_MAX-out->packets<packets||UINT64_MAX-out->bytes<bytes)return -1;
+            out->packets+=packets;out->bytes+=bytes;++out->matched;
+        } else {
+            if(UINT64_MAX-out->accepted_packets<packets||UINT64_MAX-out->accepted_bytes<bytes)return -1;
+            out->accepted_packets+=packets;out->accepted_bytes+=bytes;
+            if(plan->rules[i].is_default) {
+                if(UINT64_MAX-out->default_allow_packets<packets||UINT64_MAX-out->default_allow_bytes<bytes)return -1;
+                out->default_allow_packets+=packets;out->default_allow_bytes+=bytes;
+            }
+        }
     }
     for(size_t i=0;i<plan->count;++i){
         const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(dump,set,plan->rules[i].rule_number);

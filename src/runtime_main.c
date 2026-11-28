@@ -401,8 +401,8 @@ static int run_packet_runtime(
             int rc=nf_ipfw_backend_ps5_reject_sample(&backend,&runtime.active_plan,runtime.tx_session.generation,&tracker,emit_rejected_rule,NULL,&stats);
             if(rc==0) {
                 if(stats.baseline_reset)nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",(unsigned long long)runtime.tx_session.generation);
-                nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d",
-                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,runtime.active_plan.count,stats.baseline_reset);
+                nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu",
+                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,runtime.active_plan.count,stats.baseline_reset,(unsigned long long)stats.accepted_packets,(unsigned long long)stats.accepted_bytes,(unsigned long long)stats.default_allow_packets,(unsigned long long)stats.default_allow_bytes);
             } else {
                 tracker.valid=0;
                 if(counters_available!=0)puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");
@@ -447,7 +447,7 @@ static int run_packet_runtime(
              * Stay resident: the kernel state may be ambiguous and the
              * process still owns the only recovery context.
              */
-            puts("[nanofirewall] packet-runtime=compromised; restoring original state");
+            puts("[nanofirewall] packet-runtime=compromised; retaining last kernel state; protection unverified, external isolation required");
             break;
         }
     }
@@ -461,6 +461,17 @@ static int run_packet_runtime(
         pthread_mutex_destroy(&job.mutex);
     }
     int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
+    /* Fault exit must not intentionally reopen the network. Preserve the
+     * last kernel state; it is not necessarily protective. A clean requested
+     * stop still restores the original state. */
+    if(result!=NF_PACKET_RUNTIME_OK &&
+       (backend.live || backend.enable_touched[0] || backend.enable_touched[1] ||
+        runtime.tx_session.recovery_compromised)) {
+        puts("[nanofirewall] fault-exit: retained kernel rules/hooks; protection UNKNOWN; isolate network externally");
+        nf_packet_runtime_fini(&runtime);
+        nf_ipfw_backend_ps5_close(&backend);
+        return 16;
+    }
     if(nf_ipfw_backend_ps5_deactivate(&backend)!=0){
         puts("[nanofirewall] ipfw-global-restore=FAILED; retaining managed rules to avoid exposing unknown default rule; reboot required");
         nf_packet_runtime_fini(&runtime);

@@ -278,9 +278,10 @@ static int tx_verify_plan(void *opaque,
     nf_ipfw_verify_result verified =
         nf_ipfw_verify_plan_dump_ps5(&owner.dump, set, plan);
     int enabled=(owner.dump.enabled_set_mask&((uint32_t)1u<<set))!=0;
+    int owned=nf_ipfw_dump_owned_chain(&owner.dump,NF_IPFW_ACTIVE_SET,NF_IPFW_STAGING_SET,RESVD_SET,IPFW_DEFAULT_RULE);
     dump_owner_free(&owner);
-    int ok=verified==NF_IPFW_VERIFY_OK&&enabled==(set==NF_IPFW_ACTIVE_SET)&&(!backend->live||global_enabled(backend));
-    if(!ok)nf_log_printf("[nanofirewall] ipfw-verify set=%u result=%s enabled=%d live=%d\n",set,nf_ipfw_verify_result_name(verified),enabled,backend->live);
+    int ok=owned&&verified==NF_IPFW_VERIFY_OK&&enabled==(set==NF_IPFW_ACTIVE_SET)&&(!backend->live||global_enabled(backend));
+    if(!ok)nf_log_printf("[nanofirewall] ipfw-verify set=%u result=%s enabled=%d live=%d owned_chain=%d\n",set,nf_ipfw_verify_result_name(verified),enabled,backend->live,owned);
     return ok?1:0;
 }
 
@@ -289,7 +290,7 @@ int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan 
     dump_owner o;
     if(!b->live||!global_enabled(b)||get_dump(b,&o,1)!=0)return -1;
     int rc=-1;
-    if((o.dump.enabled_set_mask&((uint32_t)1u<<NF_IPFW_ACTIVE_SET))&&
+    if(nf_ipfw_dump_owned_chain(&o.dump,NF_IPFW_ACTIVE_SET,NF_IPFW_STAGING_SET,RESVD_SET,IPFW_DEFAULT_RULE)&&
        nf_ipfw_verify_plan_dump_ps5(&o.dump,NF_IPFW_ACTIVE_SET,plan)==NF_IPFW_VERIFY_OK)
         rc=nf_reject_collect(tracker,generation,plan,&o.dump,NF_IPFW_ACTIVE_SET,emit,ctx,summary);
     dump_owner_free(&o);return rc;
