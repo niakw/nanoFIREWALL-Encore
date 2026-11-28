@@ -60,7 +60,32 @@ static void removed_official_domain_stays_excluded(void) {
     assert(nf_policy_custom_count(&p)==0);
     nf_firewall_policy_free(&p);
 }
+static void compact_only_selected_exact_union(void) {
+    const char *g="[firewall]\nmode=allow_internet_except\n";
+    const char *db="# nanoFirewall domain-ip v1\n"
+        "dns\ta.example.com\t8.8.8.8/32\n"
+        "dns\tb.example.com\t8.8.8.9/32\n"
+        "dns\ta.example.com\t8.8.8.12/32\n"
+        "dns\ta.example.com\t2606:4700::2/128\n"
+        "dns\tb.example.com\t2606:4700::3/128\n"
+        "provider\t*.example.net\t9.9.9.0/24\n"
+        "dns\tc.example.net\t9.9.9.9/32\n";
+    nf_firewall_policy p;nf_firewall_policy_init(&p);
+    assert(parse(g,"[denylist]\ndomain=a.example.com\ndomain=b.example.com\ndomain=*.example.net\n",&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==4);
+    assert(p.filters.rules[0].destination.prefix_length==31);
+    assert(p.filters.rules[1].destination.prefix_length==32);
+    assert(p.filters.rules[2].destination.prefix_length==24);
+    assert(p.filters.rules[3].destination.prefix_length==127);
+    nf_firewall_policy_free(&p);
+    assert(parse(g,"[denylist]\ndomain=a.example.com\n",&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==3);
+    assert(p.filters.rules[0].destination.prefix_length==32);
+    assert(p.filters.rules[2].destination.prefix_length==128);
+    nf_firewall_policy_free(&p);
+}
 int main(int argc,char **argv) {
+    compact_only_selected_exact_union();
     removed_official_domain_stays_excluded();
     if (argc==6) check_installed_lists(argv[1],argv[2],argv[3],argv[4],argv[5]);
     else assert(argc==1);
