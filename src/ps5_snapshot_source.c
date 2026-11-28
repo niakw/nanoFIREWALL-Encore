@@ -87,9 +87,10 @@ static int collect_family(nf_ps5_snapshot_source *source,
         return -1;
 
     size_t actual = bytes;
-    if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
-               buffer, &actual, NULL, 0) != 0 ||
-        actual > bytes) {
+    errno=0;
+    rc=sysctl(mib,explicit_fib?7u:6u,buffer,&actual,NULL,0);
+    if(diagnostic)nf_log_printf("[nanofirewall] route-probe family=%d mib=%d read-rc=%d errno=%d bytes=%zu\n",family,explicit_fib?7:6,rc,errno,actual);
+    if(rc!=0||actual>bytes) {
         free(buffer);
         return -1;
     }
