@@ -43,3 +43,7 @@ The generated `plus-ip-intel` and `plus-weekly-preseed` profiles do not duplicat
 ## Publisher and shared-IP reports
 
 Every database build emits `publisher-coverage.json` for the configured publisher groups and `shared-ip-report.json` for risk review. Coverage reports concrete observed hostnames, host CIDRs, dedicated provider CIDRs, wildcard-discovery backlog coverage and holder-validated dedicated ASNs. Shared-IP reporting identifies addresses serving multiple observed names, addresses crossing configured publisher groups and allow/deny observation overlap. These findings never cause automatic CDN/cloud prefix widening. Dedicated network sources remain explicit and holder-validated; shared infrastructure stays hostname/IP evidence only.
+
+### Bounded certificate-discovery parallelism
+
+The expanded crt.sh rotation is fetched with at most four concurrent workers. Network completion order never controls generated output: results are ingested again in the deterministic planned-mask order. DNS candidate resolution remains separately bounded by the configured 32-worker pool. This prevents the 24-query rotation from becoming a serial chain of 30-second public-API timeouts without turning certificate discovery into an unbounded fan-out.

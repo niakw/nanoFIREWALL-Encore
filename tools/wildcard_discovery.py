@@ -4,6 +4,7 @@ No target port scans, brute-force enumeration or guessed IP ranges. Source
 names are candidates only: the normal A/AAAA collector must validate them.
 """
 import csv
+import concurrent.futures
 import fnmatch
 import io
 import json
@@ -110,11 +111,24 @@ def discover(profile, exact, previous, config, now):
     # Weekly rotation plus priority masks every week. Public APIs are bounded;
     # failures are reported and previous candidate evidence is retained.
     week=int(now.timestamp())//(7*86400)
-    for mask in plan_queries(masks,config.get("priority_masks",[]),week,int(config.get("rotating_queries",6))):
+    queries=plan_queries(masks,config.get("priority_masks",[]),week,int(config.get("rotating_queries",6)))
+    crt_workers=max(1,min(4,int(config.get("crt_workers",4)),len(queries) or 1))
+    def fetch_crt(mask):
         try:
-            ingest("crt.sh:"+mask,crt_names(mask,matches))
+            return mask,crt_names(mask,matches),None
         except (OSError,ValueError) as exc:
-            source_results.append({"source":"crt.sh:"+mask,"status":"error","reason":str(exc)[:300]})
+            return mask,set(),str(exc)[:300]
+    # Fetch concurrently but ingest in query order so the generated evidence
+    # remains deterministic regardless of network completion order.
+    if queries:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=crt_workers) as pool:
+            fetched={mask:(names,error) for mask,names,error in pool.map(fetch_crt,queries)}
+        for mask in queries:
+            names,error=fetched[mask]
+            if error is None:
+                ingest("crt.sh:"+mask,names)
+            else:
+                source_results.append({"source":"crt.sh:"+mask,"status":"error","reason":error})
     # Do not lose unattempted names; explicitly queue them for future weeks.
     # Revalidation of admitted names is handled by the normal collector.
     limit=int(config.get("new_dns_budget",96))

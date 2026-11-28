@@ -32,3 +32,9 @@ class WildcardDiscovery(unittest.TestCase):
         masks=["*playstation*","*.a.com","*.b.com","*.c.com"]
         self.assertEqual(w.plan_queries(masks,["*playstation*"],0,1),["*playstation*","*.a.com"])
         self.assertEqual(w.plan_queries(masks,["*playstation*"],1,1),["*playstation*","*.b.com"])
+
+    def test_crt_parallelism_is_bounded_and_deterministic(self):
+        source=(ROOT/"tools"/"wildcard_discovery.py").read_text()
+        self.assertIn("ThreadPoolExecutor(max_workers=crt_workers)",source)
+        self.assertIn("min(4,int(config.get(\"crt_workers\",4))",source)
+        self.assertIn("for mask in queries:",source)

@@ -301,7 +301,8 @@
         "*nintendo*"
       ],
       "rotating_queries": 24,
-      "new_dns_budget": 512
+      "new_dns_budget": 512,
+      "crt_workers": 4
     },
     "ecs_client_subnets": [
       "90.14.0.0/24",
