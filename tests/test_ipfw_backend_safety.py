@@ -68,5 +68,14 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("static int ctl3_get",self.source)
         self.assertNotIn("IP_FW_FLUSH",self.source)
 
+    def test_live_refresh_can_only_add_exact_host_denies(self):
+        self.assertIn("nf_ipfw_backend_ps5_add_live_denies",self.source)
+        self.assertIn("b->table.action!=NF_ACTION_DENY",self.source)
+        self.assertIn("e->prefix_length!=host",self.source)
+        self.assertIn("count>NF_IPFW_TABLE_BATCH_MAX",self.source)
+        self.assertIn("nf_ipfw_table_add_reply_ok",self.source)
+        self.assertIn('table_find_one(b,&fresh[0],"live-deny-add")',self.source)
+        self.assertNotIn("live-allow-add",self.source)
+
 if __name__=="__main__":
     unittest.main()
