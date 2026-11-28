@@ -137,9 +137,9 @@ FreeBSD releng/11.4 `sys/netpfil/ipfw/ip_fw_table.c` registers `IP_FW_TABLE_XFIN
 
 Debug mode probes read-only kern.msgbuf before staging, then enables textual IPFW logging only if verbose is read back as 1. O_LOG is inserted before the unchanged terminal action, with at most 128 messages per rule and 1024 per session. Rule verification tolerates only bounded mutable log_left. Original verbose is restored on close. Only new owned-rule Deny/Accept messages are copied; ring gaps are explicit. No BPF runtime dependency or unrelated kernel messages. Host is UNKNOWN unless separately proven. Hardware support remains unverified.
 
-## IP-only resident contract (supersedes DNS-discovery/custom-cache runtime text)
+## IP-enforcement resident contract
 
-As of the release candidate following the 28 November hardware investigation, nanoFirewall is strictly IP-only at runtime. The resident performs no DNS lookup, DNS observation, hostname discovery, fallback DNS query, or hostname-derived live/next-start cache generation. Legacy `allow-custom-ip.db`, `deny-custom-ip.db` and negative-cache files are not consumed by ACTIVE preparation. Domain selectors are applied only to the prebuilt `allow-ip.db` / `deny-ip.db` produced off-console by repository intelligence; explicit user network additions use `cidr=`. The resident may still perform its one-shot HTTPS database update check after local IPFW activation, but accepted bytes are saved for the next launch and never mutate live rules. Any earlier section describing local resolver scheduling, DNS discovery, custom-cache TTL, or DNS-driven dynamic IPFW state is historical and superseded by this paragraph.
+nanoFirewall remains an IP/CIDR firewall: IPFW never evaluates a hostname and the resident loop performs no DNS-driven policy reconciliation. Official selector intelligence is generated off-console into `allow-ip.db` / `deny-ip.db`. Before IPFW activation only, genuinely custom exact selectors without base evidence may receive bounded A/AAAA startup fill into source-bound `allow-custom-ip.db` / `deny-custom-ip.db`; wildcard strings are never queried. After activation the ACTIVE rule chain and IP table are frozen. The one-shot HTTPS database update may save verified official bytes for the next launch but never mutates the live policy.
 
 ## Packet-effect evidence markers
 

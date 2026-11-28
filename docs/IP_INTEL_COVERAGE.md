@@ -18,7 +18,7 @@ Additional candidate dedicated networks: Nintendo AS11278, Electronic Arts AS706
 
 ## Passive wildcard discovery
 
-Every weekly refresh matches public concrete names against the same nanoDNS wildcard semantics. Majestic Million (https://majestic.com/reports/majestic-million, CC BY 3.0) supplies root domains across extensions; crt.sh supplies certificate names, with PlayStation/Sony/Nintendo masks every week and six other masks in weekly rotation. Wildcard certificates are not concrete hostnames. The inventory records source, name, discovery date, attempted names, source failures and pending candidates. Up to 96 additional candidate names are resolved per collection; already admitted wildcard names are revalidated every week. Unresolved candidates stay queued. No target scans or inferred addresses; the existing public DNS validation precedes admission. Evidence artifacts remain available even when an expanded candidate exceeds the currently qualified database/rule budget. This is partial public visibility, not an exhaustive DNS namespace. The existing database is not silently truncated to fit the PS5.
+Every weekly refresh matches public concrete names against the same nanoDNS wildcard semantics. Majestic Million (https://majestic.com/reports/majestic-million, CC BY 3.0) supplies root domains across extensions; crt.sh supplies certificate names, with priority masks queried every week and up to 24 additional masks in each bounded rotation. Wildcard certificates are not concrete hostnames. The inventory records source, name, discovery date, attempted names, source failures and pending candidates. Up to 512 additional candidate names are resolved per collection; already admitted wildcard names are revalidated every week. Unresolved candidates stay queued. No target scans or inferred addresses; the existing public DNS validation precedes admission. Evidence artifacts remain available even when an expanded candidate exceeds the currently qualified database/rule budget. This is partial public visibility, not an exhaustive DNS namespace. The existing database is not silently truncated to fit the PS5.
 
 
 ## Upstream regional CDN observations
@@ -28,15 +28,18 @@ repository-owned names for enforcement.
 
 For the bounded `priority_exact_domains` deny host set, the weekly GitHub collector also
 queries Google Public DNS JSON DoH with explicit EDNS Client Subnet samples.
-The configured samples currently represent major French eyeball networks
-(Orange, Free, SFR and Bouygues). This is used to observe locality-dependent
+The configured samples span ten bounded IPv4 /24 client-subnet probes across France plus representative German, US, UK, Korean, Malaysian and Chinese access networks. This is used to observe locality-dependent
 CDN edges that a GitHub-hosted runner in another region would otherwise miss.
 
 ECS labels are normalized back to the Google resolver identity for consensus:
-four ECS locations are still one Google vote, not four independent resolvers.
+all ECS variants are still one Google vote, not independent resolver votes.
 The deny database may retain these exact /32 or /128 observations according to
 the existing deny/history rules; no CDN/provider prefix is inferred from ECS.
 
 ## Selector-only generated profiles
 
 The generated `plus-ip-intel` and `plus-weekly-preseed` profiles do not duplicate collected addresses as `cidr=` ordered rules. Authoritative provider prefixes and observed host prefixes are already represented in `deny-ip.db`, selected by `domain=` masks, and compacted into the dedicated IPFW CIDR table. The profiles retain selector policy plus evidence counts. This keeps the 4,096 ordered-rule ceiling independent from the 8,192 compact-table software ceiling.
+
+## Publisher and shared-IP reports
+
+Every database build emits `publisher-coverage.json` for the configured publisher groups and `shared-ip-report.json` for risk review. Coverage reports concrete observed hostnames, host CIDRs, dedicated provider CIDRs, wildcard-discovery backlog coverage and holder-validated dedicated ASNs. Shared-IP reporting identifies addresses serving multiple observed names, addresses crossing configured publisher groups and allow/deny observation overlap. These findings never cause automatic CDN/cloud prefix widening. Dedicated network sources remain explicit and holder-validated; shared infrastructure stays hostname/IP evidence only.
