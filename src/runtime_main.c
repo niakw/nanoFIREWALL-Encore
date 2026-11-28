@@ -28,6 +28,8 @@
 #include <stdlib.h>
 #include <pthread.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
@@ -576,6 +578,14 @@ int main(void) {
         nf_ps5_lock_release(&lock_fd);
         return 17;
     }
+    /* Same native thread-name mechanism used by PS5 payload-dev/ftpsrv.
+     * Keep the label short enough for process viewers' thread-name fields.
+     * No kernel-memory writes or dependency on a particular loader. */
+    errno=0;
+    long name_rc=syscall(SYS_thr_set_name,-1,"nanofirewall");
+    int name_errno=errno;
+    printf("[nanofirewall] process-label=nanofirewall thread-name-rc=%ld errno=%d pid=%ld\n",
+           name_rc,name_errno,(long)getpid());
     puts("nanoFirewall-Encore resident candidate");
     puts("Current main remains mutation-locked until exact firmware qualification.");
 
