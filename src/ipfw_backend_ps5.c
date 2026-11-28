@@ -405,61 +405,6 @@ static int table_destroy(nf_ipfw_backend_ps5 *b){
     b->table_owned=0;b->table_verified=0;b->table_rule_set=0;
     return 0;
 }
-static int qualification_shadow_contains_target(const nf_ipfw_backend_ps5 *b) {
-    if(!b||b->qualification.evidence_id!=0||
-       b->qualification.firmware_major!=13||b->qualification.firmware_minor!=60||
-       b->table.action!=NF_ACTION_DENY||!b->table.entries||!b->table.count)return 0;
-    static const uint8_t target[4]={54,215,187,13};
-    for(size_t n=0;n<b->table.count;++n){
-        const nf_cidr *c=&b->table.entries[n];
-        if(c->family!=NF_RULE_AF_IPV4||c->any||!c->prefix_length||c->prefix_length>32)continue;
-        int match=1;
-        for(unsigned bit=0;bit<c->prefix_length;++bit){
-            uint8_t mask=(uint8_t)(1u<<(7u-(bit%8u)));
-            if((c->address[bit/8u]&mask)!=(target[bit/8u]&mask)){match=0;break;}
-        }
-        if(match)return 1;
-    }
-    return 0;
-}
-static int qualification_shadow_add(nf_ipfw_backend_ps5 *b) {
-    if(!qualification_shadow_contains_target(b))return 0;
-    nf_ipfw_plan *p=&b->table.fixed;
-    if(!p->rules||p->count<2||p->capacity<p->count)return -1;
-    const uint16_t hook_number=(uint16_t)(NF_IPFW_DYNAMIC_BASE-2u);
-    const uint16_t target_number=(uint16_t)(NF_IPFW_DYNAMIC_BASE-1u);
-    for(size_t i=0;i<p->count;++i)
-        if(p->rules[i].rule_number==hook_number||p->rules[i].rule_number==target_number)return -1;
-    size_t insert=p->count-2u;
-    if(insert&&p->rules[insert-1u].rule_number>=hook_number)return -1;
-    if(p->rules[insert].rule_number<=target_number)return -1;
-    nf_ipfw_plan_rule *rules=calloc(p->count+2u,sizeof(*rules));
-    if(!rules)return -1;
-    if(insert)memcpy(rules,p->rules,insert*sizeof(*rules));
-    if(p->count>insert)memcpy(rules+insert+2u,p->rules+insert,(p->count-insert)*sizeof(*rules));
-
-    nf_ipfw_plan_rule *hook=&rules[insert];
-    hook->rule_number=hook_number;hook->op_count=2;
-    hook->ops[0].opcode=NF_IPFW_OP_DIRECTION;hook->ops[0].value.direction=NF_DIR_OUT;
-    hook->ops[1].opcode=NF_IPFW_OP_ACTION;hook->ops[1].value.action=NF_ACTION_DENY;
-
-    nf_ipfw_plan_rule *q=&rules[insert+1u];
-    q->rule_number=target_number;q->op_count=4;
-    q->ops[0].opcode=NF_IPFW_OP_DIRECTION;q->ops[0].value.direction=NF_DIR_OUT;
-    q->ops[1].opcode=NF_IPFW_OP_FAMILY;q->ops[1].value.family=NF_RULE_AF_IPV4;
-    q->ops[2].opcode=NF_IPFW_OP_DESTINATION;
-    q->ops[2].value.cidr.family=NF_RULE_AF_IPV4;
-    q->ops[2].value.cidr.prefix_length=32;
-    q->ops[2].value.cidr.address[0]=54;q->ops[2].value.cidr.address[1]=215;
-    q->ops[2].value.cidr.address[2]=187;q->ops[2].value.cidr.address[3]=13;
-    q->ops[3].opcode=NF_IPFW_OP_ACTION;q->ops[3].value.action=NF_ACTION_DENY;
-
-    free(p->rules);p->rules=rules;p->count+=2u;p->capacity=p->count;
-    nf_log_puts("[nanofirewall] qualification-hook-probe=enabled rule=50998 direction=OUT action=DENY scope=manual-13.60-only");
-    nf_log_puts("[nanofirewall] qualification-shadow=enabled rule=50999 dst=54.215.187.13/32 reason=existing-deny-table-member");
-    return 1;
-}
-
 static int tx_add_plan(void *opaque,
                        uint8_t set,
                        const nf_ipfw_plan *plan) {
@@ -478,8 +423,6 @@ static int tx_add_plan(void *opaque,
         }
     if(nf_ipfw_table_plan_build(plan,action,&backend->table))return -1;
     if(backend->table.count){
-        int shadow=qualification_shadow_add(backend);
-        if(shadow<0)return -1;
         if(table_load(backend))return -1;
     }
     plan=&backend->table.fixed;
@@ -500,11 +443,17 @@ static int tx_add_plan(void *opaque,
     }
     if(backend->table.count){
         _Alignas(8) uint8_t lookup[512];size_t n=0;
-        if(nf_ipfw_table_lookup_wire(set,backend->table.lookup_number,backend->table.action,lookup,sizeof(lookup),&n))return -1;
-        nf_log_puts("[nanofirewall] table-lookup-rule begin");
-        int rc=ctl3_get(backend->fd,lookup,&n);
-        nf_log_printf("[nanofirewall] table-lookup-rule end rc=%d errno=%d\n",rc,errno);
-        if(rc)return -1;
+        for(unsigned i=0;i<2;++i){
+            nf_direction direction=i?NF_DIR_IN:NF_DIR_OUT;
+            uint16_t number=(uint16_t)(backend->table.lookup_number+i);
+            if(nf_ipfw_table_lookup_direction_wire(set,number,backend->table.action,direction,lookup,sizeof(lookup),&n))return -1;
+            errno=0;
+            int rc=ctl3_get(backend->fd,lookup,&n);
+            nf_log_printf("[nanofirewall] table-lookup-rule=%u direction=%s action=%s protocol=ANY ports=ANY rc=%d errno=%d\n",
+                          number,i?"IN/source":"OUT/destination",
+                          backend->table.action==NF_ACTION_DENY?"DENY":"ALLOW",rc,errno);
+            if(rc)return -1;
+        }
     }
     nf_log_printf("[nanofirewall] xadd set=%u fixed-rules=%zu table-entries=%zu result=OK\n",set,plan->count,backend->table.count);
     return 0;
@@ -553,12 +502,14 @@ static int tx_delete_set(void *opaque, uint8_t set) {
  * name binding and the exact three lookup instructions, never raw user idx 1. */
 static int table_lookup_ok(const nf_ipfw_dump *d,uint8_t set,const nf_ipfw_backend_ps5 *b){
     if(!b->table_verified||!b->table_owned||b->table_rule_set!=set)return 0;
-    const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(d,set,b->table.lookup_number);
-    if(!r||r->flags||r->act_ofs!=2||r->cmd_len!=3||r->command_bytes!=3*sizeof(ipfw_insn))return 0;
-    ipfw_insn cmd[3];memcpy(cmd,r->commands,sizeof(cmd));
-    if(cmd[0].opcode!=O_IN||cmd[0].len!=(1|F_NOT)||cmd[0].arg1||
-       cmd[1].opcode!=O_IP_DST_LOOKUP||cmd[1].len!=1||cmd[1].arg1!=b->table_index||
-       cmd[2].opcode!=(b->table.action==NF_ACTION_DENY?O_DENY:O_ACCEPT)||cmd[2].len!=1||cmd[2].arg1)return 0;
+    for(unsigned i=0;i<2;++i){
+        const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(d,set,(uint16_t)(b->table.lookup_number+i));
+        if(!r||r->flags||r->act_ofs!=2||r->cmd_len!=3||r->command_bytes!=3*sizeof(ipfw_insn))return 0;
+        ipfw_insn cmd[3];memcpy(cmd,r->commands,sizeof(cmd));
+        if(cmd[0].opcode!=O_IN||cmd[0].len!=(i?1:(1|F_NOT))||cmd[0].arg1||
+           cmd[1].opcode!=(i?O_IP_SRC_LOOKUP:O_IP_DST_LOOKUP)||cmd[1].len!=1||cmd[1].arg1!=b->table_index||
+           cmd[2].opcode!=(b->table.action==NF_ACTION_DENY?O_DENY:O_ACCEPT)||cmd[2].len!=1||cmd[2].arg1)return 0;
+    }
     size_t off=sizeof(ipfw_cfg_lheader);
     if(d->buffer_size<off+sizeof(ipfw_obj_ctlv)+sizeof(ipfw_obj_ntlv))return 0;
     ipfw_obj_ctlv c;memcpy(&c,d->buffer+off,sizeof(c));
@@ -570,11 +521,12 @@ static int table_lookup_ok(const nf_ipfw_dump *d,uint8_t set,const nf_ipfw_backe
 }
 static int verify_projected(nf_ipfw_backend_ps5 *b,nf_ipfw_dump *d,uint8_t set,const nf_ipfw_plan *original){
     if(!b->table.count)return nf_ipfw_verify_plan_dump_ps5(d,set,original)==NF_IPFW_VERIFY_OK;
-    if(!table_lookup_ok(d,set,b)||nf_ipfw_dump_count_set(d,set)!=b->table.fixed.count+1)return 0;
+    if(!table_lookup_ok(d,set,b)||nf_ipfw_dump_count_set(d,set)!=b->table.fixed.count+2)return 0;
     nf_ipfw_dump_rule_view *views=calloc(d->rule_count,sizeof(*views));if(!views)return 0;
     nf_ipfw_dump filtered=*d;filtered.rules=views;filtered.rule_count=0;
     for(size_t i=0;i<d->rule_count;++i)
-        if(d->rules[i].set!=set||d->rules[i].rule_number!=b->table.lookup_number)
+        if(d->rules[i].set!=set||(d->rules[i].rule_number!=b->table.lookup_number&&
+                                  d->rules[i].rule_number!=b->table.lookup_number+1u))
             views[filtered.rule_count++]=d->rules[i];
     int ok=nf_ipfw_verify_plan_dump_ps5(&filtered,set,&b->table.fixed)==NF_IPFW_VERIFY_OK;
     free(views);return ok;
@@ -610,17 +562,19 @@ int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan 
             /* A lookup rule has aggregate counters, never per-address ones.
              * Construct a synthetic semantic record only for accounting. */
             nf_ipfw_plan accounting={0};
-            accounting.count=b->table.fixed.count+1;accounting.capacity=accounting.count;
+            accounting.count=b->table.fixed.count+2;accounting.capacity=accounting.count;
             accounting.rules=calloc(accounting.count,sizeof(*accounting.rules));
             if(accounting.rules){
                 size_t out=0;
                 for(size_t i=0;i<b->table.fixed.count;++i){
                     const nf_ipfw_plan_rule *r=&b->table.fixed.rules[i];
                     if(out==i&&r->rule_number>b->table.lookup_number){
-                        nf_ipfw_plan_rule *a=&accounting.rules[out++];
-                        a->rule_number=b->table.lookup_number;a->op_count=2;
-                        a->ops[0].opcode=NF_IPFW_OP_DIRECTION;a->ops[0].value.direction=NF_DIR_OUT;
-                        a->ops[1].opcode=NF_IPFW_OP_ACTION;a->ops[1].value.action=b->table.action;
+                        for(unsigned j=0;j<2;++j){
+                            nf_ipfw_plan_rule *a=&accounting.rules[out++];
+                            a->rule_number=(uint16_t)(b->table.lookup_number+j);a->op_count=2;
+                            a->ops[0].opcode=NF_IPFW_OP_DIRECTION;a->ops[0].value.direction=j?NF_DIR_IN:NF_DIR_OUT;
+                            a->ops[1].opcode=NF_IPFW_OP_ACTION;a->ops[1].value.action=b->table.action;
+                        }
                     }
                     accounting.rules[out++]=*r;
                 }

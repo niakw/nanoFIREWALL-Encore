@@ -3,7 +3,7 @@
 #include "ipfw_dump.h"
 #include "ipfw_plan.h"
 typedef struct {uint32_t id;uint16_t number;uint64_t fingerprint,packets,bytes;} nf_reject_sample;
-typedef struct {uint64_t generation;size_t count;int valid;nf_reject_sample samples[4098];} nf_reject_tracker;
+typedef struct {uint64_t generation;size_t count;int valid;nf_reject_sample samples[NF_RULE_MAX_ENTRIES+4u];} nf_reject_tracker;
 typedef void (*nf_reject_emit)(void *,const nf_ipfw_plan_rule *,uint64_t,uint64_t);
 typedef struct {uint64_t packets,bytes;size_t matched;int baseline_reset;size_t rebased_rules;uint64_t accepted_packets,accepted_bytes,default_allow_packets,default_allow_bytes;} nf_reject_summary;
 /* Caller must independently verify dump matches active plan. */

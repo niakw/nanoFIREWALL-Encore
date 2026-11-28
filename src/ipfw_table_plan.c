@@ -29,7 +29,7 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
     if(src->table_count){
         if(!src->table_entries||src->table_count>NF_CIDR_TABLE_MAX_ENTRIES||
            src->table_lookup_number<NF_IPFW_DYNAMIC_BASE||
-           src->table_lookup_number>NF_IPFW_DYNAMIC_END||
+           src->table_lookup_number>=NF_IPFW_DYNAMIC_END||
            src->table_action!=action)return -1;
         p.action=src->table_action;p.lookup_number=src->table_lookup_number;
         p.fixed.rules=calloc(src->count,sizeof(*p.fixed.rules));
@@ -42,7 +42,7 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
                !r->op_count||r->op_count>NF_IPFW_OPS_PER_RULE_MAX||
                r->is_default!=(i>=src->count-2u)||
                (!r->is_default&&r->rule_number>=src->table_lookup_number)||
-               (r->is_default&&r->rule_number<=src->table_lookup_number))goto fail;
+               (r->is_default&&r->rule_number<=src->table_lookup_number+1u))goto fail;
             p.fixed.rules[p.fixed.count++]=*r;
         }
         for(size_t i=0;i<src->table_count;++i){
@@ -69,7 +69,10 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
                    r->ops[3].opcode!=NF_IPFW_OP_ACTION||r->ops[3].value.action!=action)goto fail;
                 const nf_cidr *entry=&r->ops[2].value.cidr;
                 if(!nf_ipfw_table_cidr_valid(entry)||entry->family!=r->ops[1].value.family)goto fail;
-                if(!p.count)p.lookup_number=r->rule_number;
+                if(!p.count){
+                    if(r->rule_number>=NF_IPFW_DYNAMIC_END)goto fail;
+                    p.lookup_number=r->rule_number;
+                }
                 p.entries[p.count++]=*entry;
             } else {
                 if(p.count&&!r->is_default)goto fail;

@@ -456,7 +456,7 @@ static int run_packet_runtime(
         else {
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
             if(result==NF_PACKET_RUNTIME_OK){
-                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; packet effects pending hardware test\n",backend.table.fixed.count+(backend.table.count!=0),backend.table.count);
+                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; packet effects pending hardware test\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
                 puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
                 /* Seed counter identities immediately after verified activation.
                  * Manual 13.60 qualification samples every 5 seconds so short

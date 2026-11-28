@@ -48,7 +48,7 @@ static int table_cidr_order(const void *a,const void *b) {
 static int table_args_valid(const nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
                             uint16_t lookup_number,nf_action action) {
     return plan&&(!count||entries)&&count<=NF_CIDR_TABLE_MAX_ENTRIES&&
-           lookup_number>=NF_IPFW_DYNAMIC_BASE&&lookup_number<=NF_IPFW_DYNAMIC_END&&
+           lookup_number>=NF_IPFW_DYNAMIC_BASE&&lookup_number<NF_IPFW_DYNAMIC_END&&
            (action==NF_ACTION_DENY||action==NF_ACTION_ALLOW);
 }
 static void table_install(nf_ipfw_plan *plan,nf_cidr *copy,size_t count,
