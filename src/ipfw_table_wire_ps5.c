@@ -110,12 +110,13 @@ int nf_ipfw_table_destroy_wire(uint8_t set,void *buf,size_t cap,size_t *used) {
     if(init(buf,cap,sizeof(ipfw_obj_header),used,set))return -1;
     obj(buf,IP_FW_TABLE_XDESTROY,0,set);return 0;
 }
-int nf_ipfw_table_lookup_direction_wire(uint8_t set,uint16_t number,nf_action action,nf_direction direction,void *buf,size_t cap,size_t *used) {
+int nf_ipfw_table_lookup_direction_wire_log(uint8_t set,uint16_t number,nf_action action,nf_direction direction,uint32_t quota,void *buf,size_t cap,size_t *used) {
     if(used)*used=0;
     if(number<NF_IPFW_DYNAMIC_BASE||number>NF_IPFW_DYNAMIC_END||
        (action!=NF_ACTION_DENY&&action!=NF_ACTION_ALLOW)||
        (direction!=NF_DIR_IN&&direction!=NF_DIR_OUT))return -1;
-    size_t raw=offsetof(struct ip_fw_rule,cmd)+3u*sizeof(ipfw_insn);
+    size_t words=3u+(quota?F_INSN_SIZE(ipfw_insn_log):0u);
+    size_t raw=offsetof(struct ip_fw_rule,cmd)+words*sizeof(ipfw_insn);
     size_t aligned=(raw+7u)&~(size_t)7u;
     size_t names=sizeof(ipfw_obj_ctlv)+sizeof(ipfw_obj_ntlv);
     size_t n=sizeof(ip_fw3_opheader)+names+sizeof(ipfw_obj_ctlv)+aligned;
@@ -127,15 +128,24 @@ int nf_ipfw_table_lookup_direction_wire(uint8_t set,uint16_t number,nf_action ac
     ipfw_obj_ctlv *r=(void *)(name+1);
     r->head.type=IPFW_TLV_RULE_LIST;r->head.length=(uint32_t)(sizeof(*r)+aligned);r->count=1;
     struct ip_fw_rule *rule=(void *)(r+1);
-    rule->rulenum=number;rule->set=set;rule->act_ofs=2;rule->cmd_len=3;
+    rule->rulenum=number;rule->set=set;rule->act_ofs=2;rule->cmd_len=(uint16_t)words;
     ipfw_insn *cmd=rule->cmd;
     cmd[0].opcode=O_IN;cmd[0].len=direction==NF_DIR_OUT?(1|F_NOT):1;
     cmd[1].opcode=direction==NF_DIR_OUT?O_IP_DST_LOOKUP:O_IP_SRC_LOOKUP;
     cmd[1].len=1;cmd[1].arg1=1;
-    cmd[2].opcode=action==NF_ACTION_DENY?O_DENY:O_ACCEPT;cmd[2].len=1;
+    size_t terminal=2;
+    if(quota){
+        ipfw_insn_log *log=(void *)(cmd+terminal);
+        log->o.opcode=O_LOG;log->o.len=F_INSN_SIZE(ipfw_insn_log);log->max_log=quota;log->log_left=quota;
+        terminal+=F_INSN_SIZE(ipfw_insn_log);
+    }
+    cmd[terminal].opcode=action==NF_ACTION_DENY?O_DENY:O_ACCEPT;cmd[terminal].len=1;
     return 0;
 }
 
+int nf_ipfw_table_lookup_direction_wire(uint8_t set,uint16_t number,nf_action action,nf_direction direction,void *buf,size_t cap,size_t *used){
+    return nf_ipfw_table_lookup_direction_wire_log(set,number,action,direction,0,buf,cap,used);
+}
 int nf_ipfw_table_lookup_wire(uint8_t set,uint16_t number,nf_action action,void *buf,size_t cap,size_t *used) {
     return nf_ipfw_table_lookup_direction_wire(set,number,action,NF_DIR_OUT,buf,cap,used);
 }

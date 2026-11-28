@@ -9,10 +9,10 @@
 #include <stddef.h>
 #include <string.h>
 
-nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5(
+nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5_log(
     const nf_ipfw_dump *dump,
     uint8_t ipfw_set,
-    const nf_ipfw_plan *plan) {
+    const nf_ipfw_plan *plan,uint32_t quota) {
     if (!dump || !plan || !plan->rules || plan->count == 0 ||
         ipfw_set >= RESVD_SET)
         return NF_IPFW_VERIFY_BAD_INPUT;
@@ -41,8 +41,9 @@ nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5(
 
         const struct ip_fw_rule *expected =
             (const struct ip_fw_rule *)encoded;
+        size_t log_words=quota?F_INSN_SIZE(ipfw_insn_log):0;
         if (actual->act_ofs != expected->act_ofs ||
-            actual->cmd_len != expected->cmd_len ||
+            actual->cmd_len != expected->cmd_len+log_words ||
             actual->set != expected->set ||
             actual->flags != expected->flags ||
             actual->rule_number != expected->rulenum) {
@@ -52,10 +53,15 @@ nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5(
 
         size_t command_bytes =
             (size_t)expected->cmd_len * sizeof(uint32_t);
-        if (actual->command_bytes != command_bytes ||
-            memcmp(actual->commands,
-                   expected->cmd,
-                   command_bytes) != 0) {
+        size_t off=(size_t)expected->act_ofs*4u;
+        int same=actual->command_bytes==command_bytes+log_words*4u;
+        if(same&&quota){
+            ipfw_insn_log log;memcpy(&log,actual->commands+off,sizeof(log));
+            same=log.o.opcode==O_LOG&&log.o.len==log_words&&!log.o.arg1&&log.max_log==quota&&log.log_left<=quota&&
+                 !memcmp(actual->commands,expected->cmd,off)&&
+                 !memcmp(actual->commands+off+sizeof(log),(const uint8_t *)expected->cmd+off,command_bytes-off);
+        }else if(same)same=!memcmp(actual->commands,expected->cmd,command_bytes);
+        if (!same) {
             memset(encoded, 0, sizeof(encoded));
             return NF_IPFW_VERIFY_COMMAND_MISMATCH;
         }
@@ -67,6 +73,10 @@ nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5(
     /* Count equality plus unique (set,rulenum) lookup prevents hidden
      * additional rules in the managed set. */
     return NF_IPFW_VERIFY_OK;
+}
+
+nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5(const nf_ipfw_dump *d,uint8_t set,const nf_ipfw_plan *p){
+    return nf_ipfw_verify_plan_dump_ps5_log(d,set,p,0);
 }
 
 const char *nf_ipfw_verify_result_name(

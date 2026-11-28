@@ -16,6 +16,8 @@ typedef enum {
     NF_IPFW_VERIFY_EXTRA_MANAGED_RULE
 } nf_ipfw_verify_result;
 
+nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5_log(const nf_ipfw_dump *,uint8_t,const nf_ipfw_plan *,uint32_t);
+
 nf_ipfw_verify_result nf_ipfw_verify_plan_dump_ps5(
     const nf_ipfw_dump *dump,
     uint8_t ipfw_set,

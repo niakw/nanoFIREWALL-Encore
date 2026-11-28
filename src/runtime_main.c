@@ -21,7 +21,7 @@
 #include <string.h>
 #include <time.h>
 #include "runtime_log.h"
-#include "traffic_trace_ps5.h"
+#include "kernel_trace_ps5.h"
 #include "custom_ip_cache.h"
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
@@ -407,6 +407,11 @@ static int run_packet_runtime(
         return 14;
     }
 
+    if(policy->runtime.debug){
+        if(nf_kernel_trace_start()==0&&nf_ipfw_backend_ps5_enable_trace(&backend)==0)
+            puts("[nanofirewall] native-log=READY source=IPFW_O_LOG/kern.msgbuf");
+        else {nf_kernel_trace_stop();puts("[nanofirewall] native-log=UNAVAILABLE; counters only");}
+    }
     nf_ipfw_tx_backend tx =
         nf_ipfw_backend_ps5_transaction_ops(&backend);
     nf_packet_runtime_ops ops = {
@@ -503,7 +508,7 @@ static int run_packet_runtime(
                 printf("[nanofirewall] reject-counter-interval-ms=%llu profile=%s\n",
                        (unsigned long long)counter_interval_ms,
                        qualified?"qualified":"manual-qualification");
-                nf_traffic_trace_start();
+                if(backend.trace_enabled&&!backend.log_quota)puts("[nanofirewall] native-log=quota-unavailable; counters only");
                 next_sample=monotonic_ms()+counter_interval_ms;
                 }
             }
@@ -545,7 +550,7 @@ static int run_packet_runtime(
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
-        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK)nf_traffic_trace_poll(&backend.table,policy,monotonic_ms());
+        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.log_quota)nf_kernel_trace_poll(&backend.table,monotonic_ms());
         if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
             int rc=sample_reject_counters(&backend,&runtime,&tracker);
             if(rc!=0) {
@@ -597,7 +602,8 @@ static int run_packet_runtime(
         }
     }
 
-    nf_traffic_trace_stop();
+    if(backend.log_quota)nf_kernel_trace_poll(&backend.table,UINT64_MAX-2000u);
+    nf_kernel_trace_stop();
     atomic_store_explicit(&worker_stop,1,memory_order_release);
     puts("[nanofirewall] shutdown: stopping network workers");
     /* Native getaddrinfo has no controllable deadline in the pinned SDK.
@@ -875,7 +881,7 @@ int main(void) {
     if(policy.runtime.debug){
         if(nf_reject_log_open(NF_PS5_RUNTIME_DIR "/network-rejected.log",NF_PS5_RUNTIME_DIR "/network-rejected.prev.log")!=0)
             puts("[nanofirewall] traffic-log=unavailable");
-        else nf_reject_log_printf("SESSION mode=%s; bounded passive observations; actual IPFW verdicts require native evidence",
+        else nf_reject_log_printf("SESSION mode=%s; bounded native IPFW verdicts when supported; no BPF capture",
             policy.runtime.mode==NF_MODE_OBSERVE?"OBSERVE_NO_FILTER":"ACTIVE_CANDIDATE");
     }
     int exit_code;

@@ -132,3 +132,7 @@ DNS_QUERY/DNS_RESPONSE identify observed questions and configured selector match
 ## XFIND ABI correction (13.60)
 
 FreeBSD releng/11.4 `sys/netpfil/ipfw/ip_fw_table.c` registers `IP_FW_TABLE_XFIND` at version 0 (XADD and XLIST support version 1). The request and reply verifier now use version 0; the former version 1 yielded EINVAL on console. EINVAL is no longer silently accepted as unsupported. A genuine unsupported-operation error remains explicitly unverified; an invalid/mismatched lookup fails startup verification rather than pretending table membership works. This correction does not by itself establish packet interception. Console log 21:31:39 also establishes BPF device open ENOENT for wlan0 IN/OUT; passive packet capture is unavailable through this device path.
+
+## Native IPFW verdict journal
+
+Debug mode probes read-only kern.msgbuf before staging, then enables textual IPFW logging only if verbose is read back as 1. O_LOG is inserted before the unchanged terminal action, with at most 128 messages per rule and 1024 per session. Rule verification tolerates only bounded mutable log_left. Original verbose is restored on close. Only new owned-rule Deny/Accept messages are copied; ring gaps are explicit. No BPF runtime dependency or unrelated kernel messages. Host is UNKNOWN unless separately proven. Hardware support remains unverified.
