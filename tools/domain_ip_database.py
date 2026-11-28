@@ -96,7 +96,7 @@ def _group_domains(rows,group):
 def publisher_coverage(profile,data,groups,discovery=None,asn_sources=None):
     import fnmatch
     masks={line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=")}
-    rows=[line.split("\\t") for line in data.decode().splitlines()[1:] if line]
+    rows=[line.split("\t") for line in data.decode().splitlines()[1:] if line]
     candidates=(discovery or {}).get("candidates",{})
     out={}
     for group in groups:
@@ -122,7 +122,7 @@ def publisher_coverage(profile,data,groups,discovery=None,asn_sources=None):
 def shared_ip_report(deny_data,allow_data,groups,limit=1000):
     import fnmatch
     def dns_rows(data):
-        return [(name,cidr) for kind,name,cidr in (line.split("\\t") for line in data.decode().splitlines()[1:] if line) if kind=="dns"]
+        return [(name,cidr) for kind,name,cidr in (line.split("\t") for line in data.decode().splitlines()[1:] if line) if kind=="dns"]
     reverse={}
     for name,cidr in dns_rows(deny_data):reverse.setdefault(cidr,set()).add(name)
     domain_groups={}
