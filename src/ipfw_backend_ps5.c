@@ -218,14 +218,33 @@ static int tx_set_state(void *opaque,
     return 0;
 }
 
-/* Table namespace is global (set 0). Do not alter tables_sets or touch
- * pre-existing objects. The named rule carries its own staging set. */
-static int table_namespace_ok(void){
-    unsigned int value=1;size_t n=sizeof(value);
-    return sysctlbyname("net.inet.ip.fw.tables_sets",&value,&n,NULL,0)==0&&n==sizeof(value)&&value==0;
+/* Prefer the explicit global-table namespace signal when the kernel exposes
+ * it. Some console kernels keep IPFW table support but omit this sysctl from
+ * the user-visible tree. In that case do not guess a value or mutate it:
+ * permit only the normal disabled-staging transaction and require native
+ * create/XADD/XLIST/named-lookup readback to prove compatibility before swap. */
+static int table_namespace_ok(nf_ipfw_backend_ps5 *b){
+    if(!b)return 0;
+    if(b->table_namespace_checked)return b->table_namespace_allowed;
+    b->table_namespace_checked=1;
+    unsigned int value=~0u;size_t n=sizeof(value);
+    errno=0;int rc=sysctlbyname("net.inet.ip.fw.tables_sets",&value,&n,NULL,0);
+    int e=errno;
+    if(rc==0&&n==sizeof(value)&&value==0){
+        b->table_namespace_allowed=1;b->table_namespace_observed=1;
+        nf_log_puts("[nanofirewall] table-namespace=global tables_sets=0");
+        return 1;
+    }
+    if(rc!=0&&e==ENOENT){
+        b->table_namespace_allowed=1;b->table_namespace_observed=2;
+        nf_log_puts("[nanofirewall] table-namespace=sysctl-absent; using disabled-staging native readback qualification");
+        return 1;
+    }
+    nf_log_printf("[nanofirewall] table-namespace=REFUSED rc=%d errno=%d bytes=%zu value=%u\n",rc,e,n,value);
+    return 0;
 }
 static int table_set(nf_ipfw_backend_ps5 *b,void *buf,size_t n){
-    if(!b||b->live||b->fd<0||!table_namespace_ok()||n>UINT32_MAX)return -1;
+    if(!b||b->live||b->fd<0||!table_namespace_ok(b)||n>UINT32_MAX)return -1;
     unsigned op=((ip_fw3_opheader *)buf)->opcode;
     nf_log_printf("[nanofirewall] table-set begin opcode=%u bytes=%zu\n",op,n);
     errno=0;int rc=setsockopt(b->fd,IPPROTO_IP,IP_FW3,buf,(socklen_t)n);
@@ -233,7 +252,7 @@ static int table_set(nf_ipfw_backend_ps5 *b,void *buf,size_t n){
     return rc;
 }
 static int table_readback(nf_ipfw_backend_ps5 *b){
-    if(!b->table_owned||!table_namespace_ok())return -1;
+    if(!b->table_owned||!table_namespace_ok(b))return -1;
     size_t cap=sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)+b->table.count*sizeof(ipfw_obj_tentry);
     uint8_t *buf=calloc(1,cap);
     if(!buf)return -1;
@@ -251,27 +270,68 @@ static int table_readback(nf_ipfw_backend_ps5 *b){
     free(buf);return rc;
 }
 static int table_load(nf_ipfw_backend_ps5 *b){
-    if(b->live||b->table_owned||!b->table.count||!table_namespace_ok())return -1;
+    if(!b){nf_log_puts("[nanofirewall] table-load=FAILED reason=null-backend");return -1;}
+    if(b->live||b->table_owned||!b->table.count){
+        nf_log_printf("[nanofirewall] table-load=FAILED reason=precondition live=%u owned=%u entries=%zu\n",
+                      b->live,b->table_owned,b->table.count);
+        return -1;
+    }
+    if(!table_namespace_ok(b)){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=namespace");
+        return -1;
+    }
     /* Reject unsupported hooks/baseline before the first table mutation. */
-    for(unsigned j=0;j<2;++j)if(b->enable_present[j]){int value=-1;if(read_enable(j,&value)||value!=0)return -1;}
+    for(unsigned j=0;j<2;++j)if(b->enable_present[j]){
+        int value=-1;
+        if(read_enable(j,&value)||value!=0){
+            nf_log_printf("[nanofirewall] table-load=FAILED reason=hook-enabled index=%u value=%d errno=%d\n",j,value,errno);
+            return -1;
+        }
+    }
     _Alignas(8) uint8_t control[sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)];
     size_t n=0;
-    if(nf_ipfw_table_create_wire(0,control,sizeof(control),&n)||table_set(b,control,n))return -1;
+    if(nf_ipfw_table_create_wire(0,control,sizeof(control),&n)){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=create-encode");
+        return -1;
+    }
+    if(table_set(b,control,n)){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=create-native");
+        return -1;
+    }
     b->table_owned=1;b->table_rule_set=NF_IPFW_STAGING_SET;
     size_t cap=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_ctlv)+NF_IPFW_TABLE_BATCH_MAX*sizeof(ipfw_obj_tentry);
-    uint8_t *buf=calloc(1,cap);if(!buf)return -1;
+    uint8_t *buf=calloc(1,cap);
+    if(!buf){nf_log_puts("[nanofirewall] table-load=FAILED reason=alloc");return -1;}
     int rc=0;
     for(size_t i=0;i<b->table.count;i+=NF_IPFW_TABLE_BATCH_MAX){
         size_t count=b->table.count-i;if(count>NF_IPFW_TABLE_BATCH_MAX)count=NF_IPFW_TABLE_BATCH_MAX;
-        if(nf_ipfw_table_add_wire(0,b->table.entries+i,count,buf,cap,&n)){rc=-1;break;}
+        if(nf_ipfw_table_add_wire(0,b->table.entries+i,count,buf,cap,&n)){
+            nf_log_printf("[nanofirewall] table-load=FAILED reason=xadd-encode index=%zu count=%zu\n",i,count);
+            rc=-1;break;
+        }
         nf_log_printf("[nanofirewall] table-xadd begin index=%zu count=%zu bytes=%zu\n",i,count,n);
-        if(!table_namespace_ok()){rc=-1;break;}
-        int got=ctl3_get(b->fd,buf,&n);
-        nf_log_printf("[nanofirewall] table-xadd end index=%zu rc=%d errno=%d\n",i,got,errno);
-        if(got||!nf_ipfw_table_add_reply_ok(0,b->table.entries+i,count,buf,n)){rc=-1;break;}
+        if(!table_namespace_ok(b)){rc=-1;break;}
+        errno=0;int got=ctl3_get(b->fd,buf,&n);
+        int e=errno;
+        nf_log_printf("[nanofirewall] table-xadd end index=%zu rc=%d errno=%d bytes=%zu\n",i,got,e,n);
+        if(got){
+            nf_log_printf("[nanofirewall] table-load=FAILED reason=xadd-native index=%zu errno=%d\n",i,e);
+            rc=-1;break;
+        }
+        if(!nf_ipfw_table_add_reply_ok(0,b->table.entries+i,count,buf,n)){
+            nf_log_printf("[nanofirewall] table-load=FAILED reason=xadd-readback index=%zu bytes=%zu\n",i,n);
+            rc=-1;break;
+        }
     }
     free(buf);
-    if(rc||table_readback(b))return -1;
+    if(rc)return -1;
+    if(table_readback(b)){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=full-readback");
+        return -1;
+    }
+    nf_log_printf("[nanofirewall] table-load=OK entries=%zu kernel-index=%u namespace=%s\n",
+                  b->table.count,b->table_index,
+                  b->table_namespace_observed==1?"global-explicit":"global-transactional");
     return 0;
 }
 static int table_destroy(nf_ipfw_backend_ps5 *b){

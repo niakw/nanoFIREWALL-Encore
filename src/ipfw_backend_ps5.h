@@ -21,6 +21,7 @@ typedef struct {
     nf_ipfw_table_plan table;
     uint32_t table_index;
     uint8_t table_owned,table_rule_set,table_verified;
+    uint8_t table_namespace_checked,table_namespace_allowed,table_namespace_observed;
 } nf_ipfw_backend_ps5;
 
 /* Qualification is checked before any socket/control-plane access. */

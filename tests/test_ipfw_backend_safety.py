@@ -44,7 +44,10 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         # because those commands return result data through the same buffer.
         self.assertIn("getsockopt(fd, IPPROTO_IP, IP_FW3",self.source)
         self.assertIn("setsockopt(b->fd,IPPROTO_IP,IP_FW3",self.source)
-        self.assertIn("b->live||b->fd<0||!table_namespace_ok()",self.source)
+        self.assertIn('sysctlbyname("net.inet.ip.fw.tables_sets"',self.source)
+        self.assertIn("rc!=0&&e==ENOENT",self.source)
+        self.assertIn("disabled-staging native readback qualification",self.source)
+        self.assertIn("table-load=FAILED reason=",self.source)
         self.assertIn("nf_ipfw_table_add_reply_ok",self.source)
         self.assertIn("nf_ipfw_table_list_reply_ok",self.source)
         self.assertIn("table_lookup_ok",self.source)
