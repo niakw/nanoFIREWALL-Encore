@@ -1,0 +1,30 @@
+#include "local_dns_ps5.h"
+#include "dns_packet.h"
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *out) {
+    int fd=socket(AF_INET,SOCK_DGRAM,0);
+    if(fd<0)return -1;
+    struct sockaddr_in peer={0};
+#ifdef __FreeBSD__
+    peer.sin_len=sizeof(peer);
+#endif
+    peer.sin_family=AF_INET;peer.sin_port=htons(53);
+    if(inet_pton(AF_INET,NF_LOCAL_DNS_FALLBACK,&peer.sin_addr)!=1||
+       connect(fd,(struct sockaddr *)&peer,sizeof(peer))!=0){close(fd);return -1;}
+    uint8_t request[512],reply[NF_DNS_PACKET_MAX];
+    size_t n=0;uint16_t id=(uint16_t)arc4random();if(!id)id=1;
+    if(nf_dns_build_query(host,type,id,request,sizeof(request),&n)!=NF_DNS_PACKET_OK||
+       send(fd,request,n,0)!=(ssize_t)n){close(fd);return -1;}
+    struct pollfd p={.fd=fd,.events=POLLIN};
+    if(poll(&p,1,1000)!=1||!(p.revents&POLLIN)){close(fd);return -1;}
+    ssize_t got=recv(fd,reply,sizeof(reply),0);close(fd);
+    if(got<=0)return -1;
+    return nf_dns_parse_resolution(reply,(size_t)got,host,type,id,out)==NF_DNS_PACKET_OK?0:-1;
+}

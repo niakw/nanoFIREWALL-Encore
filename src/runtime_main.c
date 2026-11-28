@@ -209,7 +209,7 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
     if(!done)return 0;
     pthread_join(job->thread,NULL);job->running=0;
     if(job->result!=0) {
-        printf("[nanofirewall] local-discovery=system-resolver-no-public-address hostname=%s\n",job->hostname);
+        printf("[nanofirewall] local-discovery=no-public-address hostname=%s\n",job->hostname);
         return 0;
     }
     nf_dns_resolution *r=&job->resolution;
@@ -219,14 +219,30 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
            ok?"resolved":"capacity-error",job->hostname,r->count);
     return ok;
 }
+static int priority_name(const char *name) {
+    return !strcmp(name,"playstation.com")||!strcmp(name,"www.playstation.com");
+}
 static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,size_t *cursor) {
     if(job->running)return;
     const nf_domain_list *names=nf_custom_domains(runtime->policy);
     if(!names||!names->count)return;
+    static uint64_t next_priority=0;
+    static size_t priority_cursor=0;
+    uint64_t now=monotonic_ms();
+    if(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&now>=next_priority) {
+        next_priority=now+10000u;
+        const char *wanted=priority_cursor++%2u?"www.playstation.com":"playstation.com";
+        for(size_t index=0;index<names->count;++index) {
+            if(strcmp(names->items[index],wanted))continue;
+            job->index=index;job->done=0;strcpy(job->hostname,wanted);
+            if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
+            return;
+        }
+    }
     for(size_t n=0;n<names->count;++n) {
         size_t index=(*cursor)++ % names->count;
         const char *name=names->items[index];
-        if(strchr(name,'*')||nf_domain_list_match(&runtime->policy->base_dns_names,name,NULL))continue;
+        if(strchr(name,'*')||(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&priority_name(name))||nf_domain_list_match(&runtime->policy->base_dns_names,name,NULL))continue;
         int cached=0;
         for(size_t i=0;i<runtime->dynamic_ips.count;++i)
             if(runtime->dynamic_ips.items[i].domain_index==index&&

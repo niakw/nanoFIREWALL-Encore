@@ -57,7 +57,11 @@
     "workers": 32,
     "timeout_seconds": 2.5,
     "min_successful_domains": 25,
-    "min_resolver_consensus": 2
+    "min_resolver_consensus": 2,
+    "priority_exact_domains": [
+      "playstation.com",
+      "www.playstation.com"
+    ]
   },
   "safety": {
     "max_authoritative_prefixes": 2048,

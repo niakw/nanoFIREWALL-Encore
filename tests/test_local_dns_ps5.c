@@ -8,7 +8,14 @@ static struct addrinfo nodes[70];
 static struct sockaddr_in v4[70];
 static struct sockaddr_in6 v6[70];
 static size_t n;
-static int calls, frees, fail;
+static int calls, frees, fail, fallback4, fallback6, provide4, provide6;
+int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *r) {
+    assert(!strcmp(host,"example.com"));
+    memset(r,0,sizeof(*r));
+    if(type==1){++fallback4;if(!provide4)return -1;r->families[0]=NF_RULE_AF_IPV4;assert(inet_pton(AF_INET,"1.1.1.1",r->addresses[0])==1);}
+    else {assert(type==28);++fallback6;if(!provide6)return -1;r->families[0]=NF_RULE_AF_IPV6;assert(inet_pton(AF_INET6,"2606:4700::1001",r->addresses[0])==1);}
+    r->count=1;r->ttl_seconds=30;return 0;
+}
 
 static void add4(const char *address) {
     assert(n<70);
@@ -45,7 +52,7 @@ void __wrap_freeaddrinfo(struct addrinfo *list) {
 }
 static void reset(void) {
     memset(nodes,0,sizeof(nodes));memset(v4,0,sizeof(v4));memset(v6,0,sizeof(v6));
-    n=0;fail=0;calls=0;frees=0;
+    n=0;fail=0;calls=0;frees=0;fallback4=fallback6=provide4=provide6=0;
 }
 int main(void) {
     nf_dns_resolution r;
@@ -59,6 +66,13 @@ int main(void) {
     assert(nf_ps5_local_dns_resolve("example.com",&r)==0);
     assert(r.count==2&&r.families[0]==NF_RULE_AF_IPV4&&r.families[1]==NF_RULE_AF_IPV6);
     assert(r.ttl_seconds==NF_LOCAL_RESOLUTION_CACHE_SECONDS&&calls==1&&frees==1);
+    assert(!fallback4&&!fallback6);
+    reset();add4("8.8.4.4");provide6=1;
+    assert(nf_ps5_local_dns_resolve("example.com",&r)==0&&r.count==2&&r.ttl_seconds==30&&!fallback4&&fallback6==1);
+    reset();add6("2606:4700::1111");provide4=1;
+    assert(nf_ps5_local_dns_resolve("example.com",&r)==0&&r.count==2&&fallback4==1&&!fallback6);
+    reset();fail=1;provide4=provide6=1;
+    assert(nf_ps5_local_dns_resolve("example.com",&r)==0&&r.count==2&&fallback4==1&&fallback6==1);
     reset();fail=1;
     assert(nf_ps5_local_dns_resolve("example.com",&r)!=0&&r.count==0&&r.ttl_seconds==0&&frees==0);
     reset();

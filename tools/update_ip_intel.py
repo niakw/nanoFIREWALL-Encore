@@ -190,6 +190,21 @@ def consensus_observed_cidrs(dns_results: list[dict],
         raise ValueError("consensus observed-IP ceiling exceeded")
     return ordered
 
+def add_priority_domains(profile: str, domains: list[str]) -> str:
+    import fnmatch
+    masks = [line.split("=", 1)[1].strip() for line in profile.splitlines()
+             if line.startswith("domain=")]
+    extras = []
+    for name in domains:
+        if "*" in name or name in masks or name in extras:
+            continue
+        if any(fnmatch.fnmatchcase(name, mask) for mask in masks):
+            extras.append(name)
+    if not extras:
+        return profile
+    return profile.replace("[denylist]\n", "[denylist]\n# Concrete firewall discovery seeds (not additional nanoDNS masks)\n" +
+                           "".join(f"domain={name}\n" for name in extras), 1)
+
 def render_combined_profile(base_profile: str,
                             prefixes: list[str],
                             observed: list[str] | None = None) -> str:
@@ -254,7 +269,7 @@ def main() -> None:
 
     dns_cfg = cfg["dns_observation"]
     profile_path = Path(dns_cfg["profile"])
-    profile = profile_path.read_text(encoding="utf-8")
+    profile = add_priority_domains(profile_path.read_text(encoding="utf-8"), dns_cfg.get("priority_exact_domains", []))
     domains = parse_exact_domains(profile, int(dns_cfg["max_exact_domains"]))
     dns_results = collect_dns(domains, dns_cfg)
     if len(dns_results) < int(dns_cfg.get("min_successful_domains", 1)):

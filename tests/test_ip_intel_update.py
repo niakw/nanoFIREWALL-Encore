@@ -22,6 +22,13 @@ domain=api.playstation.com
             intel.parse_exact_domains(profile, 10),
             ["example.com", "api.playstation.com"])
 
+    def test_priority_names_follow_active_wildcards(self):
+        profile = "[denylist]\ndomain=*playstation*\n"
+        result = intel.add_priority_domains(profile, ["playstation.com", "www.playstation.com", "unrelated.com"])
+        self.assertEqual(intel.parse_exact_domains(result, 10), ["playstation.com", "www.playstation.com"])
+        self.assertEqual(intel.add_priority_domains(result, ["playstation.com"]), result)
+        self.assertEqual(intel.add_priority_domains("[denylist]\ndomain=example.com\n", ["playstation.com"]), "[denylist]\ndomain=example.com\n")
+
     def test_prefix_requires_global_canonical_network(self):
         self.assertEqual(intel.normalized_prefix("160.33.55.0/24"),
                          "160.33.55.0/24")
