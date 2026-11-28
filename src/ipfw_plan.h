@@ -77,6 +77,9 @@ nf_ipfw_plan_result nf_ipfw_plan_build(const nf_rule_set *policy,
  * duplicates; output is canonical sorted unique CIDRs. */
 int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
                            uint16_t lookup_number,nf_action action);
+/* Faster path for already canonical (strictly sorted unique) CIDRs. */
+int nf_ipfw_plan_set_table_canonical(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
+                                     uint16_t lookup_number,nf_action action);
 
 /* Pin the static prefix and defaults; reuse dynamic IDs by semantic equality.
  * Initial installation passes NULL for old. Later batches never change the

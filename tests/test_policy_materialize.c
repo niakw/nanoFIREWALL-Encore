@@ -199,6 +199,7 @@ static void database_table_materialization_keeps_ips_out_of_fixed_rules(void) {
     assert(nf_materialize_policy_table(&p,NULL,NULL,0,&ips,2000,&fixed,&entries,&count,&action)==NF_MATERIALIZE_OK);
     assert(fixed.rule_count==0&&count==2&&action==NF_ACTION_DENY);
     assert(entries[0].address[0]==8&&entries[1].address[0]==9);
+    assert(memcmp(&entries[0],&entries[1],sizeof(nf_cidr))<0);
     free(entries);nf_rule_set_free(&fixed);nf_dynamic_ipset_free(&ips);nf_firewall_policy_free(&p);
 }
 static void database_legacy_materialization_rehydrates_compact_base_only_on_demand(void) {

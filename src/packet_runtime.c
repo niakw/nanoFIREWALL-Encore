@@ -50,7 +50,7 @@ static nf_packet_runtime_result build_effective(
         if(nf_ipfw_plan_pin_dynamic(plan,static_count,NULL)!=0){
             free(entries);return NF_PACKET_RUNTIME_PLAN_FAILED;
         }
-        int table_rc=count?nf_ipfw_plan_set_table(plan,entries,count,NF_IPFW_DYNAMIC_BASE,action):0;
+        int table_rc=count?nf_ipfw_plan_set_table_canonical(plan,entries,count,NF_IPFW_DYNAMIC_BASE,action):0;
         free(entries);
         return table_rc==0?NF_PACKET_RUNTIME_OK:NF_PACKET_RUNTIME_PLAN_FAILED;
     }

@@ -111,8 +111,10 @@ static void compact_table_sidecar_is_canonical_and_compared(void) {
     entries[2]=entries[1];
     assert(nf_ipfw_plan_set_table(&a,entries,3,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
     assert(a.table_count==2&&a.table_entries[0].family==NF_RULE_AF_IPV4);
-    assert(nf_ipfw_plan_set_table(&b,a.table_entries,a.table_count,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
+    assert(nf_ipfw_plan_set_table_canonical(&b,a.table_entries,a.table_count,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
     assert(nf_ipfw_plan_equal(&a,&b));
+    nf_cidr reversed[2]={a.table_entries[1],a.table_entries[0]};
+    assert(nf_ipfw_plan_set_table_canonical(&b,reversed,2,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)!=0);
     b.table_action=NF_ACTION_ALLOW;assert(!nf_ipfw_plan_equal(&a,&b));
     nf_ipfw_plan_free(&a);nf_ipfw_plan_free(&b);nf_rule_set_free(&set);
 }

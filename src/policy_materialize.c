@@ -191,6 +191,40 @@ static int compact_cidr_valid(const nf_cidr *c) {
     return 1;
 }
 
+static int compact_cidr_order(const void *left,const void *right) {
+    const nf_cidr *a=left,*b=right;
+    if(a->family!=b->family)return a->family<b->family?-1:1;
+    int r=memcmp(a->address,b->address,16);
+    if(r)return r;
+    return (a->prefix_length>b->prefix_length)-(a->prefix_length<b->prefix_length);
+}
+static int compact_cidr_contains(const nf_cidr *a,const nf_cidr *b) {
+    if(a->family!=b->family||a->prefix_length>b->prefix_length)return 0;
+    size_t bytes=a->prefix_length/8u;unsigned rem=a->prefix_length%8u;
+    if(memcmp(a->address,b->address,bytes))return 0;
+    return !rem||!((a->address[bytes]^b->address[bytes])&(0xffu<<(8u-rem)));
+}
+static int compact_cidr_merge(nf_cidr *a,const nf_cidr *b) {
+    if(a->family!=b->family||a->prefix_length!=b->prefix_length||a->prefix_length<=1u)return 0;
+    unsigned bit=a->prefix_length-1u;size_t byte=bit/8u;unsigned mask=1u<<(7u-bit%8u);
+    if((a->address[byte]&mask)||!(b->address[byte]&mask))return 0;
+    nf_cidr parent=*a;--parent.prefix_length;
+    if(!compact_cidr_contains(&parent,b))return 0;
+    *a=parent;return 1;
+}
+static size_t compact_cidr_table(nf_cidr *table,size_t count) {
+    if(!count)return 0;
+    qsort(table,count,sizeof(*table),compact_cidr_order);
+    size_t out=0;
+    for(size_t i=0;i<count;++i){
+        nf_cidr item=table[i];
+        if(out&&compact_cidr_contains(&table[out-1u],&item))continue;
+        table[out++]=item;
+        while(out>1u&&compact_cidr_merge(&table[out-2u],&table[out-1u]))--out;
+    }
+    return out;
+}
+
 nf_materialize_result nf_materialize_policy_table(
     const nf_firewall_policy *policy,
     const nf_route *routes,
@@ -261,6 +295,8 @@ nf_materialize_result nf_materialize_policy_table(
         table[used++]=cidr;
     }
 
+    used=compact_cidr_table(table,used);
+    if(used>NF_CIDR_TABLE_MAX_ENTRIES)goto bad_candidate;
     *fixed=candidate;*entries=table;*entry_count=used;
     *table_action=policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT?
                   NF_ACTION_ALLOW:NF_ACTION_DENY;

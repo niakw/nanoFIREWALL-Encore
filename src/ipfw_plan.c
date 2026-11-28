@@ -45,11 +45,35 @@ static int table_cidr_order(const void *a,const void *b) {
     if(r)return r;
     return (x->prefix_length>y->prefix_length)-(x->prefix_length<y->prefix_length);
 }
+static int table_args_valid(const nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
+                            uint16_t lookup_number,nf_action action) {
+    return plan&&(!count||entries)&&count<=NF_CIDR_TABLE_MAX_ENTRIES&&
+           lookup_number>=NF_IPFW_DYNAMIC_BASE&&lookup_number<=NF_IPFW_DYNAMIC_END&&
+           (action==NF_ACTION_DENY||action==NF_ACTION_ALLOW);
+}
+static void table_install(nf_ipfw_plan *plan,nf_cidr *copy,size_t count,
+                          uint16_t lookup_number,nf_action action) {
+    free(plan->table_entries);plan->table_entries=copy;
+    plan->table_count=count;plan->table_capacity=count;
+    plan->table_lookup_number=lookup_number;plan->table_action=action;
+}
+int nf_ipfw_plan_set_table_canonical(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
+                                     uint16_t lookup_number,nf_action action) {
+    if(!table_args_valid(plan,entries,count,lookup_number,action))return -1;
+    nf_cidr *copy=count?calloc(count,sizeof(*copy)):NULL;
+    if(count&&!copy)return -1;
+    for(size_t i=0;i<count;++i){
+        if(!table_cidr_valid(&entries[i])||
+           (i&&table_cidr_order(&entries[i-1u],&entries[i])>=0)){
+            free(copy);return -1;
+        }
+        copy[i]=entries[i];
+    }
+    table_install(plan,copy,count,lookup_number,action);return 0;
+}
 int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
                            uint16_t lookup_number,nf_action action) {
-    if(!plan||(count&&!entries)||
-       lookup_number<NF_IPFW_DYNAMIC_BASE||lookup_number>NF_IPFW_DYNAMIC_END||
-       (action!=NF_ACTION_DENY&&action!=NF_ACTION_ALLOW))return -1;
+    if(!table_args_valid(plan,entries,count,lookup_number,action))return -1;
     nf_cidr *copy=count?calloc(count,sizeof(*copy)):NULL;
     if(count&&!copy)return -1;
     for(size_t i=0;i<count;++i){
@@ -61,14 +85,7 @@ int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t coun
     for(size_t i=0;i<count;++i)
         if(!unique||table_cidr_order(&copy[unique-1u],&copy[i]))
             copy[unique++]=copy[i];
-    if(unique>NF_CIDR_TABLE_MAX_ENTRIES){free(copy);return -1;}
-    free(plan->table_entries);
-    plan->table_entries=copy;
-    plan->table_count=unique;
-    plan->table_capacity=count;
-    plan->table_lookup_number=lookup_number;
-    plan->table_action=action;
-    return 0;
+    table_install(plan,copy,unique,lookup_number,action);return 0;
 }
 
 static nf_ipfw_plan_result push(nf_ipfw_plan_rule *rule,

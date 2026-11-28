@@ -46,7 +46,8 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
             p.fixed.rules[p.fixed.count++]=*r;
         }
         for(size_t i=0;i<src->table_count;++i){
-            if(!nf_ipfw_table_cidr_valid(&src->table_entries[i]))goto fail;
+            if(!nf_ipfw_table_cidr_valid(&src->table_entries[i])||
+               (i&&cmp(&src->table_entries[i-1u],&src->table_entries[i])>=0))goto fail;
             p.entries[p.count++]=src->table_entries[i];
         }
     }else{
@@ -76,7 +77,7 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
             }
         }
     }
-    if(p.count){
+    if(p.count&&!src->table_count){
         qsort(p.entries,p.count,sizeof(*p.entries),cmp);
         size_t n=0;
         for(size_t i=0;i<p.count;++i)
