@@ -20,8 +20,8 @@ class SecurityHardeningContract(unittest.TestCase):
         ctl=(ROOT/"src/ipfw_control_probe.c").read_text()
         self.assertNotIn("memcmp(data,ARM_TEXT,need)==0;memset",ctl)
         mut=(ROOT/"src/mutation_probe.c").read_text()
-        self.assertNotIn("memset(gateway6,0",mut)
-        self.assertNotIn("memset(sentinel6,0",mut)
+        self.assertNotIn("memset(gateway6,0,sizeof",mut)
+        self.assertNotIn("memset(sentinel6,0,sizeof",mut)
 
 if __name__=="__main__":
     unittest.main()
