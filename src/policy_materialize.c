@@ -111,6 +111,7 @@ static nf_materialize_result add_dynamic_ips(
     if (!dynamic_ips)
         return NF_MATERIALIZE_OK;
 
+    const size_t start=set->rule_count;
     for (size_t i = 0; i < dynamic_ips->count; ++i) {
         const nf_dynamic_ip *item = &dynamic_ips->items[i];
         if (item->expires_at_ms <= now_ms)
@@ -133,6 +134,12 @@ static nf_materialize_result add_dynamic_ips(
         rule.destination_ports.any = 1;
         rule.any_interface = 1;
 
+        int duplicate=0;
+        for(size_t j=start;j<set->rule_count;++j) {
+            const nf_filter_rule *prior=&set->rules[j];
+            if(prior->family==rule.family&&!memcmp(prior->destination.address,rule.destination.address,16)){duplicate=1;break;}
+        }
+        if(duplicate)continue;
         nf_materialize_result result = add(set, &rule);
         if (result != NF_MATERIALIZE_OK)
             return result;
@@ -140,14 +147,14 @@ static nf_materialize_result add_dynamic_ips(
     return NF_MATERIALIZE_OK;
 }
 
-nf_materialize_result nf_materialize_policy(
+nf_materialize_result nf_materialize_policy_split(
     const nf_firewall_policy *policy,
     const nf_route *routes,
     const nf_route_network_detail *details,
     size_t route_count,
     const nf_dynamic_ipset *dynamic_ips,
     uint64_t now_ms,
-    nf_rule_set *effective) {
+    nf_rule_set *effective,size_t *static_count) {
     if (!policy || !effective ||
         (!routes && route_count) || (!details && route_count))
         return NF_MATERIALIZE_BAD_INPUT;
@@ -164,6 +171,7 @@ nf_materialize_result nf_materialize_policy(
             nf_rule_set_free(&candidate);
             return result;
         }
+        if(static_count)*static_count=candidate.rule_count;
         *effective = candidate;
         return NF_MATERIALIZE_OK;
     }
@@ -208,6 +216,7 @@ nf_materialize_result nf_materialize_policy(
         return result;
     }
 
+    if(static_count)*static_count=candidate.rule_count;
     if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
         policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT) {
         nf_action dynamic_action =
@@ -223,6 +232,10 @@ nf_materialize_result nf_materialize_policy(
 
     *effective = candidate;
     return NF_MATERIALIZE_OK;
+}
+
+nf_materialize_result nf_materialize_policy(const nf_firewall_policy *p,const nf_route *r,const nf_route_network_detail *d,size_t n,const nf_dynamic_ipset *ips,uint64_t now,nf_rule_set *out) {
+    return nf_materialize_policy_split(p,r,d,n,ips,now,out,NULL);
 }
 
 const char *nf_materialize_result_name(nf_materialize_result result) {

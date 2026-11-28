@@ -226,8 +226,13 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
         return 0;
     }
     nf_dns_resolution *r=&job->resolution;
+    uint32_t retention=r->ttl_seconds;
+    /* A local deny retention window is not a DNS TTL. It avoids reopening
+     * a destination between discovery and the next consolidated batch.
+     * Never extend an allowlist observation. */
+    if(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&retention<120u)retention=120u;
     int ok=nf_dynamic_ipset_merge(&runtime->dynamic_ips,job->index,monotonic_ms(),
-                                  r->ttl_seconds,r->families,r->addresses,r->count)==NF_DYNAMIC_IP_OK;
+                                  retention,r->families,r->addresses,r->count)==NF_DYNAMIC_IP_OK;
     printf("[nanofirewall] local-discovery=%s hostname=%s addresses=%zu\n",
            ok?"resolved":"capacity-error",job->hostname,r->count);
     return ok;
@@ -369,6 +374,9 @@ static int run_packet_runtime(
     size_t discovery_cursor=0;
     uint64_t next_discovery=0;
     int cache_dirty=0;
+    uint64_t next_cache_save=0;
+    uint64_t next_status=0;
+    app->status.heartbeat_ms=2000u;
     static update_job update;
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
@@ -396,6 +404,7 @@ static int run_packet_runtime(
         }
     }
     (void)publish_packet_status(app, result, &runtime, sequence++);
+    next_status=monotonic_ms()+app->status.heartbeat_ms;
 
     if (result != NF_PACKET_RUNTIME_OK) {
         printf("[nanofirewall] packet-runtime-start=%s\n",
@@ -416,16 +425,18 @@ static int run_packet_runtime(
         }
         if(monotonic_ms()>=runtime.next_reconcile_ms)
             result = nf_packet_runtime_tick(&runtime, monotonic_ms());
-        (void)publish_packet_status(
-            app, result, &runtime, sequence++);
+        if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
+            (void)publish_packet_status(app,result,&runtime,sequence++);
+            next_status=monotonic_ms()+app->status.heartbeat_ms;
+        }
 
         if(result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
             nf_reject_summary stats;
             int rc=nf_ipfw_backend_ps5_reject_sample(&backend,&runtime.active_plan,runtime.tx_session.generation,&tracker,emit_rejected_rule,NULL,&stats);
             if(rc==0) {
                 if(stats.baseline_reset)nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",(unsigned long long)runtime.tx_session.generation);
-                nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu",
-                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,runtime.active_plan.count,stats.baseline_reset,(unsigned long long)stats.accepted_packets,(unsigned long long)stats.accepted_bytes,(unsigned long long)stats.default_allow_packets,(unsigned long long)stats.default_allow_bytes);
+                nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu rebased_rules=%zu",
+                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,runtime.active_plan.count,stats.baseline_reset,(unsigned long long)stats.accepted_packets,(unsigned long long)stats.accepted_bytes,(unsigned long long)stats.default_allow_packets,(unsigned long long)stats.default_allow_bytes,stats.rebased_rules);
             } else {
                 tracker.valid=0;
                 if(counters_available!=0)puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");
@@ -454,9 +465,11 @@ static int run_packet_runtime(
                     free(update.bytes);update.bytes=NULL;
                 }
             }
-            if(cache_dirty && custom_ok &&
-               nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
-                cache_dirty=0;
+            if(cache_dirty && custom_ok && monotonic_ms()>=next_cache_save) {
+                next_cache_save=monotonic_ms()+30000u;
+                if(nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
+                    cache_dirty=0;
+            }
             if(result==NF_PACKET_RUNTIME_OK && worker_ready && monotonic_ms()>=next_discovery) {
                 discovery_start(&job,&runtime,&discovery_cursor);
                 next_discovery=monotonic_ms()+2000u;

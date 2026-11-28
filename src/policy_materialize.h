@@ -30,6 +30,8 @@ nf_materialize_result nf_materialize_policy(
     uint64_t now_ms,
     nf_rule_set *effective);
 
+nf_materialize_result nf_materialize_policy_split(const nf_firewall_policy *,const nf_route *,const nf_route_network_detail *,size_t,const nf_dynamic_ipset *,uint64_t,nf_rule_set *,size_t *static_count);
+
 const char *nf_materialize_result_name(nf_materialize_result result);
 
 #endif

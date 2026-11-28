@@ -172,7 +172,31 @@ static void database_policy_installs_before_any_companion_probe(void) {
     assert(f.companion_calls==0);
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
+static void large_plan_batches_preserve_static_rules_and_ids(void) {
+    nf_rule_set base;nf_rule_set_init(&base,NF_ACTION_ALLOW,NF_ACTION_ALLOW);
+    nf_filter_rule r;
+    assert(nf_parse_rule_line("deny,out,ipv4,any,*,*,203.0.113.0/24,*,*",&r)==NF_RULE_OK);
+    for(size_t i=0;i<1500;++i)assert(nf_rule_set_add(&base,&r)==NF_RULE_OK);
+    nf_ipfw_plan old={0},desired={0},batch={0};
+    assert(nf_ipfw_plan_build(&base,&old)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&old,1500,NULL)==0);
+    for(unsigned i=0;i<100;++i){r.destination.prefix_length=32;r.destination.address[3]=(uint8_t)i;assert(nf_rule_set_add(&base,&r)==NF_RULE_OK);}
+    assert(nf_ipfw_plan_build(&base,&desired)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&desired,1500,&old)==0);
+    assert(nf_ipfw_plan_delta_batch(&old,&desired,NF_ACTION_DENY,&batch)==0);
+    assert(batch.count==old.count+64);
+    for(size_t i=0;i<1500;++i)assert(nf_ipfw_plan_rule_equal(&old.rules[i],&batch.rules[i]));
+    assert(nf_ipfw_plan_rule_equal(&old.rules[1501],&batch.rules[batch.count-1]));
+    nf_ipfw_plan next={0};
+    assert(nf_ipfw_plan_delta_batch(&batch,&desired,NF_ACTION_DENY,&next)==0);
+    assert(nf_ipfw_plan_equal(&next,&desired));
+    base.rules[0].action=NF_ACTION_ALLOW;
+    nf_ipfw_plan changed={0};assert(nf_ipfw_plan_build(&base,&changed)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&changed,1500,&next)!=0);
+    nf_ipfw_plan_free(&changed);nf_ipfw_plan_free(&next);nf_ipfw_plan_free(&batch);nf_ipfw_plan_free(&desired);nf_ipfw_plan_free(&old);nf_rule_set_free(&base);
+}
 int main(void){
+    large_plan_batches_preserve_static_rules_and_ids();
     database_policy_installs_before_any_companion_probe();
     unqualified_never_touches_backend();
     unchanged_policy_verifies_without_swap();

@@ -15,10 +15,10 @@ int main(void){
     v[0].packets+=3;v[0].bytes+=120;v[1].packets=9;v[1].bytes=500;
     assert(nf_reject_collect(&t,1,&plan,&dump,30,emit,0,&s)==0&&s.packets==3&&s.bytes==120&&s.matched==1&&events==1);
     assert(s.accepted_packets==9&&s.accepted_bytes==500&&s.default_allow_packets==9&&s.default_allow_bytes==500);
-    assert(nf_reject_collect(&t,2,&plan,&dump,30,emit,0,&s)==0&&s.baseline_reset&&events==1);
+    assert(nf_reject_collect(&t,2,&plan,&dump,30,emit,0,&s)==0&&!s.baseline_reset&&!s.rebased_rules&&events==1);
     assert(!s.accepted_packets&&!s.default_allow_packets);
-    v[0].packets=0;
-    assert(nf_reject_collect(&t,2,&plan,&dump,30,emit,0,&s)==0&&s.baseline_reset&&events==1);
+    v[0].packets=0;v[1].packets+=2;v[1].bytes+=100;
+    assert(nf_reject_collect(&t,2,&plan,&dump,30,emit,0,&s)==0&&!s.baseline_reset&&s.rebased_rules==1&&s.accepted_packets==2&&events==1);
     v[0].has_counters=0;
     assert(nf_reject_collect(&t,2,&plan,&dump,30,emit,0,&s)!=0&&events==1);
     return 0;

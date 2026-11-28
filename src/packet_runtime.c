@@ -25,14 +25,15 @@ static nf_packet_runtime_result build_effective(
                      runtime->policy->filters.default_in,
                      runtime->policy->filters.default_out);
 
+    size_t static_count=0;
     nf_materialize_result materialized =
-        nf_materialize_policy(runtime->policy,
+        nf_materialize_policy_split(runtime->policy,
                               snapshot.routes,
                               snapshot.details,
                               snapshot.route_count,
                               &runtime->dynamic_ips,
                               now_ms,
-                              &effective);
+                              &effective,&static_count);
     if (materialized != NF_MATERIALIZE_OK) {
         nf_rule_set_free(&effective);
         return NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
@@ -46,10 +47,6 @@ static nf_packet_runtime_result build_effective(
         return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
     }
 
-    size_t dynamic_count=0;
-    int selective=runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT||runtime->policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT;
-    if(selective)for(size_t i=0;i<runtime->dynamic_ips.count;++i)if(runtime->dynamic_ips.items[i].expires_at_ms>now_ms)++dynamic_count;
-    size_t static_count=effective.rule_count-dynamic_count;
     nf_ipfw_plan_result built =
         nf_ipfw_plan_build(&effective,plan);
     nf_rule_set_free(&effective);
