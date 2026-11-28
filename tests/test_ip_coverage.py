@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from domain_ip_database import database, coverage, resolver_count, build
+from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs
 from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
 class CoverageTests(unittest.TestCase):
     def test_cdn_divergence_and_allow_independent_votes(self):
@@ -45,6 +45,16 @@ class CoverageTests(unittest.TestCase):
         data=database([], [{"prefixes":["8.8.8.0/24"],"selectors":["*.example.com"]}],min_resolvers=1)
         self.assertIn(b"provider\t*.example.com\t8.8.8.0/24",data)
         self.assertNotIn(b"*sony*",data)
+    def test_effective_ceiling_matches_runtime_union_not_raw_rows(self):
+        profile="[denylist]\ndomain=*.example.com\n"
+        data=database([
+          {"domain":"a.example.com","addresses":[{"address":"8.8.8.8","resolvers":["a"]}]},
+          {"domain":"b.example.com","addresses":[{"address":"8.8.8.9","resolvers":["a"]}]},
+        ],[{"prefixes":["8.8.8.0/24"],"selectors":["*.example.com"]}],min_resolvers=1)
+        report=coverage(profile,data)
+        self.assertGreater(report["unique_cidrs"],report["effective_cidrs"])
+        self.assertEqual([str(x) for x in effective_cidrs(profile,data)],["8.8.8.0/24"])
+
     def test_published_bytes_match_builder(self):
         for name,data in build().items():
             self.assertEqual((ROOT/"intel/generated"/name).read_bytes(),data)

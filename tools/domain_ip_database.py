@@ -52,6 +52,18 @@ def build(directory=GENERATED):
     return {"deny-ip.db": database(deny["observations"], asns["sources"], min_resolvers=1),
             "allow-ip.db": database(allow["observations"])}
 
+def effective_cidrs(profile, data):
+    import fnmatch
+    masks={line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=")}
+    selected=[]
+    for kind,name,cidr in (line.split("\t") for line in data.decode().splitlines()[1:] if line):
+        if (kind=="provider" and name in masks) or (kind=="dns" and any(fnmatch.fnmatchcase(name,mask) for mask in masks)):
+            selected.append(ipaddress.ip_network(cidr,strict=True))
+    collapsed=[]
+    for version in (4,6):
+        collapsed.extend(ipaddress.collapse_addresses(n for n in selected if n.version==version))
+    return sorted(collapsed,key=lambda n:(n.version,int(n.network_address),n.prefixlen))
+
 def coverage(profile, data):
     import fnmatch
     masks = sorted({line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=")})
@@ -65,7 +77,8 @@ def coverage(profile, data):
             "wildcard_total":len(wild),
             "wildcard_with_concrete_or_provider_evidence":sum(mask in providers or any(fnmatch.fnmatchcase(name,mask) for name in names) for mask in wild),
             "wildcard_without_evidence":[mask for mask in wild if mask not in providers and not any(fnmatch.fnmatchcase(name,mask) for name in names)],
-            "unique_cidrs":len({cidr for kind,name,cidr in rows})}
+            "unique_cidrs":len({cidr for kind,name,cidr in rows}),
+            "effective_cidrs":len(effective_cidrs(profile,data))}
 
 def main():
     files = build()
@@ -73,8 +86,8 @@ def main():
     for mode,profile in (("deny","allow-internet-except-nanodns4096-plus-weekly-preseed.ini"),("allow","block-internet-except-basic-web.ini")):
         reports[mode] = coverage((ROOT/"profiles"/profile).read_text(),files[mode+"-ip.db"])
         # Conservative headroom for local routes/default rules, not a kernel qualification.
-        if reports[mode]["unique_cidrs"] > 3900:
-            raise ValueError(mode+" IP rule ceiling exceeded")
+        if reports[mode]["effective_cidrs"] > 3900:
+            raise ValueError(mode+" effective IP table ceiling exceeded")
     (GENERATED/"domain-ip-coverage.json").write_text(json.dumps(reports,sort_keys=True,indent=2)+"\n")
     print(json.dumps({mode:{k:v for k,v in report.items() if isinstance(v,int)} for mode,report in reports.items()},sort_keys=True))
     manifest = {"schema": 1, "files": {}}
