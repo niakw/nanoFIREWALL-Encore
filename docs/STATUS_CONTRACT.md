@@ -126,3 +126,5 @@ The resident attempts read-only BPF taps on addressed, up, non-loopback interfac
 ## Debug logging and retention
 
 `[firewall] debug=0` (default, also for older INIs) disables BPF capture and periodic/final counter sampling; lifecycle/error logging remains. `debug=1` enables bounded traffic observations and rejection counters. Restart required. Main current/previous files: 256 KiB each; traffic current/previous: 512 KiB each; combined ceiling 1.5 MiB for these four files. Rotation replaces the previous generation; oversized legacy regular files are pruned at startup, including when debug is off. Symlinks and hardlinks are refused. Existing bounded traffic logs are retained when debug is off. No filtering decisions depend on logging.
+
+DNS_QUERY/DNS_RESPONSE identify observed questions and configured selector matches. DNS_ADDRESS compares each observed answer against the installed IP table and flags DENYLIST_ADDRESS_NOT_IN_ACTIVE_TABLE gaps. No changes to enforcement or implied packet verdict.

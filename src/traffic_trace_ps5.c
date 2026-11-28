@@ -77,15 +77,35 @@ static const char *host_hint(const nf_traffic_packet *p,uint64_t now){
         name=hints[i].name;}
     return name?name:"unknown";
 }
-static void event(const tap *t,const nf_ipfw_table_plan *table,nf_traffic_packet *p,uint64_t now){
+static void event(const tap *t,const nf_ipfw_table_plan *table,const nf_firewall_policy *policy,nf_traffic_packet *p,uint64_t now){
     p->flow.interface_id=t->index;
     char dns[254];uint16_t qtype=0;int named=p->dns&&nf_traffic_dns_name(p->dns,p->dns_size,dns,sizeof(dns),&qtype)==0;
+    const char *selector="NONE";
+    if(named&&policy){
+        if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&nf_domain_list_match(&policy->deny_domains,dns,NULL))selector="DENYLIST";
+        else if(policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT&&nf_domain_list_match(&policy->allow_domains,dns,NULL))selector="ALLOWLIST";
+    }
+    if(named)nf_reject_log_printf("DNS_%s host=%s type=%u selector=%s",p->dns[2]&0x80?"RESPONSE":"QUERY",dns,qtype,selector);
     if(named&&(p->dns[2]&0x80)&&p->flow.source_port==53&&(qtype==1||qtype==28)){
         nf_dns_resolution r={0};uint16_t id=(uint16_t)((p->dns[0]<<8)|p->dns[1]);
         if(nf_dns_parse_resolution(p->dns,p->dns_size,dns,qtype,id,&r)==NF_DNS_PACKET_OK){
             uint64_t ttl=r.ttl_seconds>3600u?3600u:r.ttl_seconds;
             for(size_t i=0;i<r.count;++i){hint *x=&hints[hint_next++%MAX_HINTS];
-                x->family=r.families[i];memcpy(x->ip,r.addresses[i],16);snprintf(x->name,sizeof(x->name),"%s",dns);x->until=now+ttl*1000u;}
+                x->family=r.families[i];memcpy(x->ip,r.addresses[i],16);snprintf(x->name,sizeof(x->name),"%s",dns);x->until=now+ttl*1000u;
+                /* Compare each observed address against the installed table;
+                 * this is coverage evidence, not a kernel verdict. */
+                int member=0;
+                for(size_t j=0;j<table->count;++j){
+                    const nf_cidr *c=&table->entries[j];
+                    if(c->family!=x->family)continue;
+                    size_t full=c->prefix_length/8u;unsigned rem=c->prefix_length%8u;
+                    if(!memcmp(c->address,x->ip,full)&&(!rem||!((c->address[full]^x->ip[full])&(0xffu<<(8u-rem))))){member=1;break;}
+                }
+                char address[INET6_ADDRSTRLEN];
+                if(inet_ntop(x->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6,x->ip,address,sizeof(address)))
+                    nf_reject_log_printf("DNS_ADDRESS host=%s ip=%s ttl=%llu selector=%s active_table=%s%s",dns,address,(unsigned long long)ttl,selector,member?"MATCH":"MISS",
+                        !member&&!strcmp(selector,"DENYLIST")?" WARNING=DENYLIST_ADDRESS_NOT_IN_ACTIVE_TABLE":"");
+            }
         }
     }
     if(!named){
@@ -103,7 +123,7 @@ static void event(const tap *t,const nf_ipfw_table_plan *table,nf_traffic_packet
         named?"DNS_QUESTION":"DNS_HINT_OR_UNKNOWN",expected==NF_ACTION_DENY?"BLOCK":expected==NF_ACTION_ALLOW?"ALLOW":"UNKNOWN",
         rule,t->name,t->dir==NF_DIR_OUT&&expected==NF_ACTION_DENY?" WARNING=DENY_POLICY_PACKET_OBSERVED_OUT":"");
 }
-void nf_traffic_trace_poll(const nf_ipfw_table_plan *table,uint64_t now){
+void nf_traffic_trace_poll(const nf_ipfw_table_plan *table,const nf_firewall_policy *policy,uint64_t now){
     unsigned events=0;
     for(size_t i=0;i<count;++i){
         tap *t=&taps[i];if(t->fd<0)continue;
@@ -115,7 +135,7 @@ void nf_traffic_trace_poll(const nf_ipfw_table_plan *table,uint64_t now){
             if(hdr.bh_hdrlen<offsetof(struct bpf_hdr,bh_hdrlen)+sizeof(hdr.bh_hdrlen)||hdr.bh_hdrlen>available||hdr.bh_caplen>available-hdr.bh_hdrlen)break;
             size_t step=BPF_WORDALIGN((size_t)hdr.bh_hdrlen+hdr.bh_caplen);
             nf_traffic_packet p;
-            if(events<MAX_EVENTS&&nf_traffic_decode(t->buf+pos+hdr.bh_hdrlen,hdr.bh_caplen,t->dlt,t->dir,&p)==0){event(t,table,&p,now);++events;}
+            if(events<MAX_EVENTS&&nf_traffic_decode(t->buf+pos+hdr.bh_hdrlen,hdr.bh_caplen,t->dlt,t->dir,&p)==0){event(t,table,policy,&p,now);++events;}
             if(!step||step>available)break;
             pos+=step;
         }

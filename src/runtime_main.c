@@ -545,7 +545,7 @@ static int run_packet_runtime(
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
-        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK)nf_traffic_trace_poll(&backend.table,monotonic_ms());
+        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK)nf_traffic_trace_poll(&backend.table,policy,monotonic_ms());
         if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
             int rc=sample_reject_counters(&backend,&runtime,&tracker);
             if(rc!=0) {
