@@ -66,7 +66,7 @@ class CoverageTests(unittest.TestCase):
           {"domain":"only.a.test","addresses":[{"address":"9.9.9.9","resolvers":["a"]}]},
         ],min_resolvers=1)
         allow=database([{"domain":"ok.test","addresses":[{"address":"8.8.8.8","resolvers":["a","b"]}]}])
-        profile="[denylist]\\ndomain=*.a.test\\ndomain=*.b.test\\n"
+        profile="[denylist]\ndomain=*.a.test\ndomain=*.b.test\n"
         report=publisher_coverage(profile,deny,groups,{"candidates":{"three.a.test":{}}},[])
         self.assertEqual(report["a"]["observed_domains"],2)
         self.assertEqual(report["a"]["discovered_candidates"],1)
