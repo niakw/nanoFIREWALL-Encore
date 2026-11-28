@@ -62,6 +62,17 @@ int main(void) {
            NF_FILTER_COMPILE_DEFAULT_UNSUPPORTED);
     nf_rule_set_free(&empty);
 
+    nf_cidr table[2];
+    assert(nf_parse_cidr("203.0.113.0/24",&table[0])==NF_RULE_OK);
+    assert(nf_parse_cidr("2001:db8::/32",&table[1])==NF_RULE_OK);
+    assert(nf_filter_table_supported(table,2,&caps)==NF_FILTER_COMPILE_OK);
+    nf_filter_backend_caps missing=caps;
+    missing.capabilities&=~NF_FILTER_CAP_INBOUND;
+    assert(nf_filter_table_supported(table,2,&missing)==NF_FILTER_COMPILE_DIRECTION_UNSUPPORTED);
+    missing=caps;missing.capabilities&=~NF_FILTER_CAP_OUTBOUND;
+    assert(nf_filter_table_supported(table,2,&missing)==NF_FILTER_COMPILE_DIRECTION_UNSUPPORTED);
+    assert(nf_filter_table_supported(table,2,&no6)==NF_FILTER_COMPILE_FAMILY_UNSUPPORTED);
+
     puts("filter capability tests: PASS");
     return 0;
 }

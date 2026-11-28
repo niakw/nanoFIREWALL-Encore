@@ -142,6 +142,8 @@ void nf_ipfw_probe_readonly(void) {
     puts("No firewall mutation calls are made.");
 
     probe_sysctl("net.inet.ip.fw.enable");
+    probe_sysctl("net.inet6.ip6.fw.enable");
+    probe_sysctl("net.link.ether.ipfw");
     probe_sysctl("net.inet.ip.fw.one_pass");
     probe_sysctl("net.inet.ip.fw.verbose");
 

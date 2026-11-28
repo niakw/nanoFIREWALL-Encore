@@ -110,3 +110,7 @@ The packaged ACTIVE files contain no native structs, pointers, interface IDs or 
 
 NFA1 and NFT1 are integrity/source-consistency formats, not signatures against a privileged local editor. Both are portable and contain no native IPFW ABI objects. NFA1 is the official-selection cache; NFT1 is the final destination-table cache. The raw INIs, official databases and local custom cache remain the source records used to decide whether a prepared file is current.
 
+
+## Bidirectional table and hook diagnostics
+
+The compact table is referenced by exactly two native lookup rules (outbound destination and inbound source). Both have no protocol or port selector. Their counters are aggregate IP-table matches, not per-address or per-protocol telemetry. HOOK_CONTROL_READBACK reports each available enable control separately. A missing separate IPv6 sysctl remains UNKNOWN; PACKET_EFFECT_NOT_VERIFIED distinguishes successful kernel readback from proof of intercepted packets. Native interface-constrained advanced rules are rejected before mutation; no silent weakening.

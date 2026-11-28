@@ -52,7 +52,7 @@ nf_filter_compile_result nf_filter_table_supported(
     const nf_cidr *entries,size_t count,const nf_filter_backend_caps *backend){
     if(!backend||(count&&!entries))return NF_FILTER_COMPILE_BAD_POLICY;
     uint32_t caps=backend->capabilities;
-    if(count&&!has(caps,NF_FILTER_CAP_OUTBOUND))
+    if(count&&!has(caps,NF_FILTER_CAP_INBOUND|NF_FILTER_CAP_OUTBOUND))
         return NF_FILTER_COMPILE_DIRECTION_UNSUPPORTED;
     if(count&&!has(caps,NF_FILTER_CAP_ORDERED_RULES))
         return NF_FILTER_COMPILE_ORDER_UNSUPPORTED;

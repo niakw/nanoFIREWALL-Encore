@@ -386,6 +386,16 @@ static int run_packet_runtime(
 
     nf_filter_backend_caps effective_caps =
         qualified?qualification->filter_caps:nf_ipfw_manual_caps();
+    /* Numeric interface constraints are not encoded by this native backend.
+     * Reject them explicitly before preparing or mutating any rule. */
+    effective_caps.capabilities &= ~NF_FILTER_CAP_INTERFACE;
+    nf_filter_compile_result supported=nf_filter_policy_supported(&policy->filters,&effective_caps);
+    if(supported!=NF_FILTER_COMPILE_OK){
+        printf("[nanofirewall] ERROR stage=policy-preflight mode=%s reason=%s; filter NOT_ACTIVE exit=14\n",
+               runtime_mode_name(policy->runtime.mode),nf_filter_compile_result_name(supported));
+        nf_ipfw_backend_ps5_close(&backend);
+        return 14;
+    }
 
     nf_ipfw_tx_backend tx =
         nf_ipfw_backend_ps5_transaction_ops(&backend);
@@ -464,6 +474,9 @@ static int run_packet_runtime(
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
             if(result==NF_PACKET_RUNTIME_OK){
                 printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; packet effects pending hardware test\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
+                printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
+                       backend.enable_present[0]?"present":"absent",
+                       backend.enable_present[1]?"present":"absent");
                 puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
                 /* Seed counter identities immediately after verified activation.
                  * Manual 13.60 qualification samples every 5 seconds so short

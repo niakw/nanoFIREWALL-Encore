@@ -124,7 +124,10 @@ static int get_dump(nf_ipfw_backend_ps5 *backend,
 static const char *const enable_names[]={"net.inet.ip.fw.enable","net.inet6.ip6.fw.enable"};
 static int read_enable(unsigned i,int *value){
     size_t n=sizeof(*value);errno=0;
-    return sysctlbyname(enable_names[i],value,&n,NULL,0)==0&&n==sizeof(*value)&&(*value==0||*value==1)?0:-1;
+    int rc=sysctlbyname(enable_names[i],value,&n,NULL,0);
+    if(rc!=0)return -1;
+    if(n!=sizeof(*value)||(*value!=0&&*value!=1)){errno=EPROTO;return -1;}
+    return 0;
 }
 static int write_enable(unsigned i,int value){
     int rc=sysctlbyname(enable_names[i],NULL,NULL,&value,sizeof(value)),e=errno,actual=-1;
@@ -158,7 +161,11 @@ int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *b){
         if(v==0){b->enable_touched[i]=1;if(write_enable(i,1)!=0)goto fail;}
     }
     b->live=1;
-    if(global_enabled(b))return 0;
+    if(global_enabled(b)){
+        nf_log_printf("[nanofirewall] HOOK_CONTROL_READBACK ipv4=ENABLED ipv6=%s packet-interception=NOT_VERIFIED\n",
+                      b->enable_present[1]?"ENABLED":"UNKNOWN_NO_SEPARATE_CONTROL");
+        return 0;
+    }
 fail:
     (void)nf_ipfw_backend_ps5_deactivate(b);return -1;
 }
@@ -617,10 +624,16 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     for(unsigned i=0;i<2;++i){
         int v=-1;
         if(read_enable(i,&v)!=0){
-            if(i==1&&errno==ENOENT){nf_log_puts("[nanofirewall] IPv6 separate enable sysctl absent; hook coverage unproven");continue;}
+            int saved=errno;
+            if(i==1&&saved==ENOENT){
+                nf_log_printf("[nanofirewall] WARNING stage=hook-baseline family=IPv6 sysctl=%s errno=%d reason=ABSENT; separate IPv6 packet interception UNKNOWN\n",enable_names[i],saved);
+                continue;
+            }
+            nf_log_printf("[nanofirewall] ERROR stage=hook-baseline sysctl=%s errno=%d (%s); activation refused\n",enable_names[i],saved,strerror(saved));
             goto refuse;
         }
         backend->enable_present[i]=1;backend->original_enable[i]=v;
+        nf_log_printf("[nanofirewall] INFO stage=hook-baseline sysctl=%s value=%d\n",enable_names[i],v);
         if(v!=0){nf_log_puts("[nanofirewall] baseline=already-enabled; refusing to modify existing firewall");goto refuse;}
     }
     nf_log_puts("[nanofirewall] baseline=OK default-rule-only, global-disabled");
