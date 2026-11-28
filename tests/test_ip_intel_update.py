@@ -85,6 +85,14 @@ domain=api.playstation.com
         self.assertGreaterEqual(d["rotating_queries"],24)
         self.assertGreaterEqual(len(cfg.get("publisher_groups",[])),10)
 
+    def test_configured_consensus_evidence_ceiling_tracks_bounded_table_scale(self):
+        import json,re
+        cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
+        header=(ROOT/"src"/"rule_engine.h").read_text()
+        match=re.search(r"NF_CIDR_TABLE_MAX_ENTRIES\\s+(\\d+)u",header)
+        self.assertIsNotNone(match)
+        self.assertEqual(cfg["safety"]["max_consensus_observed_ips"],int(match.group(1)))
+
     def test_consensus_preseed_has_hard_ceiling(self):
         observed = [{"domain": "x", "addresses": [
             {"address": "203.0.113.1", "resolvers": ["a", "b"]},

@@ -47,3 +47,7 @@ Every database build emits `publisher-coverage.json` for the configured publishe
 ### Bounded certificate-discovery parallelism
 
 The expanded crt.sh rotation is fetched with at most four concurrent workers. Network completion order never controls generated output: results are ingested again in the deterministic planned-mask order. DNS candidate resolution remains separately bounded by the configured 32-worker pool. This prevents the 24-query rotation from becoming a serial chain of 30-second public-API timeouts without turning certificate discovery into an unbounded fan-out.
+
+### Consensus evidence ceiling
+
+The multi-resolver observation inventory is capped at 8,192 exact host prefixes, matching the scale of the active CIDR software ceiling but remaining a separate off-console evidence file. It is not injected as 8,192 ordered rules: the generated profiles record only its count, while enforcement is built independently from the selector-projected, CIDR-compacted domain/IP database. The active table's own 8,192-entry gate therefore remains authoritative for packet policy.

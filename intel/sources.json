@@ -321,7 +321,7 @@
     "max_authoritative_prefixes": 2048,
     "max_authoritative_churn_ratio": 0.35,
     "max_generated_profile_bytes": 262144,
-    "max_consensus_observed_ips": 2048,
+    "max_consensus_observed_ips": 8192,
     "max_preseed_profile_bytes": 262144
   },
   "allow_seed_hostnames": [
