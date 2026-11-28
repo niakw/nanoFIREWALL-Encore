@@ -98,3 +98,18 @@ Per-rule reject emission is enabled for compact-table accounting during this
 qualification: a hit on rule 50999 proves direct destination matching works; a
 hit on 51000 proves the table lookup works; default-allow traffic with neither
 hit means the tested packet used a different destination.
+
+
+### Firmware 13.60 outbound hook probe
+
+The unpublished manual 13.60 qualification candidate also installs rule 50998,
+an outbound deny-all rule immediately before the direct 50999 target probe and
+the normal 51000 table lookup. This is intentionally disruptive and exists only
+while the current profile has evidence_id 0 on firmware 13.60. It is a hardware
+qualification probe, not production policy and not an autoload configuration.
+
+If rule 50998 records positive counters, the active IPFW chain sees at least
+that outbound traffic. If a browser/network action still succeeds while 50998
+is active and its related traffic does not increment 50998, that action is not
+traversing the observed IPFW outbound hook/path. The probe performs no hostname
+resolution and does not add any address to the policy.

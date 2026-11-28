@@ -426,17 +426,25 @@ static int qualification_shadow_add(nf_ipfw_backend_ps5 *b) {
     if(!qualification_shadow_contains_target(b))return 0;
     nf_ipfw_plan *p=&b->table.fixed;
     if(!p->rules||p->count<2||p->capacity<p->count)return -1;
-    const uint16_t number=(uint16_t)(NF_IPFW_DYNAMIC_BASE-1u);
-    for(size_t i=0;i<p->count;++i)if(p->rules[i].rule_number==number)return -1;
+    const uint16_t hook_number=(uint16_t)(NF_IPFW_DYNAMIC_BASE-2u);
+    const uint16_t target_number=(uint16_t)(NF_IPFW_DYNAMIC_BASE-1u);
+    for(size_t i=0;i<p->count;++i)
+        if(p->rules[i].rule_number==hook_number||p->rules[i].rule_number==target_number)return -1;
     size_t insert=p->count-2u;
-    if(insert&&p->rules[insert-1u].rule_number>=number)return -1;
-    if(p->rules[insert].rule_number<=number)return -1;
-    nf_ipfw_plan_rule *rules=calloc(p->count+1u,sizeof(*rules));
+    if(insert&&p->rules[insert-1u].rule_number>=hook_number)return -1;
+    if(p->rules[insert].rule_number<=target_number)return -1;
+    nf_ipfw_plan_rule *rules=calloc(p->count+2u,sizeof(*rules));
     if(!rules)return -1;
     if(insert)memcpy(rules,p->rules,insert*sizeof(*rules));
-    if(p->count>insert)memcpy(rules+insert+1u,p->rules+insert,(p->count-insert)*sizeof(*rules));
-    nf_ipfw_plan_rule *q=&rules[insert];
-    q->rule_number=number;q->op_count=4;
+    if(p->count>insert)memcpy(rules+insert+2u,p->rules+insert,(p->count-insert)*sizeof(*rules));
+
+    nf_ipfw_plan_rule *hook=&rules[insert];
+    hook->rule_number=hook_number;hook->op_count=2;
+    hook->ops[0].opcode=NF_IPFW_OP_DIRECTION;hook->ops[0].value.direction=NF_DIR_OUT;
+    hook->ops[1].opcode=NF_IPFW_OP_ACTION;hook->ops[1].value.action=NF_ACTION_DENY;
+
+    nf_ipfw_plan_rule *q=&rules[insert+1u];
+    q->rule_number=target_number;q->op_count=4;
     q->ops[0].opcode=NF_IPFW_OP_DIRECTION;q->ops[0].value.direction=NF_DIR_OUT;
     q->ops[1].opcode=NF_IPFW_OP_FAMILY;q->ops[1].value.family=NF_RULE_AF_IPV4;
     q->ops[2].opcode=NF_IPFW_OP_DESTINATION;
@@ -445,7 +453,9 @@ static int qualification_shadow_add(nf_ipfw_backend_ps5 *b) {
     q->ops[2].value.cidr.address[0]=54;q->ops[2].value.cidr.address[1]=215;
     q->ops[2].value.cidr.address[2]=187;q->ops[2].value.cidr.address[3]=13;
     q->ops[3].opcode=NF_IPFW_OP_ACTION;q->ops[3].value.action=NF_ACTION_DENY;
-    free(p->rules);p->rules=rules;p->count+=1u;p->capacity=p->count;
+
+    free(p->rules);p->rules=rules;p->count+=2u;p->capacity=p->count;
+    nf_log_puts("[nanofirewall] qualification-hook-probe=enabled rule=50998 direction=OUT action=DENY scope=manual-13.60-only");
     nf_log_puts("[nanofirewall] qualification-shadow=enabled rule=50999 dst=54.215.187.13/32 reason=existing-deny-table-member");
     return 1;
 }

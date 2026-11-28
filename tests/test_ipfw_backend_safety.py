@@ -56,6 +56,8 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("table-xfind-selftest=UNSUPPORTED errno=22",self.source)
         self.assertIn('unsupported=rc!=0&&e==EINVAL',self.source)
         self.assertIn("table_lookup_ok",self.source)
+        self.assertIn("qualification-hook-probe=enabled rule=50998 direction=OUT action=DENY",self.source)
+        self.assertIn("NF_IPFW_DYNAMIC_BASE-2u",self.source)
         self.assertIn("qualification-shadow=enabled rule=50999 dst=54.215.187.13/32",self.source)
         self.assertIn("b->qualification.evidence_id!=0",self.source)
         self.assertIn("NF_IPFW_DYNAMIC_BASE-1u",self.source)
