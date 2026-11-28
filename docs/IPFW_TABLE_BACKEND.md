@@ -29,3 +29,7 @@ thousands of individual rules if table transport is unavailable.
 Do not increase the database capacity ceiling until preparation and installation
 capacity are independently verified. No claim that PS5 supports these handlers
 or that atomic insertion eliminates kernel lock risks.
+
+## Native transport integration
+
+Use the existing global table namespace only (`tables_sets=0`, read-only check). Never change it or reuse an existing table. Create a named table once, submit bounded atomic v1 batches, verify the entire table, then install fixed rules and one named lookup in disabled staging. Verify the exported rule and named kernel index before and after swap. On cleanup remove referencing rules before destroying the owned table; do not destroy on staging cleanup after a successful swap. No generated per-address fallback. Native table counters are aggregate; no fabricated per-IP rejection events. This is candidate code, not evidence of firmware support. Prepared ACTIVE persistence still pending.

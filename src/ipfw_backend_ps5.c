@@ -3,6 +3,7 @@
 #include "ipfw_dump.h"
 #include "ipfw_request_ps5.h"
 #include "ipfw_verify_ps5.h"
+#include "ipfw_table_wire_ps5.h"
 #include "runtime_log.h"
 
 #include <sys/socket.h>
@@ -217,6 +218,66 @@ static int tx_set_state(void *opaque,
     return 0;
 }
 
+/* Table namespace is global (set 0). Do not alter tables_sets or touch
+ * pre-existing objects. The named rule carries its own staging set. */
+static int table_namespace_ok(void){
+    unsigned int value=1;size_t n=sizeof(value);
+    return sysctlbyname("net.inet.ip.fw.tables_sets",&value,&n,NULL,0)==0&&n==sizeof(value)&&value==0;
+}
+static int table_set(nf_ipfw_backend_ps5 *b,void *buf,size_t n){
+    if(!b||b->live||b->fd<0||!table_namespace_ok()||n>UINT32_MAX)return -1;
+    unsigned op=((ip_fw3_opheader *)buf)->opcode;
+    nf_log_printf("[nanofirewall] table-set begin opcode=%u bytes=%zu\n",op,n);
+    errno=0;int rc=setsockopt(b->fd,IPPROTO_IP,IP_FW3,buf,(socklen_t)n);
+    nf_log_printf("[nanofirewall] table-set end opcode=%u rc=%d errno=%d\n",op,rc,errno);
+    return rc;
+}
+static int table_readback(nf_ipfw_backend_ps5 *b){
+    if(!b->table_owned||!table_namespace_ok())return -1;
+    size_t cap=sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)+b->table.count*sizeof(ipfw_obj_tentry);
+    uint8_t *buf=calloc(1,cap);
+    if(!buf)return -1;
+    size_t n=0;int rc=-1;
+    if(!nf_ipfw_table_list_wire(0,buf,cap,&n)){
+        nf_log_printf("[nanofirewall] table-list begin entries=%zu bytes=%zu\n",b->table.count,n);
+        int got=ctl3_get(b->fd,buf,&n);
+        nf_log_printf("[nanofirewall] table-list end rc=%d bytes=%zu\n",got,n);
+        uint32_t idx=0;
+        if(got==0&&nf_ipfw_table_list_reply_ok(0,b->table.entries,b->table.count,buf,n,&idx)&&idx<=UINT16_MAX&&
+           (!b->table_verified||idx==b->table_index)){
+            b->table_index=idx;b->table_verified=1;rc=0;
+        }
+    }
+    free(buf);return rc;
+}
+static int table_load(nf_ipfw_backend_ps5 *b){
+    if(b->live||b->table_owned||!b->table.count||!table_namespace_ok())return -1;
+    _Alignas(8) uint8_t control[sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)];
+    size_t n=0;
+    if(nf_ipfw_table_create_wire(0,control,sizeof(control),&n)||table_set(b,control,n))return -1;
+    b->table_owned=1;b->table_rule_set=NF_IPFW_STAGING_SET;
+    size_t cap=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_ctlv)+NF_IPFW_TABLE_BATCH_MAX*sizeof(ipfw_obj_tentry);
+    uint8_t *buf=calloc(1,cap);if(!buf)return -1;
+    int rc=0;
+    for(size_t i=0;i<b->table.count;i+=NF_IPFW_TABLE_BATCH_MAX){
+        size_t count=b->table.count-i;if(count>NF_IPFW_TABLE_BATCH_MAX)count=NF_IPFW_TABLE_BATCH_MAX;
+        if(nf_ipfw_table_add_wire(0,b->table.entries+i,count,buf,cap,&n)){rc=-1;break;}
+        nf_log_printf("[nanofirewall] table-xadd begin index=%zu count=%zu bytes=%zu\n",i,count,n);
+        int got=ctl3_get(b->fd,buf,&n);
+        nf_log_printf("[nanofirewall] table-xadd end index=%zu rc=%d errno=%d\n",i,got,errno);
+        if(got||!nf_ipfw_table_add_reply_ok(0,b->table.entries+i,count,buf,n)){rc=-1;break;}
+    }
+    free(buf);
+    if(rc||table_readback(b))return -1;
+    return 0;
+}
+static int table_destroy(nf_ipfw_backend_ps5 *b){
+    if(!b->table_owned)return 0;
+    _Alignas(8) uint8_t buf[sizeof(ipfw_obj_header)];size_t n=0;
+    if(nf_ipfw_table_destroy_wire(0,buf,sizeof(buf),&n)||table_set(b,buf,n))return -1;
+    b->table_owned=0;b->table_verified=0;b->table_rule_set=0;
+    return 0;
+}
 static int tx_add_plan(void *opaque,
                        uint8_t set,
                        const nf_ipfw_plan *plan) {
@@ -225,7 +286,18 @@ static int tx_add_plan(void *opaque,
         return -1;
     /* Native writes are permitted only before activation or after deactivation. */
     if(backend->live||set!=NF_IPFW_STAGING_SET)return -1;
-    nf_log_printf("[nanofirewall] xadd begin set=%u rules=%zu\n",set,plan->count);
+    /* The generated suffix must be represented by a table; no per-IP fallback. */
+    nf_action action=NF_ACTION_DENY;
+    for(size_t i=0;i<plan->count;++i)
+        if(plan->rules[i].rule_number>=NF_IPFW_DYNAMIC_BASE&&plan->rules[i].rule_number<=NF_IPFW_DYNAMIC_END){
+            const nf_ipfw_plan_rule *r=&plan->rules[i];
+            if(!r->op_count||r->op_count>NF_IPFW_OPS_PER_RULE_MAX)return -1;
+            action=r->ops[r->op_count-1].value.action;break;
+        }
+    if(nf_ipfw_table_plan_build(plan,action,&backend->table))return -1;
+    if(backend->table.count&&table_load(backend))return -1;
+    plan=&backend->table.fixed;
+    nf_log_printf("[nanofirewall] xadd begin set=%u fixed-rules=%zu table-entries=%zu\n",set,plan->count,backend->table.count);
 
     /* FreeBSD 11.4 XADD accepts one rule per request. The entire set
      * remains disabled until full verification and atomic swap. */
@@ -240,7 +312,15 @@ static int tx_add_plan(void *opaque,
         errno=0;int rc=ctl3_get(backend->fd,request,&n);
         if(rc!=0){nf_log_printf("[nanofirewall] xadd rule=%u index=%zu rc=%d errno=%d\n",plan->rules[i].rule_number,i,rc,errno);return -1;}
     }
-    nf_log_printf("[nanofirewall] xadd set=%u rules=%zu result=OK\n",set,plan->count);
+    if(backend->table.count){
+        _Alignas(8) uint8_t lookup[512];size_t n=0;
+        if(nf_ipfw_table_lookup_wire(set,backend->table.lookup_number,backend->table.action,lookup,sizeof(lookup),&n))return -1;
+        nf_log_puts("[nanofirewall] table-lookup-rule begin");
+        int rc=ctl3_get(backend->fd,lookup,&n);
+        nf_log_printf("[nanofirewall] table-lookup-rule end rc=%d errno=%d\n",rc,errno);
+        if(rc)return -1;
+    }
+    nf_log_printf("[nanofirewall] xadd set=%u fixed-rules=%zu table-entries=%zu result=OK\n",set,plan->count,backend->table.count);
     return 0;
 }
 
@@ -257,6 +337,10 @@ static int tx_swap_sets(void *opaque,
         return -1;
     int rc = execute_range_request(backend, request, request_size);
     memset(request, 0, sizeof(request));
+    if(rc==0&&backend->table_owned){
+        if(backend->table_rule_set==first_set)backend->table_rule_set=second_set;
+        else if(backend->table_rule_set==second_set)backend->table_rule_set=first_set;
+    }
     return rc;
 }
 
@@ -270,9 +354,45 @@ static int tx_delete_set(void *opaque, uint8_t set) {
         return -1;
     int rc = execute_range_request(backend, request, request_size);
     memset(request, 0, sizeof(request));
+    if(rc==0&&backend->table_owned&&backend->table_rule_set==set){
+        nf_ipfw_tx_snapshot snapshot;
+        if(tx_snapshot(backend,&snapshot)!=0||
+           (set==NF_IPFW_ACTIVE_SET?snapshot.active_rule_count:snapshot.staging_rule_count)!=0)return -1;
+        return table_destroy(backend);
+    }
     return rc;
 }
 
+/* XGET exports object kernel indices and named TLVs. Verify both the
+ * name binding and the exact three lookup instructions, never raw user idx 1. */
+static int table_lookup_ok(const nf_ipfw_dump *d,uint8_t set,const nf_ipfw_backend_ps5 *b){
+    if(!b->table_verified||!b->table_owned||b->table_rule_set!=set)return 0;
+    const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(d,set,b->table.lookup_number);
+    if(!r||r->flags||r->act_ofs!=2||r->cmd_len!=3||r->command_bytes!=3*sizeof(ipfw_insn))return 0;
+    ipfw_insn cmd[3];memcpy(cmd,r->commands,sizeof(cmd));
+    if(cmd[0].opcode!=O_IN||cmd[0].len!=(1|F_NOT)||cmd[0].arg1||
+       cmd[1].opcode!=O_IP_DST_LOOKUP||cmd[1].len!=1||cmd[1].arg1!=b->table_index||
+       cmd[2].opcode!=(b->table.action==NF_ACTION_DENY?O_DENY:O_ACCEPT)||cmd[2].len!=1||cmd[2].arg1)return 0;
+    size_t off=sizeof(ipfw_cfg_lheader);
+    if(d->buffer_size<off+sizeof(ipfw_obj_ctlv)+sizeof(ipfw_obj_ntlv))return 0;
+    ipfw_obj_ctlv c;memcpy(&c,d->buffer+off,sizeof(c));
+    if(c.head.type!=IPFW_TLV_TBLNAME_LIST||c.count!=1||c.objsize!=sizeof(ipfw_obj_ntlv)||
+       c.head.length!=sizeof(c)+sizeof(ipfw_obj_ntlv))return 0;
+    ipfw_obj_ntlv n;memcpy(&n,d->buffer+off+sizeof(c),sizeof(n));
+    return n.head.type==IPFW_TLV_TBL_NAME&&n.head.length==sizeof(n)&&n.idx==b->table_index&&
+           !memcmp(n.name,NF_IPFW_TABLE_NAME,sizeof(NF_IPFW_TABLE_NAME));
+}
+static int verify_projected(nf_ipfw_backend_ps5 *b,nf_ipfw_dump *d,uint8_t set,const nf_ipfw_plan *original){
+    if(!b->table.count)return nf_ipfw_verify_plan_dump_ps5(d,set,original)==NF_IPFW_VERIFY_OK;
+    if(!table_lookup_ok(d,set,b)||nf_ipfw_dump_count_set(d,set)!=b->table.fixed.count+1)return 0;
+    nf_ipfw_dump_rule_view *views=calloc(d->rule_count,sizeof(*views));if(!views)return 0;
+    nf_ipfw_dump filtered=*d;filtered.rules=views;filtered.rule_count=0;
+    for(size_t i=0;i<d->rule_count;++i)
+        if(d->rules[i].set!=set||d->rules[i].rule_number!=b->table.lookup_number)
+            views[filtered.rule_count++]=d->rules[i];
+    int ok=nf_ipfw_verify_plan_dump_ps5(&filtered,set,&b->table.fixed)==NF_IPFW_VERIFY_OK;
+    free(views);return ok;
+}
 static int tx_verify_plan(void *opaque,
                           uint8_t set,
                           const nf_ipfw_plan *plan) {
@@ -281,13 +401,12 @@ static int tx_verify_plan(void *opaque,
     if (!backend || !plan || get_dump(backend, &owner,0) != 0)
         return -1;
 
-    nf_ipfw_verify_result verified =
-        nf_ipfw_verify_plan_dump_ps5(&owner.dump, set, plan);
+    int verified=(!backend->table.count||backend->live||table_readback(backend)==0)&&verify_projected(backend,&owner.dump,set,plan);
     int enabled=(owner.dump.enabled_set_mask&((uint32_t)1u<<set))!=0;
     int owned=nf_ipfw_dump_owned_chain(&owner.dump,NF_IPFW_ACTIVE_SET,NF_IPFW_STAGING_SET,RESVD_SET,IPFW_DEFAULT_RULE);
     dump_owner_free(&owner);
-    int ok=owned&&verified==NF_IPFW_VERIFY_OK&&enabled==(set==NF_IPFW_ACTIVE_SET)&&(!backend->live||global_enabled(backend));
-    if(!ok)nf_log_printf("[nanofirewall] ipfw-verify set=%u result=%s enabled=%d live=%d owned_chain=%d\n",set,nf_ipfw_verify_result_name(verified),enabled,backend->live,owned);
+    int ok=owned&&verified&&enabled==(set==NF_IPFW_ACTIVE_SET)&&(!backend->live||global_enabled(backend));
+    if(!ok)nf_log_printf("[nanofirewall] ipfw-verify set=%u result=%s enabled=%d live=%d owned_chain=%d\n",set,verified?"OK":"FAILED",enabled,backend->live,owned);
     return ok?1:0;
 }
 
@@ -297,8 +416,32 @@ int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan 
     if(!b->live||!global_enabled(b)||get_dump(b,&o,1)!=0)return -1;
     int rc=-1;
     if(nf_ipfw_dump_owned_chain(&o.dump,NF_IPFW_ACTIVE_SET,NF_IPFW_STAGING_SET,RESVD_SET,IPFW_DEFAULT_RULE)&&
-       nf_ipfw_verify_plan_dump_ps5(&o.dump,NF_IPFW_ACTIVE_SET,plan)==NF_IPFW_VERIFY_OK)
-        rc=nf_reject_collect(tracker,generation,plan,&o.dump,NF_IPFW_ACTIVE_SET,emit,ctx,summary);
+       verify_projected(b,&o.dump,NF_IPFW_ACTIVE_SET,plan)){
+        if(!b->table.count)rc=nf_reject_collect(tracker,generation,plan,&o.dump,NF_IPFW_ACTIVE_SET,emit,ctx,summary);
+        else {
+            /* A lookup rule has aggregate counters, never per-address ones.
+             * Construct a synthetic semantic record only for accounting. */
+            nf_ipfw_plan accounting={0};
+            accounting.count=b->table.fixed.count+1;accounting.capacity=accounting.count;
+            accounting.rules=calloc(accounting.count,sizeof(*accounting.rules));
+            if(accounting.rules){
+                size_t out=0;
+                for(size_t i=0;i<b->table.fixed.count;++i){
+                    const nf_ipfw_plan_rule *r=&b->table.fixed.rules[i];
+                    if(out==i&&r->rule_number>b->table.lookup_number){
+                        nf_ipfw_plan_rule *a=&accounting.rules[out++];
+                        a->rule_number=b->table.lookup_number;a->op_count=2;
+                        a->ops[0].opcode=NF_IPFW_OP_DIRECTION;a->ops[0].value.direction=NF_DIR_OUT;
+                        a->ops[1].opcode=NF_IPFW_OP_ACTION;a->ops[1].value.action=b->table.action;
+                    }
+                    accounting.rules[out++]=*r;
+                }
+                if(out==accounting.count)
+                    rc=nf_reject_collect(tracker,generation,&accounting,&o.dump,NF_IPFW_ACTIVE_SET,NULL,NULL,summary);
+                nf_ipfw_plan_free(&accounting);
+            }
+        }
+    }
     dump_owner_free(&o);return rc;
 }
 nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
@@ -349,6 +492,7 @@ void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend) {
         return;
     if (backend->fd >= 0)
         (void)close(backend->fd);
+    nf_ipfw_table_plan_free(&backend->table);
     memset(backend, 0, sizeof(*backend));
     backend->fd = -1;
 }

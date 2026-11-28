@@ -393,7 +393,7 @@ static int run_packet_runtime(
         else {
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
             if(result==NF_PACKET_RUNTIME_OK){
-                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK rules=%zu; packet effects pending hardware test\n",runtime.active_plan.count);
+                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; packet effects pending hardware test\n",backend.table.fixed.count+(backend.table.count!=0),backend.table.count);
                 puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
                 next_sample=monotonic_ms()+60000u;
             }
@@ -441,7 +441,7 @@ static int run_packet_runtime(
             if(rc==0) {
                 if(stats.baseline_reset)nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",(unsigned long long)runtime.tx_session.generation);
                 nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu rebased_rules=%zu",
-                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,runtime.active_plan.count,stats.baseline_reset,(unsigned long long)stats.accepted_packets,(unsigned long long)stats.accepted_bytes,(unsigned long long)stats.default_allow_packets,(unsigned long long)stats.default_allow_bytes,stats.rebased_rules);
+                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,backend.table.fixed.count+(backend.table.count!=0),stats.baseline_reset,(unsigned long long)stats.accepted_packets,(unsigned long long)stats.accepted_bytes,(unsigned long long)stats.default_allow_packets,(unsigned long long)stats.default_allow_bytes,stats.rebased_rules);
             } else {
                 tracker.valid=0;
                 if(counters_available!=0)puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");

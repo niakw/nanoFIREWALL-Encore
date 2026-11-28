@@ -4,6 +4,7 @@
 #include "ipfw_qualification.h"
 #include "ipfw_transaction.h"
 #include "reject_counters.h"
+#include "ipfw_table_plan.h"
 #include <stdint.h>
 
 typedef enum {
@@ -17,6 +18,9 @@ typedef struct {
     int original_enable[2];
     uint8_t enable_present[2],enable_touched[2],live;
     nf_ipfw_qualification_profile qualification;
+    nf_ipfw_table_plan table;
+    uint32_t table_index;
+    uint8_t table_owned,table_rule_set,table_verified;
 } nf_ipfw_backend_ps5;
 
 /* Qualification is checked before any socket/control-plane access. */
