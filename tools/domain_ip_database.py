@@ -9,14 +9,22 @@ ROOT = Path(__file__).resolve().parents[1]
 GENERATED = ROOT / "intel/generated"
 SIE_SELECTORS = ("*playstation*", "*sony*")
 
-def database(observations, asns=()):
+def resolver_count(resolvers):
+    # UDP and HTTPS at the same provider are not independent votes.
+    groups = {"1.1.1.1":"cloudflare","https://cloudflare-dns.com/dns-query":"cloudflare",
+              "8.8.8.8":"google","https://dns.google/dns-query":"google",
+              "76.76.2.0":"controld","76.76.10.0":"controld",
+              "94.140.14.140":"adguard","94.140.14.141":"adguard"}
+    return len({groups.get(x,x) for x in resolvers})
+
+def database(observations, asns=(), min_resolvers=2):
     rows = set()
     for item in observations:
         name = item["domain"].lower().rstrip(".")
         if not name or "*" in name or not all(c.isascii() and (c.isalnum() or c in "._-") for c in name):
             raise ValueError("invalid concrete DNS name")
         for answer in item["addresses"]:
-            if len(set(answer["resolvers"])) < 2:
+            if resolver_count(answer["resolvers"]) < min_resolvers:
                 continue
             ip = ipaddress.ip_address(answer["address"])
             if not ip.is_global:
@@ -37,11 +45,34 @@ def build(directory=GENERATED):
     asns = json.loads((directory/"asn-prefixes.json").read_text())
     allow_path = directory/"allow-dns-observations.json"
     allow = json.loads(allow_path.read_text()) if allow_path.exists() else {"observations": []}
-    return {"deny-ip.db": database(deny["observations"], asns["sources"]),
+    return {"deny-ip.db": database(deny["observations"], asns["sources"], min_resolvers=1),
             "allow-ip.db": database(allow["observations"])}
+
+def coverage(profile, data):
+    import fnmatch
+    masks = sorted({line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=")})
+    rows = [line.split("\t") for line in data.decode().splitlines()[1:]]
+    names = {name for kind,name,cidr in rows if kind == "dns"}
+    providers = {name for kind,name,cidr in rows if kind == "provider"}
+    exact = [name for name in masks if "*" not in name]
+    wild = [name for name in masks if "*" in name]
+    return {"exact_total":len(exact),"exact_with_ip":sum(name in names for name in exact),
+            "exact_missing":[name for name in exact if name not in names],
+            "wildcard_total":len(wild),
+            "wildcard_with_concrete_or_provider_evidence":sum(mask in providers or any(fnmatch.fnmatchcase(name,mask) for name in names) for mask in wild),
+            "wildcard_without_evidence":[mask for mask in wild if mask not in providers and not any(fnmatch.fnmatchcase(name,mask) for name in names)],
+            "unique_cidrs":len({cidr for kind,name,cidr in rows})}
 
 def main():
     files = build()
+    reports = {}
+    for mode,profile in (("deny","allow-internet-except-nanodns4096-plus-weekly-preseed.ini"),("allow","block-internet-except-basic-web.ini")):
+        reports[mode] = coverage((ROOT/"profiles"/profile).read_text(),files[mode+"-ip.db"])
+        # Conservative headroom for local routes/default rules, not a kernel qualification.
+        if reports[mode]["unique_cidrs"] > 3900:
+            raise ValueError(mode+" IP rule ceiling exceeded")
+    (GENERATED/"domain-ip-coverage.json").write_text(json.dumps(reports,sort_keys=True,indent=2)+"\n")
+    print(json.dumps({mode:{k:v for k,v in report.items() if isinstance(v,int)} for mode,report in reports.items()},sort_keys=True))
     manifest = {"schema": 1, "files": {}}
     for name, data in files.items():
         if len(data)>256*1024:

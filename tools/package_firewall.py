@@ -79,6 +79,11 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from domain_ip_database import build
     databases = build()
+    # A package must contain exactly the published bytes (not a divergent rebuild).
+    from domain_ip_database import GENERATED
+    for name, data in databases.items():
+        if (GENERATED/name).read_bytes()!=data:
+            raise ValueError(f"{name}: published database differs from generated observations")
     if any(len(data)>MAX_INI for data in databases.values()):
         raise ValueError("database exceeds runtime byte limit")
     files = {ELF_PATH: elf, INI_PATH: ini,

@@ -61,6 +61,10 @@
     "priority_exact_domains": [
       "playstation.com",
       "www.playstation.com"
+    ],
+    "doh_fallback": [
+      "https://cloudflare-dns.com/dns-query",
+      "https://dns.google/dns-query"
     ]
   },
   "safety": {

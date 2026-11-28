@@ -3,8 +3,9 @@
 
 Authoritative enforcement data comes only from explicitly allowlisted ASN
 prefix sources. DNS answers are stored as observations and never widened to
-provider/CDN netblocks. Wildcard domain patterns are not enumerable and are
-therefore handled only by the live nanoDNS -> dynamic-ipset bridge.
+provider/CDN netblocks. Wildcard patterns are not enumerable; concrete matching observations and
+verified dedicated prefixes are used. Official domains are never resolved by
+the PS5 custom cache.
 """
 from __future__ import annotations
 import argparse
@@ -16,6 +17,14 @@ from pathlib import Path
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+def resolver_count(resolvers):
+    # UDP and HTTPS at the same provider are not independent votes.
+    groups = {"1.1.1.1":"cloudflare","https://cloudflare-dns.com/dns-query":"cloudflare",
+              "8.8.8.8":"google","https://dns.google/dns-query":"google",
+              "76.76.2.0":"controld","76.76.10.0":"controld",
+              "94.140.14.140":"adguard","94.140.14.141":"adguard"}
+    return len({groups.get(x,x) for x in resolvers})
+
 
 SOURCEAPP = "nanoFirewallEncore"
 USER_AGENT = "nanoFirewall-Encore-ip-intel/1"
@@ -96,7 +105,12 @@ def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict]]:
         raise RuntimeError("dnspython is required for DNS observations") from exc
 
     resolver = dns.resolver.Resolver(configure=False)
-    resolver.nameservers = [nameserver]
+    if nameserver.startswith("https://"):
+        from dns.nameserver import DoHNameserver
+        bootstrap = {"https://cloudflare-dns.com/dns-query": "1.1.1.1", "https://dns.google/dns-query": "8.8.8.8"}
+        resolver.nameservers = [DoHNameserver(nameserver, bootstrap_address=bootstrap[nameserver])]
+    else:
+        resolver.nameservers = [nameserver]
     resolver.timeout = timeout
     resolver.lifetime = timeout
     found: list[dict] = []
@@ -126,32 +140,50 @@ def collect_dns(domains: list[str], config: dict) -> list[dict]:
 
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=int(config.get("workers", 32))) as pool:
-        for domain, nameserver, records in pool.map(_dns_one, tasks):
-            for record in records:
-                address = record["address"]
-                current = merged[domain].get(address)
-                if current is None:
-                    current = {
-                        "address": address,
-                        "type": record["type"],
-                        "ttl_min": record["ttl"],
-                        "ttl_max": record["ttl"],
-                        "resolvers": []
-                    }
-                    merged[domain][address] = current
-                current["ttl_min"] = min(current["ttl_min"], record["ttl"])
-                current["ttl_max"] = max(current["ttl_max"], record["ttl"])
-                if nameserver not in current["resolvers"]:
-                    current["resolvers"].append(nameserver)
+        def incorporate(results):
+            for domain, nameserver, records in results:
+                for record in records:
+                    address = record["address"]
+                    current = merged[domain].setdefault(address, {"address":address,"type":record["type"],"ttl_min":record["ttl"],"ttl_max":record["ttl"],"resolvers":[]})
+                    current["ttl_min"] = min(current["ttl_min"],record["ttl"])
+                    current["ttl_max"] = max(current["ttl_max"],record["ttl"])
+                    if nameserver not in current["resolvers"]:
+                        current["resolvers"].append(nameserver)
+        incorporate(pool.map(_dns_one, tasks))
+        # HTTPS fallback for each missing family or insufficient independent
+        # resolver evidence. Avoid treating CDN answer divergence as failure.
+        fallback = [str(x) for x in config.get("doh_fallback", [])]
+        missing = [d for d in domains if {a["type"] for a in merged[d].values()} != {"A", "AAAA"} or not any(resolver_count(a["resolvers"]) >= 2 for a in merged[d].values())]
+        incorporate(pool.map(_dns_one, [(d, ns, max(timeout,5.0)) for d in missing for ns in fallback]))
 
     out = []
     for domain in domains:
-        addresses = sorted(merged[domain].values(),
-                           key=lambda x: (ipaddress.ip_address(x["address"]).version,
-                                          int(ipaddress.ip_address(x["address"]))))
+        addresses = sorted(merged[domain].values(), key=lambda x: (ipaddress.ip_address(x["address"]).version, int(ipaddress.ip_address(x["address"]))))
         if addresses:
             out.append({"domain": domain, "addresses": addresses})
     return out
+
+
+def retain_recent_missing(domains, fresh, previous, now, min_resolvers=1, max_days=14):
+    """Only retain previously observed addresses for temporarily missing domains.
+    Never reset observation age on a failed lookup, nor keep removed selectors."""
+    from datetime import timedelta
+    selected = {d: item for item in fresh if (d := item["domain"]) in domains and any(resolver_count(a["resolvers"]) >= min_resolvers for a in item["addresses"])}
+    for item in selected.values():
+        item["observed_at"] = now.isoformat()
+    for item in previous.get("observations", []):
+        name = item["domain"]
+        if name not in domains or name in selected or not any(resolver_count(a["resolvers"]) >= min_resolvers for a in item["addresses"]):
+            continue
+        stamp = item.get("observed_at", previous.get("generated_at"))
+        try:
+            age = now - datetime.fromisoformat(stamp)
+        except (ValueError, TypeError):
+            continue
+        if timedelta(0) <= age <= timedelta(days=max_days):
+            selected[name] = dict(item, observed_at=stamp, retained=True)
+    return [selected[name] for name in sorted(selected)]
+
 
 def load_old_prefixes(path: Path) -> set[str]:
     if not path.exists():
@@ -176,7 +208,7 @@ def consensus_observed_cidrs(dns_results: list[dict],
     found: set[str] = set()
     for observation in dns_results:
         for item in observation.get("addresses", []):
-            if len(set(item.get("resolvers", []))) < min_resolvers:
+            if resolver_count(item.get("resolvers", [])) < min_resolvers:
                 continue
             address = ipaddress.ip_address(item["address"])
             if any(address.version == network.version and address in network
@@ -271,9 +303,16 @@ def main() -> None:
     profile_path = Path(dns_cfg["profile"])
     profile = add_priority_domains(profile_path.read_text(encoding="utf-8"), dns_cfg.get("priority_exact_domains", []))
     domains = parse_exact_domains(profile, int(dns_cfg["max_exact_domains"]))
-    dns_results = collect_dns(domains, dns_cfg)
-    if len(dns_results) < int(dns_cfg.get("min_successful_domains", 1)):
+    now_dt = datetime.now(timezone.utc).replace(microsecond=0)
+    previous_path = generated / "dns-observations.json"
+    previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}
+    fresh_deny = collect_dns(domains, dns_cfg)
+    if len(fresh_deny) < int(dns_cfg.get("min_successful_domains", 1)):
         raise ValueError("too few exact domains produced DNS observations")
+    dns_results = retain_recent_missing(set(domains), fresh_deny, previous, now_dt)
+    required = set(dns_cfg.get("priority_exact_domains", [])) & set(domains)
+    if not required <= {x["domain"] for x in dns_results}:
+        raise ValueError("critical official DNS coverage missing: " + str(sorted(required - {x["domain"] for x in dns_results})))
     consensus = consensus_observed_cidrs(
         dns_results,
         authoritative,
@@ -288,14 +327,18 @@ def main() -> None:
     allow_domains = sorted(set(parse_exact_domains(allow_profile, int(dns_cfg["max_exact_domains"]))) |
                            {name for name in cfg.get("allow_seed_hostnames", [])
                             if any(fnmatch.fnmatchcase(name, pattern) for pattern in allow_patterns)})
-    allow_results = collect_dns(allow_domains, dns_cfg)
+    fresh_allow = collect_dns(allow_domains, dns_cfg)
+    old_allow_path = generated / "allow-dns-observations.json"
+    old_allow = json.loads(old_allow_path.read_text()) if old_allow_path.exists() else {}
+    allow_results = retain_recent_missing(set(allow_domains), fresh_allow, old_allow, now_dt, min_resolvers=2)
     usable = {entry["domain"] for entry in allow_results
-              if any(len(set(answer["resolvers"])) >= 2 for answer in entry["addresses"])}
+              if any(resolver_count(answer["resolvers"]) >= 2 for answer in entry["addresses"])}
     missing = sorted(set(allow_domains)-usable)
     print(f"allow DNS consensus: {len(usable)}/{len(allow_domains)}; missing={missing}")
-    if len(usable) < int(cfg.get("allow_min_consensus_domains", 4)):
-        raise ValueError("insufficient allow DNS consensus; retain previous dataset")
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    allow_deferred = len(usable) < int(cfg.get("allow_min_consensus_domains", 4))
+    if allow_deferred and not old_allow.get("observations"):
+        raise ValueError("no validated allow database available")
+    now = now_dt.isoformat()
     generated.mkdir(parents=True, exist_ok=True)
 
     write_json(generated / "asn-prefixes.json", {
@@ -307,13 +350,17 @@ def main() -> None:
         "schema": 1,
         "generated_at": now,
         "enforcement": "observation-only",
-        "note": "Never widened to ASN/CDN ranges; live DNS feed remains authoritative for dynamic hostname-to-IP learning.",
+        "note": "Deny database uses the union of verified public DNS answers, not widened CDN ranges. Official data is collected only off-console.",
         "exact_domains_considered": len(domains),
         "domains_with_addresses": len(dns_results),
         "observations": dns_results
     })
 
-    write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results,"missing_consensus":missing,"domains_considered":len(allow_domains)})
+    if not allow_deferred:
+        write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results,"missing_consensus":missing,"domains_considered":len(allow_domains)})
+    else:
+        print("Allow refresh deferred: retaining previous validated allow dataset without changing its timestamp")
+    write_json(generated / "collection-report.json", {"generated_at":now,"deny_fresh":len(fresh_deny),"deny_retained":sorted(x["domain"] for x in dns_results if x.get("retained")),"deny_missing":sorted(set(domains)-{x["domain"] for x in dns_results}),"allow_deferred":allow_deferred,"allow_missing_consensus":missing})
 
     prefix_text = (
         "# AUTO-GENERATED. Enforceable only because each prefix is originated "

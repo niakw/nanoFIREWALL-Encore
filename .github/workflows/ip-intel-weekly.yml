@@ -9,6 +9,7 @@ on:
       - "intel/sources.json"
       - "tools/update_ip_intel.py"
       - "tools/domain_ip_database.py"
+      - "tools/generate_official_domain_names.py"
       - "profiles/block-internet-except-basic-web.ini"
       - "tools/import_nanodns_profile.py"
       - ".github/workflows/ip-intel-weekly.yml"
@@ -42,7 +43,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install pinned DNS observation dependency
-        run: python -m pip install "dnspython==2.8.0"
+        run: python -m pip install "dnspython[doh]==2.8.0"
 
       - name: Rebuild nanoDNS companion profile
         shell: bash
@@ -57,6 +58,7 @@ jobs:
         run: |
           python tools/update_ip_intel.py
           python tools/domain_ip_database.py
+          python tools/generate_official_domain_names.py
 
       - name: Offline tests
         run: python -m unittest discover -s tests -v
@@ -98,14 +100,14 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf .nanodns-source
-          if git diff --quiet --               profiles/allow-internet-except-nanodns4096.ini               profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini               profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini               intel/generated; then
+          if git diff --quiet --               profiles/allow-internet-except-nanodns4096.ini               profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini               profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini               intel/generated src/official_domain_names.inc; then
             echo "No intelligence changes."
             exit 0
           fi
 
           git config user.name "nanoFirewall IP Intel Bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add             profiles/allow-internet-except-nanodns4096.ini             profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini             profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini             intel/generated
+          git add             profiles/allow-internet-except-nanodns4096.ini             profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini             profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini             intel/generated src/official_domain_names.inc
           git commit -m "intel: weekly SIE prefixes and nanoDNS observations"
 
           # Refreshes can outlive concurrent source commits. Rebase only this
