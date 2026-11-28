@@ -126,8 +126,10 @@ Prove individually and in ordered combinations:
 - first-match rule ordering;
 - interface constraint where supported;
 - atomic staging → verify → swap → active behavior;
-- failed staging/verification never activates a partial policy;
-- rule removal/restoration leaves no managed rules behind.
+- named mixed IPv4/IPv6 table lookup behavior and full table readback;
+- representative small, current-profile (~3,373 deny CIDRs) and progressively larger controlled table sizes before any 8,192-capacity claim;
+- failed table/rule staging or verification never activates a partial policy;
+- rule/table removal and restoration leave no managed objects behind.
 
 Only measured capabilities may be set in `nf_ipfw_qualification_profile`.
 
@@ -147,6 +149,8 @@ For independent coexistence prove:
 - launch order does not change security claims;
 - bundled domain-to-IP matching and independent exact-name DNS discovery work;
 - custom cache TTL and removal of selectors are respected;
+- a fresh package can consume its no-custom NFT1, while a pre-existing custom cache invalidates it and prepares a source-bound replacement before IPFW installation;
+- a second unchanged launch logs `official-active=HIT` and `active-table=HIT` and produces the same externally observed packet policy;
 - CNAME/A/AAAA observations expire correctly;
 - static CIDR intelligence and dynamic DNS-learned addresses coexist without broadening CDN ownership;
 - weekly-preseed /32+/128 rules behave only as explicitly selected policy, not as hidden defaults.
@@ -156,8 +160,9 @@ For independent coexistence prove:
 Test:
 
 - duplicate launch;
-- clean stop;
-- crash;
+- first launch with PREPARED versus unchanged relaunch with HIT;
+- clean stop after an NFT1 HIT and after an NFT1 rebuild;
+- crash/forced termination during preparation, staging, active residence and shutdown;
 - DHCP/RA changes;
 - rest/resume;
 - shutdown/power-on;
@@ -176,7 +181,7 @@ Only after packet effects + lifecycle + external capture:
 
 - set the exact IPFW lifecycle/external-capture qualification bits;
 - keep all unrelated firmware profiles locked;
-- build the exact standalone candidate ZIP;
+- build the exact standalone candidate ZIP, including its NFA1/NFT1 prepared files;
 - attach a hardware qualification attestation to that exact ZIP SHA-256;
 - publish nanoFirewall standalone;
 - only then allow nanoSuite assembly with an independently qualified nanoDNS package.
