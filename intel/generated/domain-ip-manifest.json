@@ -1,0 +1,13 @@
+{
+  "files": {
+    "allow-ip.db": {
+      "sha256": "93a69598afa27abc4787205f177db0edb044d313417cc7c4199f01a314f134ae",
+      "size": 2791
+    },
+    "deny-ip.db": {
+      "sha256": "5c991366b7209ec176503428448f773b52dfcc4a53bf20f674b9e040c626e279",
+      "size": 78481
+    }
+  },
+  "schema": 1
+}
