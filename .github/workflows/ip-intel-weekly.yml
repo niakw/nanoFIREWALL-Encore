@@ -8,6 +8,8 @@ on:
     paths:
       - "intel/sources.json"
       - "tools/update_ip_intel.py"
+      - "tools/wildcard_discovery.py"
+      - "tests/test_wildcard_discovery.py"
       - "tools/domain_ip_database.py"
       - "tools/generate_official_domain_names.py"
       - "profiles/block-internet-except-basic-web.ini"
@@ -59,6 +61,19 @@ jobs:
           python tools/update_ip_intel.py
           python tools/domain_ip_database.py
           python tools/generate_official_domain_names.py
+
+      - name: Preserve collection evidence even when enforcement capacity is exceeded
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-ip-intelligence-evidence
+          path: |
+            intel/generated/wildcard-discovery.json
+            intel/generated/unresolved-dns-evidence.json
+            intel/generated/collection-report.json
+            intel/generated/domain-ip-coverage.json
+            intel/generated/dns-observations.json
+          if-no-files-found: warn
 
       - name: Offline tests
         run: python -m unittest discover -s tests -v

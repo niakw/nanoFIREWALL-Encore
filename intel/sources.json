@@ -204,7 +204,18 @@
       "blizzard.com",
       "*xboxlive*",
       "*xboxservices*"
-    ]
+    ],
+    "passive_discovery": {
+      "enabled": true,
+      "majestic": true,
+      "priority_masks": [
+        "*playstation*",
+        "*sony*",
+        "*nintendo*"
+      ],
+      "rotating_queries": 6,
+      "new_dns_budget": 96
+    }
   },
   "safety": {
     "max_authoritative_prefixes": 2048,

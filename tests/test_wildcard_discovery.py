@@ -1,0 +1,34 @@
+from pathlib import Path
+import sys
+import unittest
+from datetime import datetime,timezone
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+import wildcard_discovery as w
+
+class WildcardDiscovery(unittest.TestCase):
+    def test_substring_and_suffix_semantics(self):
+        match=w.matcher(["*playstation*","*.example.com"])
+        self.assertTrue(match("a.playstation.co.jp"))
+        self.assertTrue(match("playstation.net"))
+        self.assertTrue(match("api.example.com"))
+        self.assertFalse(match("example.com"))
+        self.assertFalse(match("example.com.other.net"))
+        self.assertIsNone(w.normalize_name("*.playstation.com"))
+        self.assertIsNone(w.normalize_name("8.8.8.8"))
+    def test_queue_and_source_failure(self):
+        now=datetime(2026,11,28,tzinfo=timezone.utc)
+        cfg={"priority_masks":["*playstation*"],"rotating_queries":0,"new_dns_budget":1}
+        profile="[denylist]\ndomain=*playstation*\ndomain=*.example.com\n"
+        with patch.object(w,"majestic_names",return_value={"playstation.co.jp","api.example.com"}),patch.object(w,"crt_names",side_effect=OSError("unavailable")):
+            selected,report=w.discover(profile,[],{},cfg,now)
+            self.assertEqual(selected,["playstation.co.jp"])
+            self.assertEqual(report["never_attempted"],1)
+            self.assertEqual(report["sources"][-1]["status"],"error")
+            selected,next_report=w.discover(profile,[],report,cfg,now)
+            self.assertEqual(selected,["api.example.com"])
+            self.assertEqual(next_report["never_attempted"],0)
+    def test_rotation(self):
+        masks=["*playstation*","*.a.com","*.b.com","*.c.com"]
+        self.assertEqual(w.plan_queries(masks,["*playstation*"],0,1),["*playstation*","*.a.com"])
+        self.assertEqual(w.plan_queries(masks,["*playstation*"],1,1),["*playstation*","*.b.com"])

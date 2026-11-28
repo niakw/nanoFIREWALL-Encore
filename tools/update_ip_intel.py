@@ -393,11 +393,19 @@ def main() -> None:
     if len(fresh_deny) < int(dns_cfg.get("min_successful_domains", 1)):
         raise ValueError("too few exact domains produced DNS observations")
     extras = deny_extra_hosts(profile, set(domains), dns_cfg.get("deny_seed_hostnames", []), set(domains)-{x["domain"] for x in fresh_deny})
-    fresh_deny += collect_dns(extras, dns_cfg, audit=deny_audit, deny=True)
-    all_names = set(domains)|set(extras)
     import fnmatch
     masks = [line.split("=",1)[1].strip() for line in profile.splitlines() if line.startswith("domain=")]
-    all_names.update(x["domain"] for x in previous.get("observations", []) if any(fnmatch.fnmatchcase(x["domain"],m) for m in masks))
+    # Revalidate already admitted concrete wildcard names every week.
+    extras = set(extras)|{x["domain"] for x in previous.get("observations", []) if x["domain"] not in domains and any(fnmatch.fnmatchcase(x["domain"],m) for m in masks)}
+    discovery_report = None
+    if dns_cfg.get("passive_discovery",{}).get("enabled"):
+        from wildcard_discovery import discover
+        discovery_path = generated / "wildcard-discovery.json"
+        prior = json.loads(discovery_path.read_text()) if discovery_path.exists() else {}
+        selected, discovery_report = discover(profile, set(domains)|extras, prior, dns_cfg["passive_discovery"], now_dt)
+        extras.update(selected)
+    fresh_deny += collect_dns(sorted(extras), dns_cfg, audit=deny_audit, deny=True)
+    all_names = set(domains)|extras
     dns_results = retain_recent_missing(all_names, fresh_deny, previous, now_dt)
     priority = {name for name in all_names if any(fnmatch.fnmatchcase(name,m) for m in dns_cfg.get("history_priority_masks", []))}
     dns_results = merge_priority_history(dns_results, previous, priority, now_dt)
@@ -451,6 +459,11 @@ def main() -> None:
         write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results,"missing_consensus":missing,"domains_considered":len(allow_domains)})
     else:
         print("Allow refresh deferred: retaining previous validated allow dataset without changing its timestamp")
+    if discovery_report is not None:
+        resolved = {x["domain"] for x in dns_results}
+        discovery_report["selected_with_ip"] = sorted(set(discovery_report["selected_this_run"]) & resolved)
+        discovery_report["selected_without_ip"] = sorted(set(discovery_report["selected_this_run"]) - resolved)
+        write_json(generated / "wildcard-discovery.json", discovery_report)
     write_json(generated / "unresolved-dns-evidence.json", {"generated_at":now,"domains":{name:deny_audit.get(name,{}) for name in sorted(set(domains)-{x["domain"] for x in fresh_deny})}})
     write_json(generated / "collection-report.json", {"generated_at":now,"deny_fresh":len(fresh_deny),"deny_retained":sorted(x["domain"] for x in dns_results if x.get("retained")),"deny_missing":sorted(set(domains)-{x["domain"] for x in dns_results}),"allow_deferred":allow_deferred,"allow_missing_consensus":missing,"asn_deferred":asn_deferred})
 
