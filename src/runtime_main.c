@@ -306,90 +306,6 @@ static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t pac
         (unsigned long long)packets,(unsigned long long)bytes);
 }
 
-static const char *const startup_priority_deny_domains[]={
-#include "startup_priority_domains.inc"
-};
-
-static int cidr_table_order(const void *a,const void *b) {
-    const nf_cidr *x=a,*y=b;
-    if(x->family!=y->family)return x->family<y->family?-1:1;
-    int r=memcmp(x->address,y->address,16);
-    if(r)return r;
-    return (x->prefix_length>y->prefix_length)-(x->prefix_length<y->prefix_length);
-}
-static int cidr_contains_address(const nf_cidr *c,nf_rule_family family,const uint8_t address[16]) {
-    if(!c||c->any||c->family!=family)return 0;
-    unsigned bits=family==NF_RULE_AF_IPV4?32u:family==NF_RULE_AF_IPV6?128u:0u;
-    if(!bits||!c->prefix_length||c->prefix_length>bits)return 0;
-    for(unsigned i=0;i<c->prefix_length;++i)
-        if((c->address[i/8u]&(uint8_t)(1u<<(7u-i%8u))) !=
-           (address[i/8u]&(uint8_t)(1u<<(7u-i%8u))))return 0;
-    return 1;
-}
-static int startup_priority_refresh(const nf_firewall_policy *policy,
-                                    nf_cidr **entries,size_t *count) {
-    if(!policy||!entries||!count||(*count&&!*entries))return -1;
-    if(policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)return 0;
-
-    enum { PRIORITY_COUNT=sizeof(startup_priority_deny_domains)/sizeof(startup_priority_deny_domains[0]) };
-    nf_cidr extras[PRIORITY_COUNT*NF_DYNAMIC_IP_PER_DOMAIN_MAX];
-    size_t extra_count=0,resolved_names=0,selected_names=0;
-
-    for(size_t i=0;i<PRIORITY_COUNT&&g_running;++i) {
-        const char *name=startup_priority_deny_domains[i];
-        /* An explicitly removed shipped exact selector stays excluded even
-         * when a broader wildcard is still selected. */
-        if(!nf_policy_base_domain_selected(policy,name))continue;
-        ++selected_names;
-        nf_dns_resolution resolution={0};
-        if(nf_ps5_local_dns_resolve_until(name,&resolution,discovery_stopping,NULL)!=0) {
-            printf("[nanofirewall] priority-local-resolution=unavailable hostname=%s\n",name);
-            continue;
-        }
-        ++resolved_names;
-        printf("[nanofirewall] priority-local-resolution=resolved hostname=%s addresses=%zu\n",
-               name,resolution.count);
-        for(size_t j=0;j<resolution.count;++j) {
-            int covered=0;
-            for(size_t k=0;k<*count;++k)
-                if(cidr_contains_address(&(*entries)[k],resolution.families[j],
-                                         resolution.addresses[j])){covered=1;break;}
-            if(covered)continue;
-            for(size_t k=0;k<extra_count;++k)
-                if(cidr_contains_address(&extras[k],resolution.families[j],
-                                         resolution.addresses[j])){covered=1;break;}
-            if(covered)continue;
-            if(extra_count>=sizeof(extras)/sizeof(extras[0]))return -1;
-            nf_cidr *dst=&extras[extra_count++];
-            memset(dst,0,sizeof(*dst));dst->family=resolution.families[j];
-            dst->prefix_length=dst->family==NF_RULE_AF_IPV4?32u:128u;
-            memcpy(dst->address,resolution.addresses[j],16);
-        }
-    }
-    if(!g_running)return -1;
-    if(!extra_count) {
-        printf("[nanofirewall] priority-local-refresh selected=%zu resolved=%zu added=0 table=%zu\n",
-               selected_names,resolved_names,*count);
-        return 0;
-    }
-    if(*count>NF_CIDR_TABLE_MAX_ENTRIES-extra_count)return -1;
-    size_t total=*count+extra_count;
-    nf_cidr *merged=calloc(total,sizeof(*merged));
-    if(!merged)return -1;
-    if(*count)memcpy(merged,*entries,*count*sizeof(*merged));
-    memcpy(merged+*count,extras,extra_count*sizeof(*merged));
-    qsort(merged,total,sizeof(*merged),cidr_table_order);
-    size_t unique=0;
-    for(size_t i=0;i<total;++i)
-        if(!unique||cidr_table_order(&merged[unique-1u],&merged[i])!=0)
-            merged[unique++]=merged[i];
-    if(!nf_ipfw_plan_table_canonical(merged,unique)){free(merged);return -1;}
-    free(*entries);*entries=merged;*count=unique;
-    printf("[nanofirewall] priority-local-refresh selected=%zu resolved=%zu added=%zu table=%zu session-only=1\n",
-           selected_names,resolved_names,extra_count,unique);
-    return 0;
-}
-
 static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
                                   const nf_packet_runtime *runtime,
                                   nf_reject_tracker *tracker) {
@@ -477,9 +393,6 @@ static int run_packet_runtime(
         if(nf_ps5_load_or_prepare_active_table(
                 policy,startup_wall,startup_mono,
                 &prepared,&prepared_count,&prepared_action)==0){
-            if(startup_priority_refresh(policy,&prepared,&prepared_count)!=0) {
-                puts("[nanofirewall] priority-local-refresh=failed; retained prepared table");
-            }
             if(nf_packet_runtime_adopt_prepared_table(
                     &runtime,&prepared,prepared_count,prepared_action)!=0){
                 free(prepared);

@@ -110,22 +110,3 @@ The packaged ACTIVE files contain no native structs, pointers, interface IDs or 
 
 NFA1 and NFT1 are integrity/source-consistency formats, not signatures against a privileged local editor. Both are portable and contain no native IPFW ABI objects. NFA1 is the official-selection cache; NFT1 is the final destination-table cache. The raw INIs, official databases and local custom cache remain the source records used to decide whether a prepared file is current.
 
-
-
-## Startup-local refresh for priority official domains
-
-The packaged NFA1/NFT1 snapshots remain the deterministic baseline, but a
-global DNS observation database cannot guarantee that a CDN returns the same
-edge address to the console. Before native IPFW installation, denylist mode
-therefore resolves the bounded `priority_exact_domains` inventory from
-`intel/sources.json` (currently `playstation.com` and
-`www.playstation.com`) and merges any newly observed public /32 or /128
-addresses into the in-memory startup table. Explicitly removed exact selectors
-remain excluded. The overlay is session-only and is never written into NFA1,
-NFT1 or the user custom cache.
-
-This happens before global IPFW hooks are enabled and preserves STARTUP_ONLY:
-there is still no rule/table mutation after activation. Resolution failure does
-not broaden CDN ranges or replace the deterministic database; the packaged
-snapshot remains the fallback. The purpose is to cover locality-dependent CDN
-answers without blocking an entire shared provider network.
