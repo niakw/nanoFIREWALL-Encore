@@ -215,7 +215,13 @@
       ],
       "rotating_queries": 6,
       "new_dns_budget": 96
-    }
+    },
+    "ecs_client_subnets": [
+      "90.14.0.0/24",
+      "82.64.0.0/24",
+      "77.128.0.0/24",
+      "89.80.0.0/24"
+    ]
   },
   "safety": {
     "max_authoritative_prefixes": 2048,

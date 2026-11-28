@@ -18,12 +18,14 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 def resolver_count(resolvers):
-    # UDP and HTTPS at the same provider are not independent votes.
+    # UDP/HTTPS/ECS variants at the same provider are not independent votes.
     groups = {"1.1.1.1":"cloudflare","https://cloudflare-dns.com/dns-query":"cloudflare",
               "8.8.8.8":"google","https://dns.google/dns-query":"google",
+              "https://dns.google/resolve":"google",
               "76.76.2.0":"controld","76.76.10.0":"controld",
               "94.140.14.140":"adguard","94.140.14.141":"adguard"}
-    return len({groups.get(x,x) for x in resolvers})
+    normalized = [str(x).split("@ecs=",1)[0] for x in resolvers]
+    return len({groups.get(x,x) for x in normalized})
 
 
 SOURCEAPP = "nanoFirewallEncore"
@@ -147,6 +149,48 @@ def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict], dict]:
         outcomes[qtype]="PUBLIC_ANSWER" if len(found)>before else "NO_PUBLIC_ADDRESS"
     return domain, nameserver, found, outcomes
 
+def _google_ecs_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict], dict]:
+    """Resolve A/AAAA through Google DoH JSON with an explicit ECS location.
+
+    This is upstream collection only. ECS variants remain one Google resolver
+    vote; they expand CDN edge coverage but never inflate resolver consensus.
+    """
+    domain, subnet, timeout = task
+    network = ipaddress.ip_network(subnet, strict=True)
+    if network.version != 4 or network.prefixlen != 24 or not network.is_global:
+        raise ValueError(f"invalid ECS subnet: {subnet}")
+    label = f"https://dns.google/resolve@ecs={network}"
+    found: list[dict] = []
+    outcomes = {}
+    for qtype, rrtype in (("A",1),("AAAA",28)):
+        try:
+            params = urllib.parse.urlencode({
+                "name": domain,
+                "type": qtype,
+                "edns_client_subnet": str(network),
+            })
+            reply = fetch_json("https://dns.google/resolve?" + params, timeout=max(timeout,5.0))
+        except Exception as exc:
+            outcomes[qtype]=type(exc).__name__
+            continue
+        if int(reply.get("Status",-1)) != 0:
+            outcomes[qtype]=f"DNS_STATUS_{reply.get('Status')}"
+            continue
+        before=len(found)
+        for rr in reply.get("Answer",[]) or []:
+            if not isinstance(rr,dict) or int(rr.get("type",-1)) != rrtype:
+                continue
+            try:
+                addr=ipaddress.ip_address(str(rr.get("data","")))
+                ttl=int(rr.get("TTL",0))
+            except (ValueError,TypeError):
+                continue
+            if not addr.is_global or ttl < 0:
+                continue
+            found.append({"address":str(addr),"ttl":ttl,"type":qtype})
+        outcomes[qtype]="PUBLIC_ANSWER" if len(found)>before else "NOERROR_NODATA"
+    return domain,label,found,outcomes
+
 def collect_dns(domains: list[str], config: dict, audit=None, deny=False) -> list[dict]:
     nameservers = [str(x) for x in config["nameservers"]]
     timeout = float(config.get("timeout_seconds", 2.5))
@@ -173,6 +217,15 @@ def collect_dns(domains: list[str], config: dict, audit=None, deny=False) -> lis
         missing = [d for d in domains if {a["type"] for a in merged[d].values()} != {"A", "AAAA"} or not any(resolver_count(a["resolvers"]) >= 2 for a in merged[d].values())]
         incorporate(pool.map(_dns_one, [(d, ns, max(timeout,5.0)) for d in missing for ns in fallback]))
         if deny:
+            # CDN answers depend on resolver/client geography. Enrich only the
+            # bounded high-value official host set from the GitHub job using
+            # Google DoH ECS; never resolve these on the console.
+            ecs_subnets = [str(ipaddress.ip_network(x,strict=True))
+                           for x in config.get("ecs_client_subnets",[])]
+            ecs_targets = set(config.get("priority_exact_domains",[])) | set(config.get("deny_seed_hostnames",[]))
+            selected = [d for d in domains if d in ecs_targets]
+            incorporate(pool.map(_google_ecs_one,
+                [(d, subnet, max(timeout,5.0)) for d in selected for subnet in ecs_subnets]))
             # The runner system resolver is a final independent transport,
             # not an independent vote for the allowlist.
             incorporate(pool.map(_dns_one, [(d, "system", max(timeout,5.0)) for d in domains if not merged[d]]))

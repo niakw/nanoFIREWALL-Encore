@@ -19,3 +19,20 @@ Additional candidate dedicated networks: Nintendo AS11278, Electronic Arts AS706
 ## Passive wildcard discovery
 
 Every weekly refresh matches public concrete names against the same nanoDNS wildcard semantics. Majestic Million (https://majestic.com/reports/majestic-million, CC BY 3.0) supplies root domains across extensions; crt.sh supplies certificate names, with PlayStation/Sony/Nintendo masks every week and six other masks in weekly rotation. Wildcard certificates are not concrete hostnames. The inventory records source, name, discovery date, attempted names, source failures and pending candidates. Up to 96 additional candidate names are resolved per collection; already admitted wildcard names are revalidated every week. Unresolved candidates stay queued. No target scans or inferred addresses; the existing public DNS validation precedes admission. Evidence artifacts remain available even when an expanded candidate exceeds the currently qualified database/rule budget. This is partial public visibility, not an exhaustive DNS namespace. The existing database is not silently truncated to fit the PS5.
+
+
+## Upstream regional CDN observations
+
+Official domains remain upstream-resolved only. The console does not re-resolve
+repository-owned names for enforcement.
+
+For the bounded priority/seed deny host set, the weekly GitHub collector also
+queries Google Public DNS JSON DoH with explicit EDNS Client Subnet samples.
+The configured samples currently represent major French eyeball networks
+(Orange, Free, SFR and Bouygues). This is used to observe locality-dependent
+CDN edges that a GitHub-hosted runner in another region would otherwise miss.
+
+ECS labels are normalized back to the Google resolver identity for consensus:
+four ECS locations are still one Google vote, not four independent resolvers.
+The deny database may retain these exact /32 or /128 observations according to
+the existing deny/history rules; no CDN/provider prefix is inferred from ECS.

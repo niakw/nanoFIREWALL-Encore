@@ -18,6 +18,7 @@ class CoverageTests(unittest.TestCase):
         self.assertNotIn(b"8.8.4.4/32",allow)
         self.assertIn(b"9.9.9.9/32",allow)
         self.assertEqual(resolver_count(["1.1.1.1","https://cloudflare-dns.com/dns-query"]),1)
+        self.assertEqual(resolver_count(["8.8.8.8","https://dns.google/resolve@ecs=90.14.0.0/24","https://dns.google/resolve@ecs=82.64.0.0/24"]),1)
         r=coverage("[denylist]\ndomain=example.com\ndomain=*.example.com\ndomain=unknown.example\n",deny)
         self.assertEqual(r["exact_missing"],["unknown.example"])
         self.assertEqual(r["wildcard_without_evidence"],["*.example.com"])

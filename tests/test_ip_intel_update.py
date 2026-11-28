@@ -54,6 +54,25 @@ domain=api.playstation.com
             observed, ["160.33.55.0/24"], 2, 10)
         self.assertEqual(got, ["203.0.113.10/32"])
 
+    def test_ecs_variants_do_not_inflate_resolver_consensus(self):
+        labels = [
+            "8.8.8.8",
+            "https://dns.google/resolve@ecs=90.14.0.0/24",
+            "https://dns.google/resolve@ecs=82.64.0.0/24",
+        ]
+        self.assertEqual(intel.resolver_count(labels), 1)
+
+    def test_ecs_subnets_are_global_ipv4_24s(self):
+        import json, ipaddress
+        cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
+        subnets=cfg["dns_observation"]["ecs_client_subnets"]
+        self.assertGreaterEqual(len(subnets), 4)
+        for value in subnets:
+            net=ipaddress.ip_network(value, strict=True)
+            self.assertEqual(net.version,4)
+            self.assertEqual(net.prefixlen,24)
+            self.assertTrue(net.is_global)
+
     def test_consensus_preseed_has_hard_ceiling(self):
         observed = [{"domain": "x", "addresses": [
             {"address": "203.0.113.1", "resolvers": ["a", "b"]},

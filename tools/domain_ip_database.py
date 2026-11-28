@@ -10,12 +10,14 @@ GENERATED = ROOT / "intel/generated"
 SIE_SELECTORS = ("*playstation*", "*sony*")
 
 def resolver_count(resolvers):
-    # UDP and HTTPS at the same provider are not independent votes.
+    # UDP/HTTPS/ECS variants at the same provider are not independent votes.
     groups = {"1.1.1.1":"cloudflare","https://cloudflare-dns.com/dns-query":"cloudflare",
               "8.8.8.8":"google","https://dns.google/dns-query":"google",
+              "https://dns.google/resolve":"google",
               "76.76.2.0":"controld","76.76.10.0":"controld",
               "94.140.14.140":"adguard","94.140.14.141":"adguard"}
-    return len({groups.get(x,x) for x in resolvers})
+    normalized = [str(x).split("@ecs=",1)[0] for x in resolvers]
+    return len({groups.get(x,x) for x in normalized})
 
 def database(observations, asns=(), min_resolvers=2):
     rows = set()
