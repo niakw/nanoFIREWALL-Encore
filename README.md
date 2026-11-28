@@ -12,7 +12,7 @@ The target product has three configurable production profiles:
 2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` allowlist; a basic-web starter profile is included.
 3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` denylist; a synchronized profile mirrors all 1,719 masks from nanoDNS-Encore `nanodns4096.ini`.
 
-Installed lists contain domains only. Local official databases provide IP seeds; unknown exact names use independent TTL-backed discovery. Wildcards match known names, not arbitrary undiscovered hosts. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Domain and packet-rule stores are bounded to 4,096 entries and the INI to 256 KiB.
+Installed lists contain domains only. Local official databases provide IP seeds; unknown exact names use the console's configured system resolver and a short revalidation cache (60 seconds; DNS TTL is unavailable through the pinned SDK). No hardcoded DNS servers, DNS configuration changes or fallback to public resolvers. The pinned PS5 SDK returns one IPv4 address per lookup; bundled IPv6 rules remain supported, but live AAAA discovery is not proven. Wildcards match known names, not arbitrary undiscovered hosts. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Domain and packet-rule stores are bounded to 4,096 entries and the INI to 256 KiB.
 
 See [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md) and [policy modes](docs/POLICY_MODES.md).
 
@@ -29,7 +29,7 @@ The resident path is no longer just a policy model. The primary selective-enforc
 - ordered first-match firewall rules with explicit default IN/OUT policies;
 - IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
 - atomic IPFW staging/active-set transactions with binary dump verification;
-- bounded domain policy, bundled per-domain IP databases, independent resolver and TTL-backed personalized caches;
+- bounded domain policy, bundled per-domain IP databases, system-resolver client and bounded personalized caches;
 - weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
 
 - bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;

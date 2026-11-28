@@ -209,7 +209,7 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
     if(!done)return 0;
     pthread_join(job->thread,NULL);job->running=0;
     if(job->result!=0) {
-        printf("[nanofirewall] local-discovery=no-consensus hostname=%s\n",job->hostname);
+        printf("[nanofirewall] local-discovery=system-resolver-no-public-address hostname=%s\n",job->hostname);
         return 0;
     }
     nf_dns_resolution *r=&job->resolution;

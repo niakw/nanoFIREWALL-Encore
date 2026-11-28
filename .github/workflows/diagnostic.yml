@@ -236,6 +236,8 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-split-tests nanofirewall.ini /tmp/nf-allowlist.ini /tmp/nf-denylist.ini /tmp/allow-ip.db /tmp/deny-ip.db
           cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c src/dynamic_ipset.c src/custom_ip_cache.c tests/test_custom_ip_cache.c -o custom-ip-cache-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./custom-ip-cache-tests
+          cc -Wall -Wextra -Werror -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c src/dynamic_ipset.c src/custom_ip_cache.c src/local_dns_ps5.c tests/test_local_dns_ps5.c -Wl,--wrap=getaddrinfo,--wrap=freeaddrinfo -o local-system-resolver-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./local-system-resolver-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c src/dynamic_ipset.c src/policy_materialize.c src/filter_caps.c src/policy_requirements.c src/dns_observation.c src/ipfw_plan.c src/ipfw_transaction.c src/packet_runtime.c src/domain_ip_database.c src/database_update.c src/third_party/sha256/sha256.c tests/test_database_update.c -o database-update-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./database-update-tests
 
