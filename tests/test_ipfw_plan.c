@@ -54,7 +54,52 @@ static void maximum_policy_stays_below_reserved_default_rule(void) {
     nf_ipfw_plan_free(&plan);nf_rule_set_free(&set);
 }
 
+static void startup_dedup_preserves_first_occurrence(void) {
+    nf_rule_set set;nf_rule_set_init(&set,NF_ACTION_DENY,NF_ACTION_ALLOW);
+    nf_filter_rule r;
+    assert(nf_parse_rule_line("allow,out,ipv4,tcp,*,*,203.0.113.0/24,443,*",&r)==NF_RULE_OK);
+    assert(nf_rule_set_add(&set,&r)==NF_RULE_OK);
+    assert(nf_parse_rule_line("deny,out,ipv4,any,*,*,8.0.0.1/32,*,*",&r)==NF_RULE_OK);
+    for(size_t i=0;i<NF_RULE_MAX_ENTRIES-1u;++i){
+        size_t key=i%2048u;
+        r.destination.address[2]=(uint8_t)(key>>8);
+        r.destination.address[3]=(uint8_t)key;
+        assert(nf_rule_set_add(&set,&r)==NF_RULE_OK);
+    }
+    nf_ipfw_plan p={0};
+    assert(nf_ipfw_plan_build(&set,&p)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&p,1,NULL)==0);
+    assert(p.count==2051u);
+    assert(p.rules[0].rule_number==NF_IPFW_RULE_BASE);
+    for(size_t i=0;i<2048u;++i){
+        const nf_ipfw_plan_rule *q=&p.rules[i+1u];
+        assert(q->rule_number==NF_IPFW_DYNAMIC_BASE+i);
+        assert(q->ops[2].value.cidr.address[2]==(uint8_t)(i>>8));
+        assert(q->ops[2].value.cidr.address[3]==(uint8_t)i);
+    }
+    assert(p.rules[p.count-2u].rule_number==NF_IPFW_RULE_MAX-1u);
+    assert(p.rules[p.count-1u].rule_number==NF_IPFW_RULE_MAX);
+    nf_ipfw_plan_free(&p);nf_rule_set_free(&set);
+}
+static void startup_dedup_distinguishes_action_and_prefix(void) {
+    nf_rule_set set;nf_rule_set_init(&set,NF_ACTION_DENY,NF_ACTION_ALLOW);
+    const char *rules[]={"deny,out,ipv4,any,*,*,8.0.0.0/24,*,*","allow,out,ipv4,any,*,*,8.0.0.0/24,*,*","deny,out,ipv4,any,*,*,8.0.0.0/32,*,*","deny,out,ipv4,any,*,*,8.0.0.0/24,*,*"};
+    for(size_t i=0;i<4;++i){
+        nf_filter_rule r;assert(nf_parse_rule_line(rules[i],&r)==NF_RULE_OK);
+        assert(nf_rule_set_add(&set,&r)==NF_RULE_OK);
+    }
+    nf_ipfw_plan p={0};
+    assert(nf_ipfw_plan_build(&set,&p)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&p,0,NULL)==0);
+    assert(p.count==5);
+    assert(p.rules[0].ops[3].value.action==NF_ACTION_DENY);
+    assert(p.rules[1].ops[3].value.action==NF_ACTION_ALLOW);
+    assert(p.rules[2].ops[2].value.cidr.prefix_length==32);
+    nf_ipfw_plan_free(&p);nf_rule_set_free(&set);
+}
 int main(void) {
+    startup_dedup_preserves_first_occurrence();
+    startup_dedup_distinguishes_action_and_prefix();
     preserves_order_and_appends_defaults();
     maximum_policy_stays_below_reserved_default_rule();
     puts("ipfw semantic plan tests: PASS");

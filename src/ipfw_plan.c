@@ -212,10 +212,67 @@ static int number_compare(const void *a,const void *b) {
     return (x->rule_number>y->rule_number)-(x->rule_number<y->rule_number);
 }
 static int dynamic_number(uint16_t n){return n>=NF_IPFW_DYNAMIC_BASE&&n<=NF_IPFW_DYNAMIC_END;}
+/* Hash exactly the fields used by same_body. A collision is always resolved
+ * by same_body; this preserves first occurrence and stable startup numbering. */
+static uint32_t hash_bytes(uint32_t h,const void *data,size_t len) {
+    const unsigned char *p=data;
+    for(size_t i=0;i<len;++i)h=(h^p[i])*UINT32_C(16777619);
+    return h;
+}
+static uint32_t body_hash(const nf_ipfw_plan_rule *r) {
+    uint32_t h=UINT32_C(2166136261);
+    h=hash_bytes(h,&r->op_count,sizeof(r->op_count));
+    h=hash_bytes(h,&r->is_default,sizeof(r->is_default));
+    for(size_t i=0;i<r->op_count;++i){
+        const nf_ipfw_plan_op *o=&r->ops[i];
+        h=hash_bytes(h,&o->opcode,sizeof(o->opcode));
+        switch(o->opcode){
+        case NF_IPFW_OP_DIRECTION:h=hash_bytes(h,&o->value.direction,sizeof(o->value.direction));break;
+        case NF_IPFW_OP_FAMILY:h=hash_bytes(h,&o->value.family,sizeof(o->value.family));break;
+        case NF_IPFW_OP_PROTOCOL:h=hash_bytes(h,&o->value.protocol,sizeof(o->value.protocol));break;
+        case NF_IPFW_OP_SOURCE:
+        case NF_IPFW_OP_DESTINATION:h=hash_bytes(h,&o->value.cidr,sizeof(o->value.cidr));break;
+        case NF_IPFW_OP_SOURCE_PORT:
+        case NF_IPFW_OP_DESTINATION_PORT:h=hash_bytes(h,&o->value.ports,sizeof(o->value.ports));break;
+        case NF_IPFW_OP_INTERFACE:h=hash_bytes(h,&o->value.interface_id,sizeof(o->value.interface_id));break;
+        case NF_IPFW_OP_ACTION:h=hash_bytes(h,&o->value.action,sizeof(o->value.action));break;
+        default:break;
+        }
+    }
+    return h;
+}
+static int pin_startup(nf_ipfw_plan *p,size_t n,nf_ipfw_plan_rule in,nf_ipfw_plan_rule out) {
+    size_t count=p->count-2u-n;
+    if(count>NF_IPFW_DYNAMIC_END-NF_IPFW_DYNAMIC_BASE+1u)return -1;
+    if(n&&p->rules[n-1].rule_number>=NF_IPFW_DYNAMIC_BASE)return -1;
+    for(size_t i=n;i<p->count-2u;++i)
+        if(!p->rules[i].op_count||p->rules[i].op_count>NF_IPFW_OPS_PER_RULE_MAX)return -1;
+    if(!count){p->rules[n]=in;p->rules[n+1u]=out;return 0;}
+    size_t slots=1;
+    while(slots<count*2u)slots*=2u;
+    size_t *index=calloc(slots,sizeof(*index));
+    if(!index)return -1;
+    size_t end=n;
+    for(size_t i=n;i<p->count-2u;++i){
+        nf_ipfw_plan_rule r=p->rules[i];
+        size_t slot=(size_t)body_hash(&r)&(slots-1u);
+        while(index[slot]&&!same_body(&r,&p->rules[index[slot]-1u]))
+            slot=(slot+1u)&(slots-1u);
+        if(index[slot])continue;
+        r.rule_number=(uint16_t)(NF_IPFW_DYNAMIC_BASE+end-n);
+        p->rules[end]=r;index[slot]=++end;
+    }
+    free(index);
+    p->rules[end++]=in;p->rules[end++]=out;p->count=end;
+    /* The static prefix is already ordered by nf_ipfw_plan_build; the
+     * generated suffix was assigned consecutive increasing IDs above. */
+    return 0;
+}
 int nf_ipfw_plan_pin_dynamic(nf_ipfw_plan *p,size_t n,const nf_ipfw_plan *old) {
-    if(!p||p->count<2||n>p->count-2)return -1;
+    if(!p||!p->rules||p->count<2||p->count>NF_RULE_MAX_ENTRIES+2u||n>p->count-2)return -1;
     nf_ipfw_plan_rule in=p->rules[p->count-2],out=p->rules[p->count-1];
     in.rule_number=NF_IPFW_RULE_MAX-1;out.rule_number=NF_IPFW_RULE_MAX;
+    if(!old)return pin_startup(p,n,in,out);
     if(old) {
         size_t old_static=0;
         while(old_static<old->count&&!dynamic_number(old->rules[old_static].rule_number)&&!old->rules[old_static].is_default)++old_static;
