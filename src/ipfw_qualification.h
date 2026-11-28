@@ -45,4 +45,7 @@ int nf_ipfw_qualification_allows_autoload(
     uint16_t firmware_major,
     uint16_t firmware_minor);
 
+int nf_ipfw_allows_manual_resident(uint16_t major,uint16_t minor);
+nf_filter_backend_caps nf_ipfw_manual_caps(void);
+
 #endif

@@ -14,6 +14,8 @@ typedef enum {
 
 typedef struct {
     int fd;
+    int original_enable[2];
+    uint8_t enable_present[2],enable_touched[2],live;
     nf_ipfw_qualification_profile qualification;
 } nf_ipfw_backend_ps5;
 
@@ -24,6 +26,8 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     uint16_t firmware_major,
     uint16_t firmware_minor);
 
+int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *);
+int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *);
 void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend);
 
 nf_ipfw_tx_backend nf_ipfw_backend_ps5_transaction_ops(

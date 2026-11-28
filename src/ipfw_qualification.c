@@ -68,3 +68,14 @@ int nf_ipfw_qualification_allows_autoload(
     return nf_ipfw_qualification_allows_runtime(profile,major,minor) &&
            (profile->capabilities&extra)==extra;
 }
+
+/* Explicitly requested manual active resident test, based on observed
+ * 13.60 read-only ABI. Never changes qualification or autoload evidence. */
+int nf_ipfw_allows_manual_resident(uint16_t major,uint16_t minor){
+    return major==13&&minor==60;
+}
+nf_filter_backend_caps nf_ipfw_manual_caps(void){
+    return (nf_filter_backend_caps){NF_FILTER_CAP_INBOUND|NF_FILTER_CAP_OUTBOUND|
+        NF_FILTER_CAP_IPV4|NF_FILTER_CAP_IPV6|NF_FILTER_CAP_PROTOCOL|NF_FILTER_CAP_PORTS|
+        NF_FILTER_CAP_PREFIX|NF_FILTER_CAP_ORDERED_RULES|NF_FILTER_CAP_DEFAULT_ALLOW|NF_FILTER_CAP_DEFAULT_DENY};
+}

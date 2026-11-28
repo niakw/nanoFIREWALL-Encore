@@ -426,7 +426,7 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
             nf_firewall_policy_free(&p);
             return NF_POLICY_FILE_MODE_LIST_MISMATCH;
         }
-        p.filters.default_in = NF_ACTION_DENY;
+        p.filters.default_in = NF_ACTION_ALLOW;
         p.filters.default_out = NF_ACTION_ALLOW;
         break;
 

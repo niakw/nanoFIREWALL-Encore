@@ -20,7 +20,8 @@ static void check_installed_lists(const char *global_path,const char *allow_path
     char *g=read_file(global_path,&gn),*a=read_file(allow_path,&an),*d=read_file(deny_path,&dn);
     nf_firewall_policy p; nf_firewall_policy_init(&p);
     assert(nf_policy_parse_split(g,gn,d,dn,&p)==NF_POLICY_FILE_OK);
-    assert(p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT && p.qualification_observe);
+    assert(p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT && !p.qualification_observe);
+    assert(p.filters.default_in==NF_ACTION_ALLOW && p.filters.default_out==NF_ACTION_ALLOW);
     assert(p.deny_domains.count>1000 && p.filters.rule_count==0);
     size_t dbn;char *db=read_file(deny_db,&dbn);
     assert(nf_domain_ip_apply(&p,db,dbn)==0);

@@ -3,6 +3,7 @@
 #include "ipfw_dump.h"
 #include "ipfw_request_ps5.h"
 #include "ipfw_verify_ps5.h"
+#include "runtime_log.h"
 
 #include <sys/socket.h>
 #include <sys/sysctl.h>
@@ -119,9 +120,45 @@ static int get_dump(nf_ipfw_backend_ps5 *backend,
     return -1;
 }
 
-static int global_enabled(void){
-    int value=0;size_t n=sizeof(value);
-    return sysctlbyname("net.inet.ip.fw.enable",&value,&n,NULL,0)==0&&n==sizeof(value)&&value==1;
+static const char *const enable_names[]={"net.inet.ip.fw.enable","net.inet6.ip6.fw.enable"};
+static int read_enable(unsigned i,int *value){
+    size_t n=sizeof(*value);errno=0;
+    return sysctlbyname(enable_names[i],value,&n,NULL,0)==0&&n==sizeof(*value)&&(*value==0||*value==1)?0:-1;
+}
+static int write_enable(unsigned i,int value){
+    int rc=sysctlbyname(enable_names[i],NULL,NULL,&value,sizeof(value)),e=errno,actual=-1;
+    int rd=read_enable(i,&actual);
+    nf_log_printf("[nanofirewall] ipfw-global name=%s requested=%d rc=%d errno=%d actual=%d\n",enable_names[i],value,rc,e,actual);
+    return rc==0&&rd==0&&actual==value?0:-1;
+}
+static int global_enabled(const nf_ipfw_backend_ps5 *b){
+    for(unsigned i=0;i<2;++i)if(b->enable_present[i]){
+        int v=-1;if(read_enable(i,&v)!=0||v!=1)return 0;
+    }
+    return b->enable_present[0];
+}
+int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *b){
+    int rc=0;
+    for(unsigned i=0;i<2;++i)if(b->enable_touched[i]){
+        int v=-1;
+        if(read_enable(i,&v)!=0||v!=b->original_enable[i]){
+            if(write_enable(i,b->original_enable[i])!=0){rc=-1;continue;}
+        }
+        b->enable_touched[i]=0;
+    }
+    if(rc==0)b->live=0;
+    return rc;
+}
+int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *b){
+    for(unsigned i=0;i<2;++i)if(b->enable_present[i]){
+        int v=-1;
+        if(read_enable(i,&v)!=0||v!=b->original_enable[i])goto fail;
+        if(v==0){b->enable_touched[i]=1;if(write_enable(i,1)!=0)goto fail;}
+    }
+    b->live=1;
+    if(global_enabled(b))return 0;
+fail:
+    (void)nf_ipfw_backend_ps5_deactivate(b);return -1;
 }
 static int tx_snapshot(void *opaque, nf_ipfw_tx_snapshot *snapshot) {
     nf_ipfw_backend_ps5 *backend = opaque;
@@ -150,7 +187,10 @@ static int execute_range_request(nf_ipfw_backend_ps5 *backend,
     if (!backend || backend->fd < 0 || !request || !request_size)
         return -1;
     size_t length = request_size;
-    return ctl3_get(backend->fd, request, &length);
+    unsigned opcode=((ip_fw3_opheader *)request)->opcode;
+    errno=0;int rc=ctl3_get(backend->fd,request,&length);
+    nf_log_printf("[nanofirewall] ipfw-control opcode=%u rc=%d errno=%d\n",opcode,rc,errno);
+    return rc;
 }
 
 static int tx_set_state(void *opaque,
@@ -176,33 +216,20 @@ static int tx_add_plan(void *opaque,
     if (!backend || !plan || plan->count == 0)
         return -1;
 
-    size_t capacity =
-        sizeof(ip_fw3_opheader) + sizeof(ipfw_obj_ctlv);
-    if (plan->count >
-        (NF_IPFW_REQUEST_MAX_BYTES - capacity) /
-        NF_IPFW_ENCODE_MAX_BYTES)
-        return -1;
-    capacity += plan->count * NF_IPFW_ENCODE_MAX_BYTES;
-
-    uint8_t *request = calloc(1, capacity);
-    if (!request)
-        return -1;
-
-    size_t request_size = 0;
-    nf_ipfw_request_result built =
-        nf_ipfw_build_add_plan_request_ps5(
-            plan, set, request, capacity, &request_size);
-    if (built != NF_IPFW_REQUEST_OK) {
-        memset(request, 0, capacity);
-        free(request);
-        return -1;
+    /* FreeBSD 11.4 XADD accepts one rule per request. The entire set
+     * remains disabled until full verification and atomic swap. */
+    uint8_t request[sizeof(ip_fw3_opheader)+sizeof(ipfw_obj_ctlv)+NF_IPFW_ENCODE_MAX_BYTES];
+    for(size_t i=0;i<plan->count;++i){
+        nf_ipfw_plan one={plan->rules+i,1,1};size_t n=0;
+        nf_ipfw_request_result built=nf_ipfw_build_add_plan_request_ps5(&one,set,request,sizeof(request),&n);
+        if(built!=NF_IPFW_REQUEST_OK){
+            nf_log_printf("[nanofirewall] xadd-encode rule=%u result=%s\n",plan->rules[i].rule_number,nf_ipfw_request_result_name(built));return -1;
+        }
+        errno=0;int rc=ctl3_get(backend->fd,request,&n);
+        if(rc!=0){nf_log_printf("[nanofirewall] xadd rule=%u index=%zu rc=%d errno=%d\n",plan->rules[i].rule_number,i,rc,errno);return -1;}
     }
-
-    size_t actual = request_size;
-    int rc = ctl3_get(backend->fd, request, &actual);
-    memset(request, 0, capacity);
-    free(request);
-    return rc;
+    nf_log_printf("[nanofirewall] xadd set=%u rules=%zu result=OK\n",set,plan->count);
+    return 0;
 }
 
 static int tx_swap_sets(void *opaque,
@@ -244,14 +271,17 @@ static int tx_verify_plan(void *opaque,
 
     nf_ipfw_verify_result verified =
         nf_ipfw_verify_plan_dump_ps5(&owner.dump, set, plan);
+    int enabled=(owner.dump.enabled_set_mask&((uint32_t)1u<<set))!=0;
     dump_owner_free(&owner);
-    return verified == NF_IPFW_VERIFY_OK && global_enabled() ? 1 : 0;
+    int ok=verified==NF_IPFW_VERIFY_OK&&enabled==(set==NF_IPFW_ACTIVE_SET)&&(!backend->live||global_enabled(backend));
+    if(!ok)nf_log_printf("[nanofirewall] ipfw-verify set=%u result=%s enabled=%d live=%d\n",set,nf_ipfw_verify_result_name(verified),enabled,backend->live);
+    return ok?1:0;
 }
 
 int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan *plan,
     uint64_t generation,nf_reject_tracker *tracker,nf_reject_emit emit,void *ctx,nf_reject_summary *summary) {
     dump_owner o;
-    if(get_dump(b,&o,1)!=0)return -1;
+    if(!b->live||!global_enabled(b)||get_dump(b,&o,1)!=0)return -1;
     int rc=-1;
     if((o.dump.enabled_set_mask&((uint32_t)1u<<NF_IPFW_ACTIVE_SET))&&
        nf_ipfw_verify_plan_dump_ps5(&o.dump,NF_IPFW_ACTIVE_SET,plan)==NF_IPFW_VERIFY_OK)
@@ -264,8 +294,9 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     uint16_t firmware_major,
     uint16_t firmware_minor) {
     if (!backend ||
-        !nf_ipfw_qualification_allows_runtime(
-            qualification, firmware_major, firmware_minor))
+        (!nf_ipfw_qualification_allows_runtime(
+            qualification, firmware_major, firmware_minor)&&
+         !nf_ipfw_allows_manual_resident(firmware_major,firmware_minor)))
         return NF_IPFW_BACKEND_UNQUALIFIED;
 
     memset(backend, 0, sizeof(*backend));
@@ -280,8 +311,24 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     }
 
     backend->fd = fd;
-    if(!global_enabled()) {nf_ipfw_backend_ps5_close(backend);return NF_IPFW_BACKEND_UNQUALIFIED;}
+    dump_owner initial;
+    if(get_dump(backend,&initial,0)!=0){nf_log_puts("[nanofirewall] baseline-dump=FAILED");goto refuse;}
+    int baseline=initial.dump.rule_count==1&&initial.dump.rules[0].set==RESVD_SET&&initial.dump.rules[0].rule_number==IPFW_DEFAULT_RULE;
+    dump_owner_free(&initial);
+    if(!baseline){nf_log_puts("[nanofirewall] baseline=foreign-rules-or-residual-rules; refusing");goto refuse;}
+    for(unsigned i=0;i<2;++i){
+        int v=-1;
+        if(read_enable(i,&v)!=0){
+            if(i==1&&errno==ENOENT){nf_log_puts("[nanofirewall] IPv6 separate enable sysctl absent; hook coverage unproven");continue;}
+            goto refuse;
+        }
+        backend->enable_present[i]=1;backend->original_enable[i]=v;
+        if(v!=0){nf_log_puts("[nanofirewall] baseline=already-enabled; refusing to modify existing firewall");goto refuse;}
+    }
+    nf_log_puts("[nanofirewall] baseline=OK default-rule-only, global-disabled");
     return NF_IPFW_BACKEND_OK;
+refuse:
+    nf_ipfw_backend_ps5_close(backend);return NF_IPFW_BACKEND_UNQUALIFIED;
 }
 
 void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend) {

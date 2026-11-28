@@ -124,7 +124,8 @@ static int publish_packet_status(app_context *app,
                                  uint64_t sequence) {
     nf_controller_state state = NF_STATE_DEGRADED;
     if (result == NF_PACKET_RUNTIME_OK &&
-        runtime->tx_session.state == NF_IPFW_TX_VERIFIED)
+        runtime->tx_session.state == NF_IPFW_TX_VERIFIED &&
+        nf_ipfw_qualification_allows_runtime(nf_ipfw_qualification_current(),13,60))
         state = NF_STATE_VERIFIED;
     else if (result == NF_PACKET_RUNTIME_RESTORED)
         state = NF_STATE_RESTORED;
@@ -140,7 +141,7 @@ static int publish_packet_status(app_context *app,
         return -1;
     }
 
-    printf("[nanofirewall] backend=ipfw state=%s runtime=%s generation=%llu sequence=%llu\n",
+    if(sequence==1||sequence%40==0||result!=NF_PACKET_RUNTIME_OK)printf("[nanofirewall] backend=ipfw state=%s runtime=%s generation=%llu sequence=%llu\n",
            nf_controller_state_name(state),
            nf_packet_runtime_result_name(result),
            (unsigned long long)runtime->tx_session.generation,
@@ -286,8 +287,8 @@ static int run_packet_runtime(
     const nf_ipfw_qualification_profile *qualification =
         nf_ipfw_qualification_current();
 
-    if (!nf_ipfw_qualification_allows_runtime(
-            qualification, firmware->major, firmware->minor)) {
+    int qualified=nf_ipfw_qualification_allows_runtime(qualification,firmware->major,firmware->minor);
+    if (!qualified && (!nf_ipfw_allows_manual_resident(firmware->major,firmware->minor)||policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)) {
         puts("[nanofirewall] ipfw=refused-unqualified-firmware-profile");
         return 11;
     }
@@ -307,7 +308,7 @@ static int run_packet_runtime(
     }
 
     nf_filter_backend_caps effective_caps =
-        qualification->filter_caps;
+        qualified?qualification->filter_caps:nf_ipfw_manual_caps();
 
     nf_ipfw_tx_backend tx =
         nf_ipfw_backend_ps5_transaction_ops(&backend);
@@ -348,23 +349,20 @@ static int run_packet_runtime(
     uint64_t sequence = 1;
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
+    if(result==NF_PACKET_RUNTIME_OK){
+        if(nf_ipfw_backend_ps5_activate(&backend)!=0)result=NF_PACKET_RUNTIME_APPLY_FAILED;
+        else {
+            printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK rules=%zu; packet effects pending hardware test\n",runtime.active_plan.count);
+            result=nf_packet_runtime_tick(&runtime,monotonic_ms());
+        }
+    }
     (void)publish_packet_status(app, result, &runtime, sequence++);
 
     if (result != NF_PACKET_RUNTIME_OK) {
         printf("[nanofirewall] packet-runtime-start=%s\n",
                nf_packet_runtime_result_name(result));
-        /*
-         * If the transaction touched managed sets, keep ownership until an
-         * explicit restore below. No silent fallback to route isolation.
-         */
-        if (!runtime.tx_session.owns_sets &&
-            !runtime.tx_session.recovery_compromised) {
-            if(worker_ready)pthread_mutex_destroy(&job.mutex);
-            if(update_ready)pthread_mutex_destroy(&update.mutex);
-            nf_packet_runtime_fini(&runtime);
-            nf_ipfw_backend_ps5_close(&backend);
-            return 15;
-        }
+        /* Stop on startup failure; disable hooks before removing rules. */
+        g_running=0;
     }
 
     if(policy->domain_database_loaded && !update_ready)
@@ -433,7 +431,8 @@ static int run_packet_runtime(
              * Stay resident: the kernel state may be ambiguous and the
              * process still owns the only recovery context.
              */
-            puts("[nanofirewall] packet-runtime=compromised-staying-resident");
+            puts("[nanofirewall] packet-runtime=compromised; restoring original state");
+            break;
         }
     }
 
@@ -445,7 +444,11 @@ static int run_packet_runtime(
         if(job.running)pthread_join(job.thread,NULL);
         pthread_mutex_destroy(&job.mutex);
     }
-    int exit_code = 0;
+    int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
+    if(nf_ipfw_backend_ps5_deactivate(&backend)!=0){
+        puts("[nanofirewall] ipfw-global-restore=FAILED; reboot required if recovery is not possible");
+        exit_code=16;
+    }
     nf_packet_runtime_result restored =
         nf_packet_runtime_restore(&runtime);
     if (restored != NF_PACKET_RUNTIME_RESTORED) {
@@ -607,7 +610,7 @@ int main(void) {
     printf("[nanofirewall] process-label=nanofirewall thread-name-rc=%ld errno=%d pid=%ld\n",
            name_rc,name_errno,(long)getpid());
     puts("nanoFirewall-Encore resident candidate");
-    puts("Current main remains mutation-locked until exact firmware qualification.");
+    puts("Manual active resident test; packet-effect qualification pending; no autoload.");
 
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
@@ -623,10 +626,7 @@ int main(void) {
     printf("[nanofirewall] configured_mode=%d qualification_observe=%u domains_allow=%zu domains_deny=%zu static_rules=%zu\n",
            (int)policy.runtime.mode, (unsigned)policy.qualification_observe,
            policy.allow_domains.count, policy.deny_domains.count, policy.filters.rule_count);
-    if (policy.qualification_observe) {
-        puts("[nanofirewall] explicit qualification override: OBSERVE ONLY; no filtering applied");
-        policy.runtime.mode = NF_MODE_OBSERVE;
-    }
+    /* Legacy observation override no longer gates configured policy. Explicit mode=observe remains diagnostic. */
     uint32_t raw_firmware = kernel_get_fw_version();
     nf_firmware_version firmware;
     if (nf_firmware_decode(raw_firmware, &firmware) != 0) {

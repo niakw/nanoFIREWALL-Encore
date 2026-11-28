@@ -266,7 +266,7 @@ jobs:
             sceNetInit sceNetTerm sceNetConfigRoutingStart sceNetConfigRoutingStop; do
             grep -Fq ".global $symbol" sdk/sce_stubs/libSceNet.c
           done
-      - name: Build probes and mutation-locked resident candidate
+      - name: Build probes and manual active resident candidate
         run: make clean all
       - name: Prove read-only ELFs have no linked network-mutator imports
         shell: bash
@@ -303,7 +303,7 @@ jobs:
           name: manual-disabled-set-control-probe-never-autoload
           path: nanofirewall-ipfw-control-probe-locked.elf
           if-no-files-found: error
-      - name: Package observe-mode hardware qualification candidate
+      - name: Package manual active resident candidate
         shell: bash
         run: |
           set -euo pipefail
@@ -318,13 +318,13 @@ jobs:
           grep -Fq '"hardware_qualified": false' "nanofirewall-hw-qualification-$GITHUB_SHA.zip.json"
       - uses: actions/upload-artifact@v7
         with:
-          name: observe-mode-hardware-qualification-candidate-not-for-autoload
+          name: active-resident-candidate-not-for-autoload
           path: |
             nanofirewall-hw-qualification-${{ github.sha }}.zip
             nanofirewall-hw-qualification-${{ github.sha }}.zip.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          name: mutation-locked-runtime-candidate-not-for-autoload
+          name: manual-active-runtime-candidate-not-for-autoload
           path: nanofirewall-runtime-candidate.elf
           if-no-files-found: error
