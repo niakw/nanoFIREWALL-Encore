@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling
+from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling, publisher_coverage, shared_ip_report
 from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
 class CoverageTests(unittest.TestCase):
     def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
@@ -57,6 +57,21 @@ class CoverageTests(unittest.TestCase):
         report=coverage(profile,data)
         self.assertGreater(report["unique_cidrs"],report["effective_cidrs"])
         self.assertEqual([str(x) for x in effective_cidrs(profile,data)],["8.8.8.0/24"])
+
+    def test_publisher_coverage_and_shared_ip_detection(self):
+        groups=[{"id":"a","label":"A","selectors":["*.a.test"]},{"id":"b","label":"B","selectors":["*.b.test"]}]
+        deny=database([
+          {"domain":"one.a.test","addresses":[{"address":"8.8.8.8","resolvers":["a"]}]},
+          {"domain":"two.b.test","addresses":[{"address":"8.8.8.8","resolvers":["a"]}]},
+          {"domain":"only.a.test","addresses":[{"address":"9.9.9.9","resolvers":["a"]}]},
+        ],min_resolvers=1)
+        allow=database([{"domain":"ok.test","addresses":[{"address":"8.8.8.8","resolvers":["a","b"]}]}])
+        profile="[denylist]\\ndomain=*.a.test\\ndomain=*.b.test\\n"
+        report=publisher_coverage(profile,deny,groups,{"candidates":{"three.a.test":{}}},[])
+        self.assertEqual(report["a"]["observed_domains"],2)
+        shared=shared_ip_report(deny,allow,groups)
+        self.assertEqual(shared["cross_publisher_ip_count"],1)
+        self.assertEqual(shared["allow_deny_overlap_count"],1)
 
     def test_published_bytes_match_builder(self):
         for name,data in build().items():

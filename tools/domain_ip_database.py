@@ -88,6 +88,60 @@ def coverage(profile, data):
             "unique_cidrs":len({cidr for kind,name,cidr in rows}),
             "effective_cidrs":len(effective_cidrs(profile,data))}
 
+def _group_domains(rows,group):
+    import fnmatch
+    selectors=group.get("selectors",[])
+    return {name for kind,name,cidr in rows if kind=="dns" and any(fnmatch.fnmatchcase(name,s) for s in selectors)}
+
+def publisher_coverage(profile,data,groups,discovery=None,asn_sources=None):
+    import fnmatch
+    masks={line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=")}
+    rows=[line.split("\\t") for line in data.decode().splitlines()[1:] if line]
+    candidates=(discovery or {}).get("candidates",{})
+    out={}
+    for group in groups:
+        selectors=[s.lower() for s in group.get("selectors",[])]
+        active=[s for s in selectors if s in masks]
+        domains={name for kind,name,cidr in rows if kind=="dns" and any(fnmatch.fnmatchcase(name,s) for s in active)}
+        host_cidrs={cidr for kind,name,cidr in rows if kind=="dns" and name in domains}
+        provider_cidrs={cidr for kind,name,cidr in rows if kind=="provider" and name in active}
+        discovered={name for name in candidates if any(fnmatch.fnmatchcase(name,s) for s in active)}
+        discovered_with_ip=discovered & domains
+        asns=[]
+        for source in asn_sources or []:
+            if set(source.get("selectors",[])) & set(active):
+                asns.append({"asn":source.get("asn"),"holder":source.get("holder"),"prefixes":len(source.get("prefixes",[]))})
+        out[group["id"]]={"label":group.get("label",group["id"]),"configured_selectors":len(active),
+            "observed_domains":len(domains),"observed_host_cidrs":len(host_cidrs),
+            "provider_cidrs":len(provider_cidrs),"discovered_candidates":len(discovered),
+            "discovered_with_ip":len(discovered_with_ip),
+            "discovery_coverage_pct":round(100.0*len(discovered_with_ip)/len(discovered),2) if discovered else None,
+            "authoritative_asns":asns}
+    return out
+
+def shared_ip_report(deny_data,allow_data,groups,limit=1000):
+    import fnmatch
+    def dns_rows(data):
+        return [(name,cidr) for kind,name,cidr in (line.split("\\t") for line in data.decode().splitlines()[1:] if line) if kind=="dns"]
+    reverse={}
+    for name,cidr in dns_rows(deny_data):reverse.setdefault(cidr,set()).add(name)
+    domain_groups={}
+    for cidr,names in reverse.items():
+        gs=set()
+        for name in names:
+            for group in groups:
+                if any(fnmatch.fnmatchcase(name,s) for s in group.get("selectors",[])):gs.add(group["id"])
+        domain_groups[cidr]=gs
+    shared=[{"cidr":cidr,"domains":sorted(names),"groups":sorted(domain_groups[cidr])}
+            for cidr,names in reverse.items() if len(names)>1]
+    cross=[x for x in shared if len(x["groups"])>1]
+    allow={cidr for name,cidr in dns_rows(allow_data)}
+    overlap=sorted(allow & set(reverse))
+    return {"shared_domain_ip_count":len(shared),"cross_publisher_ip_count":len(cross),
+            "allow_deny_overlap_count":len(overlap),"shared_domain_ips":sorted(shared,key=lambda x:x["cidr"])[:limit],
+            "cross_publisher_ips":sorted(cross,key=lambda x:x["cidr"])[:limit],"allow_deny_overlap":overlap[:limit],
+            "truncated":len(shared)>limit or len(cross)>limit or len(overlap)>limit}
+
 def main():
     files = build()
     reports = {}

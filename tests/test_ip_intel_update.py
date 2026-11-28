@@ -70,12 +70,20 @@ domain=api.playstation.com
         import json, ipaddress
         cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
         subnets=cfg["dns_observation"]["ecs_client_subnets"]
-        self.assertGreaterEqual(len(subnets), 4)
+        self.assertGreaterEqual(len(subnets), 10)
         for value in subnets:
             net=ipaddress.ip_network(value, strict=True)
             self.assertEqual(net.version,4)
             self.assertEqual(net.prefixlen,24)
             self.assertTrue(net.is_global)
+
+    def test_discovery_budget_and_ecs_are_expanded(self):
+        import json
+        cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
+        d=cfg["dns_observation"]["passive_discovery"]
+        self.assertGreaterEqual(d["new_dns_budget"],512)
+        self.assertGreaterEqual(d["rotating_queries"],24)
+        self.assertGreaterEqual(len(cfg.get("publisher_groups",[])),10)
 
     def test_consensus_preseed_has_hard_ceiling(self):
         observed = [{"domain": "x", "addresses": [

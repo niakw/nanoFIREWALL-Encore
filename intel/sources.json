@@ -146,6 +146,93 @@
         "*.epicgames.com",
         "*.epicgames.dev"
       ]
+    },
+    {
+      "asn": 17685,
+      "holder_any": [
+        "SQUARE ENIX"
+      ],
+      "required": false,
+      "selectors": [
+        "*.square-enix.com",
+        "*.square-enix.net",
+        "*.finalfantasy.com",
+        "*.finalfantasyxiv.com"
+      ]
+    },
+    {
+      "asn": 23784,
+      "holder_any": [
+        "SQUARE ENIX"
+      ],
+      "required": false,
+      "selectors": [
+        "*.square-enix.com",
+        "*.square-enix.net",
+        "*.finalfantasy.com",
+        "*.finalfantasyxiv.com"
+      ]
+    },
+    {
+      "asn": 41415,
+      "holder_any": [
+        "Square Enix Limited"
+      ],
+      "required": false,
+      "selectors": [
+        "*.square-enix.com",
+        "*.square-enix-games.com"
+      ]
+    },
+    {
+      "asn": 46555,
+      "holder_any": [
+        "TAKE-TWO INTERACTIVE"
+      ],
+      "required": false,
+      "selectors": [
+        "*.take2games.com",
+        "*.rockstargames.com",
+        "*.rockstarservices.com",
+        "*.rsgameservices.com"
+      ]
+    },
+    {
+      "asn": 54107,
+      "holder_any": [
+        "TAKE-TWO INTERACTIVE"
+      ],
+      "required": false,
+      "selectors": [
+        "*.take2games.com",
+        "*.rockstargames.com",
+        "*.rockstarservices.com",
+        "*.rsgameservices.com"
+      ]
+    },
+    {
+      "asn": 202021,
+      "holder_any": [
+        "Take-Two Interactive"
+      ],
+      "required": false,
+      "selectors": [
+        "*.take2games.com",
+        "*.rockstargames.com",
+        "*.rockstarservices.com",
+        "*.rsgameservices.com"
+      ]
+    },
+    {
+      "asn": 207421,
+      "holder_any": [
+        "BANDAI NAMCO HOLDINGS EUROPE"
+      ],
+      "required": false,
+      "selectors": [
+        "*.bandainamcoent.eu",
+        "*.bandainamcoent.com"
+      ]
     }
   ],
   "dns_observation": {
@@ -213,14 +300,20 @@
         "*sony*",
         "*nintendo*"
       ],
-      "rotating_queries": 6,
-      "new_dns_budget": 96
+      "rotating_queries": 24,
+      "new_dns_budget": 512
     },
     "ecs_client_subnets": [
       "90.14.0.0/24",
       "82.64.0.0/24",
       "77.128.0.0/24",
-      "89.80.0.0/24"
+      "89.80.0.0/24",
+      "84.128.88.0/24",
+      "71.201.164.0/24",
+      "86.140.5.0/24",
+      "221.158.147.0/24",
+      "210.186.203.0/24",
+      "123.123.111.0/24"
     ]
   },
   "safety": {
@@ -243,5 +336,190 @@
     "raw.githubusercontent.com",
     "avatars.githubusercontent.com"
   ],
-  "allow_min_consensus_domains": 4
+  "allow_min_consensus_domains": 4,
+  "publisher_groups": [
+    {
+      "id": "sony-playstation",
+      "label": "Sony / PlayStation",
+      "selectors": [
+        "playstation.com",
+        "*.playstation.com",
+        "*playstation*",
+        "*sony*",
+        "*psn*",
+        "sie.com",
+        "*.sie.com"
+      ]
+    },
+    {
+      "id": "valve-steam",
+      "label": "Valve / Steam",
+      "selectors": [
+        "steampowered.com",
+        "*.steampowered.com",
+        "steamcommunity.com",
+        "*.steamcommunity.com",
+        "valvesoftware.com",
+        "*.valvesoftware.com"
+      ]
+    },
+    {
+      "id": "riot",
+      "label": "Riot Games",
+      "selectors": [
+        "riotgames.com",
+        "*.riotgames.com",
+        "riotgames.net",
+        "*.riotgames.net",
+        "riotcdn.net",
+        "*.riotcdn.net"
+      ]
+    },
+    {
+      "id": "blizzard",
+      "label": "Blizzard / Battle.net",
+      "selectors": [
+        "blizzard.com",
+        "*.blizzard.com",
+        "battle.net",
+        "*.battle.net"
+      ]
+    },
+    {
+      "id": "nintendo",
+      "label": "Nintendo",
+      "selectors": [
+        "*nintendo*",
+        "*nintendowifi*"
+      ]
+    },
+    {
+      "id": "ea",
+      "label": "Electronic Arts",
+      "selectors": [
+        "ea.com",
+        "*.ea.com",
+        "easports.com",
+        "*.easports.com",
+        "origin.com",
+        "*.origin.com"
+      ]
+    },
+    {
+      "id": "epic",
+      "label": "Epic Games",
+      "selectors": [
+        "epicgames.com",
+        "*.epicgames.com",
+        "epicgames.dev",
+        "*.epicgames.dev",
+        "fortnite.com",
+        "*.fortnite.com"
+      ]
+    },
+    {
+      "id": "take-two",
+      "label": "Take-Two / Rockstar",
+      "selectors": [
+        "take2games.com",
+        "*.take2games.com",
+        "rockstargames.com",
+        "*.rockstargames.com",
+        "rockstarservices.com",
+        "*.rockstarservices.com",
+        "rsgameservices.com",
+        "*.rsgameservices.com"
+      ]
+    },
+    {
+      "id": "square-enix",
+      "label": "Square Enix",
+      "selectors": [
+        "square-enix.com",
+        "*.square-enix.com",
+        "square-enix.net",
+        "*.square-enix.net",
+        "square-enix-games.com",
+        "*.square-enix-games.com",
+        "finalfantasy.com",
+        "*.finalfantasy.com",
+        "finalfantasyxiv.com",
+        "*.finalfantasyxiv.com"
+      ]
+    },
+    {
+      "id": "bandai-namco",
+      "label": "Bandai Namco",
+      "selectors": [
+        "bandainamcoent.com",
+        "*.bandainamcoent.com",
+        "bandainamcoent.eu",
+        "*.bandainamcoent.eu",
+        "bandainamco.co.jp",
+        "*.bandainamco.co.jp"
+      ]
+    },
+    {
+      "id": "ubisoft",
+      "label": "Ubisoft",
+      "selectors": [
+        "ubisoft.com",
+        "*.ubisoft.com",
+        "ubisoftconnect.com",
+        "*.ubisoftconnect.com",
+        "ubi.com",
+        "*.ubi.com"
+      ]
+    },
+    {
+      "id": "capcom",
+      "label": "Capcom",
+      "selectors": [
+        "capcom.com",
+        "*.capcom.com",
+        "capcom.co.jp",
+        "*.capcom.co.jp",
+        "capcom-games.com",
+        "*.capcom-games.com"
+      ]
+    },
+    {
+      "id": "sega",
+      "label": "SEGA",
+      "selectors": [
+        "sega.com",
+        "*.sega.com",
+        "sega.co.jp",
+        "*.sega.co.jp",
+        "sega.net",
+        "*.sega.net"
+      ]
+    },
+    {
+      "id": "konami",
+      "label": "Konami",
+      "selectors": [
+        "konami.com",
+        "*.konami.com",
+        "konami.net",
+        "*.konami.net",
+        "konami.co.jp",
+        "*.konami.co.jp"
+      ]
+    },
+    {
+      "id": "xbox",
+      "label": "Xbox / Microsoft Gaming",
+      "selectors": [
+        "xbox.com",
+        "*.xbox.com",
+        "xboxlive.com",
+        "*.xboxlive.com",
+        "*xboxlive*",
+        "xboxservices.com",
+        "*.xboxservices.com",
+        "*xboxservices*"
+      ]
+    }
+  ]
 }

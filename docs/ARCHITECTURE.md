@@ -68,3 +68,7 @@ Shared CDN IPs may cause collateral denies or overbroad allows; IP filtering can
 
 ### Routing-domain separation
 Packet IPFW scope uses current-context PF_ROUTE and verified interface-address evidence. It does not assert a complete FIB inventory; the route-removal backend still requires a known single FIB. Unknown net.fibs does not by itself prevent IPFW scope preparation. Actual hook coverage and policy enforcement remain hardware qualification requirements.
+
+## IP intelligence observability
+
+The weekly pipeline now emits `publisher-coverage.json` and `shared-ip-report.json`. Publisher coverage measures configured selectors, concrete domains with IP evidence, host CIDRs, provider CIDRs, discovery backlog coverage and verified authoritative ASNs. Shared-IP analysis identifies addresses reused by multiple known domains, addresses spanning multiple publisher groups, and overlap between allow and deny DNS observations. These reports are evidence and do not automatically widen an ASN or CDN range. Wildcard discovery now processes a larger bounded weekly DNS budget and more rotating certificate queries, while ECS collection samples additional geographic client subnets. Dedicated publisher ASNs are still admitted only through explicit holder validation; shared hosting ASNs are not promoted merely because they serve a matching hostname.
