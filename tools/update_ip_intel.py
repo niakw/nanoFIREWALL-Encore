@@ -266,10 +266,20 @@ def main() -> None:
         int(safety["max_consensus_observed_ips"]))
 
     allow_profile = Path("profiles/block-internet-except-basic-web.ini").read_text(encoding="utf-8")
-    allow_domains = parse_exact_domains(allow_profile, int(dns_cfg["max_exact_domains"]))
+    import fnmatch
+    allow_patterns = [line.split("=",1)[1].strip().lower()
+                      for line in allow_profile.splitlines()
+                      if line.strip().startswith("domain=")]
+    allow_domains = sorted(set(parse_exact_domains(allow_profile, int(dns_cfg["max_exact_domains"]))) |
+                           {name for name in cfg.get("allow_seed_hostnames", [])
+                            if any(fnmatch.fnmatchcase(name, pattern) for pattern in allow_patterns)})
     allow_results = collect_dns(allow_domains, dns_cfg)
-    if len(allow_results) < len(allow_domains):
-        raise ValueError("incomplete allowlist DNS collection; retain previous dataset")
+    usable = {entry["domain"] for entry in allow_results
+              if any(len(set(answer["resolvers"])) >= 2 for answer in entry["addresses"])}
+    missing = sorted(set(allow_domains)-usable)
+    print(f"allow DNS consensus: {len(usable)}/{len(allow_domains)}; missing={missing}")
+    if len(usable) < int(cfg.get("allow_min_consensus_domains", 4)):
+        raise ValueError("insufficient allow DNS consensus; retain previous dataset")
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     generated.mkdir(parents=True, exist_ok=True)
 
@@ -288,7 +298,7 @@ def main() -> None:
         "observations": dns_results
     })
 
-    write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results})
+    write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results,"missing_consensus":missing,"domains_considered":len(allow_domains)})
 
     prefix_text = (
         "# AUTO-GENERATED. Enforceable only because each prefix is originated "

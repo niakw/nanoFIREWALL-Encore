@@ -65,5 +65,19 @@
     "max_generated_profile_bytes": 262144,
     "max_consensus_observed_ips": 2048,
     "max_preseed_profile_bytes": 262144
-  }
+  },
+  "allow_seed_hostnames": [
+    "www.google.com",
+    "accounts.google.com",
+    "www.gstatic.com",
+    "www.bing.com",
+    "www.duckduckgo.com",
+    "www.wikipedia.org",
+    "en.wikipedia.org",
+    "fr.wikipedia.org",
+    "api.github.com",
+    "raw.githubusercontent.com",
+    "avatars.githubusercontent.com"
+  ],
+  "allow_min_consensus_domains": 4
 }
