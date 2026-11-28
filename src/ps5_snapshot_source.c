@@ -51,6 +51,8 @@ static nf_route_wire_layout native_layout(void) {
         .ipv4_addr_offset = offsetof(struct sockaddr_in, sin_addr),
         .ipv6_addr_offset = offsetof(struct sockaddr_in6, sin6_addr),
         .rtf_host = RTF_HOST,
+        .rtf_lldata = RTF_LLDATA,
+        .af_link = AF_LINK,
     };
     return layout;
 }
@@ -123,7 +125,12 @@ static int collect_family(nf_ps5_snapshot_source *source,
     }
     free(buffer);
 
-    if(diagnostic)nf_log_printf("[nanofirewall] route-probe family=%d mib=%d parse=%d routes=%zu\n",family,explicit_fib?7:6,(int)parsed,produced);
+    if(diagnostic){
+        size_t other=0;
+        if(parsed==NF_ROUTE_PARSE_OK)for(size_t i=0;i<produced;++i)
+            if(source->routes[*total+i].kind==NF_ROUTE_OTHER)++other;
+        nf_log_printf("[nanofirewall] route-probe family=%d mib=%d parse=%d routes=%zu untrusted_other=%zu\n",family,explicit_fib?7:6,(int)parsed,produced,other);
+    }
     if (parsed != NF_ROUTE_PARSE_OK)
         return -1;
     *total += produced;

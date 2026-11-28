@@ -28,6 +28,9 @@ typedef struct {
     size_t ipv4_addr_offset;
     size_t ipv6_addr_offset;
     uint32_t rtf_host;
+    /* Optional L2 neighbor classification, never trusted as a subnet. */
+    uint32_t rtf_lldata;
+    uint8_t af_link;
 } nf_route_wire_layout;
 
 /*

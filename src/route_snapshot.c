@@ -281,7 +281,17 @@ static nf_route_parse_result parse_internal(
         int is_default = all_zero_after_family(&dst) &&
                          (!netmask.data || all_zero_after_family(&netmask));
         nf_route_kind kind;
-        if (is_default)
+        /* RTF_LLDATA/LLINFO entries describe link-layer neighbors, not
+         * connected subnet routes. Preserve them as OTHER so strict route
+         * isolation still refuses ambiguous egress; never grant LAN scope.
+         * Restrict to the observed no-mask, AF_LINK, non-gateway form. */
+        int neighbor=layout->rtf_lldata && layout->af_link &&
+            (flags & layout->rtf_lldata) && !(flags & layout->rtf_gateway) &&
+            !netmask.data && gateway.data && gateway.logical_len>=8 &&
+            gateway.data[1]==layout->af_link && !is_default;
+        if (neighbor)
+            kind = NF_ROUTE_OTHER;
+        else if (is_default)
             kind = NF_ROUTE_DEFAULT;
         else if ((flags & layout->rtf_gateway) != 0)
             kind = NF_ROUTE_GATEWAY_SPECIFIC;

@@ -43,6 +43,8 @@ static nf_route_wire_layout layout(void) {
         .ipv4_addr_offset=4,
         .ipv6_addr_offset=8,
         .rtf_host=RTF_HOST_T,
+        .rtf_lldata=0x400,
+        .af_link=18,
     };
     return l;
 }
@@ -390,7 +392,29 @@ static void malformed_corpus_never_overruns(void) {
     }
 }
 
+static void sony_neighbor_records_are_not_connected_subnets(void) {
+    nf_route_wire_layout l=layout();
+    for(unsigned i=0;i<2;++i) {
+        uint8_t b[256]={0},ip[16]={0x20,1,0x0d,0xb8};
+        uint8_t family=i?AF6_T:AF4_T;
+        b[H_VERSION]=5;b[H_TYPE]=4;
+        uint16_t idx=3;memcpy(b+H_INDEX,&idx,2);
+        uint32_t flags=0x401,addrs=0x13;
+        memcpy(b+H_FLAGS,&flags,4);memcpy(b+H_ADDRS,&addrs,4);
+        size_t pos=H_SIZE+ip_sockaddr_write(b+H_SIZE,family,ip);
+        uint8_t link[54]={0};
+        pos+=sockaddr_write(b+pos,18,link,sizeof(link));
+        pos+=sockaddr_write(b+pos,18,link,sizeof(link));
+        uint16_t len=(uint16_t)pos;memcpy(b+H_MSG_LEN,&len,2);
+        nf_route route;nf_route_network_detail detail;size_t count=0;
+        assert(nf_parse_route_snapshot_detailed(b,pos,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_OK);
+        assert(count==1&&route.kind==NF_ROUTE_OTHER&&!route.trusted_lan&&!route.mutable_by_native_backend&&!detail.valid);
+        flags=1;memcpy(b+H_FLAGS,&flags,4);
+        assert(nf_parse_route_snapshot_detailed(b,pos,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_BAD_NETMASK);
+    }
+}
 int main(void) {
+    sony_neighbor_records_are_not_connected_subnets();
     classifies_without_auto_trusting_lan();
     link_layer_gateway_field_without_gateway_flag_stays_connected();
     gateway_specific_is_never_treated_as_default();

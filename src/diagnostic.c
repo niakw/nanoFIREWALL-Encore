@@ -154,6 +154,8 @@ static nf_route_wire_layout native_route_layout(void) {
         .ipv4_addr_offset = offsetof(struct sockaddr_in, sin_addr),
         .ipv6_addr_offset = offsetof(struct sockaddr_in6, sin6_addr),
         .rtf_host = RTF_HOST,
+        .rtf_lldata = RTF_LLDATA,
+        .af_link = AF_LINK,
     };
     return l;
 }
