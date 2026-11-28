@@ -89,7 +89,7 @@ domain=api.playstation.com
         import json,re
         cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
         header=(ROOT/"src"/"rule_engine.h").read_text()
-        match=re.search(r"NF_CIDR_TABLE_MAX_ENTRIES\\s+(\\d+)u",header)
+        match=re.search(r"NF_CIDR_TABLE_MAX_ENTRIES\s+(\d+)u",header)
         self.assertIsNotNone(match)
         self.assertEqual(cfg["safety"]["max_consensus_observed_ips"],int(match.group(1)))
 
