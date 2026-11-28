@@ -33,8 +33,16 @@ class MutationProbeSafetyTests(unittest.TestCase):
 
     def test_readonly_probes_remain_separate(self):
         workflow = (ROOT / ".github" / "workflows" / "diagnostic.yml").read_text()
-        self.assertIn("read-only-firmware-probes-not-for-autoload", workflow)
-        self.assertIn("manual-active-runtime-candidate-not-for-autoload", workflow)
+        # Probes are compiled and checked, but not offered as downloads.
+        self.assertIn("make clean all", workflow)
+        self.assertIn("Prove read-only ELFs have no linked network-mutator imports", workflow)
+        self.assertEqual(workflow.count("uses: actions/upload-artifact@"), 1)
+        upload = workflow.split("uses: actions/upload-artifact@", 1)[1]
+        self.assertIn("name: nanoFirewall-Encore", upload)
+        self.assertIn("path: install-tree/", upload)
+        self.assertNotIn(".zip", upload)
+        self.assertNotIn(".elf", upload)
+        self.assertIn('--stage-dir "install-tree"', workflow)
 
     def test_runtime_and_sony_constructor_both_gate_live_mutators(self):
         runtime = (ROOT / "src" / "runtime_main.c").read_text()

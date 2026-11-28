@@ -308,14 +308,6 @@ jobs:
             fi
           done
           ! strings nanofirewall-calibration.elf | grep -E 'sceNetConfig(Add|Del|Set|Flush|Down|Up|Clean)'
-      - uses: actions/upload-artifact@v7
-        with:
-          name: read-only-firmware-probes-not-for-autoload
-          path: |
-            nanofirewall-diagnostic.elf
-            nanofirewall-calibration.elf
-            nanofirewall-ipfw-probe.elf
-          if-no-files-found: error
       - name: Prove checked-in runtime qualification is locked
         run: |
           grep -Fq '.capabilities = 0' src/qualification_gate.c
@@ -327,11 +319,6 @@ jobs:
           grep -Fq '20261128u' src/ipfw_control_probe_profile.c
           grep -Fq 'br_ssl_client_reset(&s->ssl,NF_GITHUB_HOST,0)' src/native_https_ps5.c
           ! grep -Eq 'dlopen\\(|sceSslInit\\(|sceHttpInit\\(' src/native_https_ps5.c
-      - uses: actions/upload-artifact@v7
-        with:
-          name: manual-disabled-set-control-probe-never-autoload
-          path: nanofirewall-ipfw-control-probe-locked.elf
-          if-no-files-found: error
       - name: Package manual active resident candidate
         shell: bash
         run: |
@@ -342,18 +329,14 @@ jobs:
             --allowlist profiles/block-internet-except-basic-web.ini \
             --denylist profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini \
             --version "ci-$GITHUB_SHA" \
-            --output "nanofirewall-hw-qualification-$GITHUB_SHA.zip"
+            --output "nanofirewall-hw-qualification-$GITHUB_SHA.zip" \
+            --stage-dir "install-tree"
           grep -Fq '"candidate_only": true' "nanofirewall-hw-qualification-$GITHUB_SHA.zip.json"
           grep -Fq '"hardware_qualified": false' "nanofirewall-hw-qualification-$GITHUB_SHA.zip.json"
+      # GitHub wraps this directory in one download ZIP. Upload the verified
+      # installation tree, not the packager's internal ZIP or manifest.
       - uses: actions/upload-artifact@v7
         with:
-          name: active-resident-candidate-not-for-autoload
-          path: |
-            nanofirewall-hw-qualification-${{ github.sha }}.zip
-            nanofirewall-hw-qualification-${{ github.sha }}.zip.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: manual-active-runtime-candidate-not-for-autoload
-          path: nanofirewall-runtime-candidate.elf
+          name: nanoFirewall-Encore
+          path: install-tree/
           if-no-files-found: error

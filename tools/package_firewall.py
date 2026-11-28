@@ -87,7 +87,7 @@ def prepare_official_active(files):
             files["data/nanofirewall/"+mode+"-active.db"] = final_data
 
 def package(elf_path: str, ini_path: str, version: str, output: str,
-            allowlist: str, denylist: str):
+            allowlist: str, denylist: str, stage_dir: str | None = None):
     if not version or not version.strip():
         raise ValueError("explicit version required")
     elf = regular_bytes(elf_path, MAX_ELF)
@@ -105,6 +105,9 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     manifest = out.with_suffix(out.suffix + ".json")
     if out.exists() or manifest.exists():
         raise FileExistsError("refusing to overwrite candidate output")
+    stage = Path(stage_dir) if stage_dir is not None else None
+    if stage is not None and (stage.exists() or stage.is_symlink()):
+        raise FileExistsError("refusing to overwrite installation tree")
 
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -147,6 +150,19 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     with manifest.open("x", encoding="utf-8") as f:
         json.dump(report, f, indent=2, sort_keys=True)
         f.write("\n")
+    if stage is not None:
+        # Stage only the same verified installation members, never the ZIP,
+        # manifest, probes or arbitrary files from the runner.
+        stage.mkdir(parents=True, exist_ok=False)
+        for name, data in sorted(files.items()):
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as f:
+                f.write(data)
+        staged = {p.relative_to(stage).as_posix(): p.read_bytes()
+                  for p in stage.rglob("*") if p.is_file()}
+        if staged != files:
+            raise ValueError("installation tree byte/path mismatch")
     return report
 
 def main():
@@ -157,8 +173,9 @@ def main():
     parser.add_argument("--denylist", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--stage-dir", help="Optional verified flat installation tree for CI artifact upload")
     args = parser.parse_args()
-    package(args.elf, args.ini, args.version, args.output, args.allowlist, args.denylist)
+    package(args.elf, args.ini, args.version, args.output, args.allowlist, args.denylist, args.stage_dir)
 
 if __name__ == "__main__":
     main()

@@ -17,15 +17,20 @@ class FirewallPackageTests(unittest.TestCase):
             elf = root / "runtime.elf"
             ini = root / "nanofirewall.ini"
             out = root / "candidate.zip"
+            staged = root / "install-tree"
             elf.write_bytes(b"\x7fELF" + b"x" * 32)
             ini.write_text("[firewall]\nmode=observe\n", encoding="utf-8")
-            report = mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
+            report = mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"), stage_dir=str(staged))
             self.assertTrue(report["candidate_only"])
             self.assertFalse(report["hardware_qualified"])
             with zipfile.ZipFile(out) as z:
                 self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH, "data/nanofirewall/allow-ip.db", "data/nanofirewall/deny-ip.db",
                     "data/nanofirewall/allow-official-active.db", "data/nanofirewall/deny-official-active.db",
                     "data/nanofirewall/allow-active.db", "data/nanofirewall/deny-active.db"})
+                self.assertEqual({p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}, set(z.namelist()))
+                for name in z.namelist():
+                    self.assertEqual((staged/name).read_bytes(), z.read(name))
+                self.assertEqual({p.name for p in staged.iterdir()}, {"data"})
                 self.assertEqual(z.read(mod.ELF_PATH), elf.read_bytes())
                 self.assertEqual(z.read(mod.INI_PATH), ini.read_bytes())
                 self.assertIn(b"[allowlist]", z.read(mod.ALLOW_PATH))

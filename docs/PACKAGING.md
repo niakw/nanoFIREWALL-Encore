@@ -87,4 +87,8 @@ The archive must never:
 
 See [AUTOLOAD.md](AUTOLOAD.md). Production autoload is enabled by the user only after the standalone firewall is hardware-qualified.
 
-Domain-only installed sidecars are packaged with allow-ip.db and deny-ip.db. The packaged NFT1 files are valid only for an absent custom cache; an existing local custom cache changes the source identity and forces a local ACTIVE rebuild before startup. The base database is generated from the checked-in observations; no network fetch is performed by packaging. Local custom caches must not be overwritten by a future base update.
+Installed sidecars (domain-only denylist and domain/CIDR allowlist) are packaged with allow-ip.db and deny-ip.db. The packaged NFT1 files are valid only for an absent custom cache; an existing local custom cache changes the source identity and forces a local ACTIVE rebuild before startup. The base database is generated from the checked-in observations; no network fetch is performed by packaging. Local custom caches must not be overwritten by a future base update.
+
+## GitHub Actions download
+
+The Diagnostic build publishes exactly one installable artifact, `nanoFirewall-Encore`. GitHub itself creates the download ZIP from the verified `install-tree/` directory. Its root contains only `data/`, with the ten installation files listed above. No inner ZIP, checksum sidecar, standalone ELF, or probe archive is uploaded. The internal deterministic ZIP and manifest remain part of build validation and the standalone packaging CLI contract; probes are still compiled and checked. This remains a manual hardware-unqualified candidate, not a release.
