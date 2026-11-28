@@ -136,11 +136,3 @@ FreeBSD releng/11.4 `sys/netpfil/ipfw/ip_fw_table.c` registers `IP_FW_TABLE_XFIN
 ## Native IPFW verdict journal
 
 Debug mode probes read-only kern.msgbuf before staging, then enables textual IPFW logging only if verbose is read back as 1. O_LOG is inserted before the unchanged terminal action, with at most 128 messages per rule and 1024 per session. Rule verification tolerates only bounded mutable log_left. Original verbose is restored on close. Only new owned-rule Deny/Accept messages are copied; ring gaps are explicit. No BPF runtime dependency or unrelated kernel messages. Host is UNKNOWN unless separately proven. Hardware support remains unverified.
-
-## Monotonic live deny refresh
-
-The active compact table may receive a single atomic batch of newly resolved exact host prefixes while running, but only when the table action is DENY. The API rejects ALLOW tables, non-host prefixes, batches above the native software batch ceiling, disabled hooks, or unverified tables. Existing coverage is checked before insertion. After XADD the complete table is read back and one added host is verified through XFIND. A failed verification never removes the pre-existing deny policy; possible extra kernel rows are deny-only and disappear with the owned table on clean shutdown. This path cannot widen network access.
-
-## Priority CDN refresh
-
-For database-backed allow-internet-except, the resident resolves the generated priority seed list only after the static firewall is active. Up to eight bounded UDP resolver workers query A/AAAA through the configured fallback and produce public exact host prefixes only. The main thread waits at most seven seconds for the initial batch; if necessary it finishes in the background. Results are passed exclusively to the monotonic live-DENY table API. The ordered rule chain and default ALLOW remain unchanged. Shutdown signals stop resolver polls and the existing 500 ms worker-drain gate still applies.

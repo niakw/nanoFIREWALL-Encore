@@ -2,7 +2,7 @@ from pathlib import Path
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
 class StartupOnly(unittest.TestCase):
-    def test_resident_no_live_rebuild_or_access_expansion(self):
+    def test_resident_no_live_mutation(self):
         s=(ROOT/"src/runtime_main.c").read_text()
         packet=s.split("static int run_packet_runtime(",1)[1].split("static int run_observe_runtime(",1)[0]
         loop=packet.split("while (g_running)",1)[1].split("atomic_store_explicit(&worker_stop,1",1)[0]
@@ -12,8 +12,6 @@ class StartupOnly(unittest.TestCase):
         self.assertIn("nf_ps5_save_base",loop)
         self.assertIn("nf_ps5_save_custom",loop)
         self.assertIn("verified-saved-next-start",loop)
-        self.assertIn("nf_ipfw_backend_ps5_add_live_denies",packet)
-        self.assertNotIn("live-allow-add",packet)
         self.assertIn("sample_reject_counters(&backend,&runtime,&tracker)",packet)
         self.assertIn("counter_interval_ms=qualified?60000u:5000u",packet)
         self.assertIn("next_sample=monotonic_ms()+counter_interval_ms",packet)
@@ -28,8 +26,6 @@ class StartupOnly(unittest.TestCase):
         self.assertIn("!backend || backend->live || backend->fd < 0",s)
         self.assertIn("if(backend->live||set!=NF_IPFW_STAGING_SET)return -1;",s)
         self.assertNotIn("nf_ipfw_backend_ps5_apply_delta",s)
-        self.assertIn("nf_ipfw_backend_ps5_add_live_denies",s)
-        self.assertIn("b->table.action!=NF_ACTION_DENY",s)
         t=(ROOT/"src/packet_runtime.c").read_text().split("nf_packet_runtime_result nf_packet_runtime_tick(",1)[1].split("nf_dns_observation_result nf_packet_runtime_observe_dns(",1)[0]
         self.assertNotIn("build_effective(",t)
         self.assertNotIn("nf_ipfw_tx_apply(",t)

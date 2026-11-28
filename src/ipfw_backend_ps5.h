@@ -35,8 +35,6 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     uint16_t firmware_minor);
 
 int nf_ipfw_backend_ps5_enable_trace(nf_ipfw_backend_ps5 *);
-/* Monotonic live mutation: exact /32+/128 additions to an existing DENY table only. */
-int nf_ipfw_backend_ps5_add_live_denies(nf_ipfw_backend_ps5 *,const nf_cidr *,size_t,size_t *);
 int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *);
 int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *);
 void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend);

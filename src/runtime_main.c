@@ -27,7 +27,6 @@
 #define NF_BUILD_SHA "unknown"
 #endif
 #include "local_dns_ps5.h"
-#include "priority_domain_names.inc"
 #include "database_update.h"
 #include "native_https_ps5.h"
 #include <stdlib.h>
@@ -56,11 +55,9 @@ static volatile sig_atomic_t g_running = 1;
 static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
 #define NF_STOP_WORKER_WAIT_MS 500u
 #define NF_EXIT_WORKER_STALLED 18
-#define NF_PRIORITY_REFRESH_MAX 256u
-#define NF_PRIORITY_WORKERS 8u
 static int discovery_stopping(void *ctx) {
     (void)ctx;
-    return atomic_load_explicit(&worker_stop,memory_order_acquire)!=0 || !g_running;
+    return atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
 }
 
 static void on_signal(int signal_number) {
@@ -205,108 +202,6 @@ static int wait_worker_done(const atomic_int *done) {
         (void)nanosleep(&delay,NULL);
     }
     return atomic_load_explicit(done,memory_order_acquire);
-}
-
-typedef struct {
-    pthread_t threads[NF_PRIORITY_WORKERS];
-    size_t thread_count;
-    atomic_size_t cursor;
-    atomic_int remaining,done;
-    pthread_mutex_t lock;
-    int running,result;
-    nf_cidr entries[NF_PRIORITY_REFRESH_MAX];
-    size_t count,names_resolved;
-} priority_refresh_job;
-
-static int priority_append(priority_refresh_job *job,nf_rule_family family,const uint8_t address[16]) {
-    if(!job||!address||!nf_public_ip(family,address))return 0;
-    nf_cidr cidr={0};
-    cidr.family=family;
-    cidr.prefix_length=family==NF_RULE_AF_IPV4?32u:family==NF_RULE_AF_IPV6?128u:0u;
-    if(!cidr.prefix_length)return 0;
-    memcpy(cidr.address,address,family==NF_RULE_AF_IPV4?4u:16u);
-    pthread_mutex_lock(&job->lock);
-    for(size_t i=0;i<job->count;++i)
-        if(job->entries[i].family==cidr.family &&
-           job->entries[i].prefix_length==cidr.prefix_length &&
-           !memcmp(job->entries[i].address,cidr.address,16)) {
-            pthread_mutex_unlock(&job->lock);
-            return 0;
-        }
-    if(job->count>=NF_PRIORITY_REFRESH_MAX) {
-        job->result=-1;
-        pthread_mutex_unlock(&job->lock);
-        return -1;
-    }
-    job->entries[job->count++]=cidr;
-    pthread_mutex_unlock(&job->lock);
-    return 1;
-}
-
-static void *priority_refresh_worker(void *opaque) {
-    priority_refresh_job *job=opaque;
-    const size_t total=sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0]);
-    for(;;) {
-        size_t index=atomic_fetch_add_explicit(&job->cursor,1,memory_order_relaxed);
-        if(index>=total||discovery_stopping(NULL))break;
-        int resolved=0;
-        for(unsigned q=0;q<2u&&!discovery_stopping(NULL);++q) {
-            nf_dns_resolution r={0};
-            uint16_t type=q?28u:1u;
-            if(nf_ps5_local_dns_fallback(nf_priority_deny_names[index],type,&r,discovery_stopping,NULL)!=0)
-                continue;
-            for(size_t i=0;i<r.count;++i) {
-                if((type==1u&&r.families[i]!=NF_RULE_AF_IPV4) ||
-                   (type==28u&&r.families[i]!=NF_RULE_AF_IPV6))
-                    continue;
-                int added=priority_append(job,r.families[i],r.addresses[i]);
-                if(added<0)break;
-                if(added>0)resolved=1;
-            }
-        }
-        if(resolved) {
-            pthread_mutex_lock(&job->lock);
-            ++job->names_resolved;
-            pthread_mutex_unlock(&job->lock);
-        }
-    }
-    if(atomic_fetch_sub_explicit(&job->remaining,1,memory_order_acq_rel)==1)
-        atomic_store_explicit(&job->done,1,memory_order_release);
-    return NULL;
-}
-
-static int priority_refresh_start(priority_refresh_job *job) {
-    if(!job)return -1;
-    memset(job,0,sizeof(*job));
-    if(pthread_mutex_init(&job->lock,NULL)!=0)return -1;
-    atomic_init(&job->cursor,0);
-    atomic_init(&job->done,0);
-    const size_t total=sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0]);
-    size_t wanted=total<NF_PRIORITY_WORKERS?total:NF_PRIORITY_WORKERS;
-    atomic_init(&job->remaining,(int)wanted);
-    for(size_t i=0;i<wanted;++i) {
-        if(pthread_create(&job->threads[job->thread_count],NULL,priority_refresh_worker,job)==0)
-            ++job->thread_count;
-        else
-            atomic_fetch_sub_explicit(&job->remaining,1,memory_order_acq_rel);
-    }
-    if(!job->thread_count) {
-        pthread_mutex_destroy(&job->lock);
-        atomic_store(&job->done,1);
-        return -1;
-    }
-    job->running=1;
-    if(atomic_load(&job->remaining)==0)
-        atomic_store(&job->done,1);
-    return 0;
-}
-
-static void priority_refresh_join(priority_refresh_job *job) {
-    if(!job||!job->running)return;
-    for(size_t i=0;i<job->thread_count;++i)
-        pthread_join(job->threads[i],NULL);
-    job->running=0;
-    pthread_mutex_destroy(&job->lock);
 }
 
 typedef struct {
@@ -558,8 +453,6 @@ static int run_packet_runtime(
     }
     static discovery_job job;
     atomic_init(&job.done,0);
-    static priority_refresh_job priority;
-    memset(&priority,0,sizeof(priority));
     int worker_ready=custom_count!=0;
     static nf_domain_list notfound;
     if(worker_ready&&nf_ps5_load_notfound(policy->runtime.mode,&notfound)!=0){
@@ -599,34 +492,7 @@ static int run_packet_runtime(
                 printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
                        backend.enable_present[0]?"present":"absent",
                        backend.enable_present[1]?"present":"absent");
-                puts("[nanofirewall] policy=STARTUP_ONLY; ordered rules frozen; exact live DENY refresh allowed");
-                if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT &&
-                   policy->domain_database_loaded && backend.table.action==NF_ACTION_DENY) {
-                    const size_t priority_total=sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0]);
-                    if(priority_refresh_start(&priority)==0) {
-                        printf("[nanofirewall] priority-refresh=start names=%zu workers=%zu resolver=%s\n",
-                               priority_total,priority.thread_count,NF_LOCAL_DNS_FALLBACK);
-                        for(unsigned waited=0;
-                            waited<7000u && !atomic_load_explicit(&priority.done,memory_order_acquire) && g_running;
-                            waited+=25u) {
-                            struct timespec d={.tv_sec=0,.tv_nsec=25000000L};
-                            (void)nanosleep(&d,NULL);
-                        }
-                        if(atomic_load_explicit(&priority.done,memory_order_acquire)) {
-                            priority_refresh_join(&priority);
-                            size_t added=0;
-                            int refresh_rc=priority.result==0?
-                                nf_ipfw_backend_ps5_add_live_denies(&backend,priority.entries,priority.count,&added):-1;
-                            printf("[nanofirewall] priority-refresh=%s resolved-names=%zu discovered-ips=%zu added-denies=%zu\n",
-                                   refresh_rc==0?"OK":"PARTIAL_OR_FAILED",
-                                   priority.names_resolved,priority.count,added);
-                        } else {
-                            puts("[nanofirewall] priority-refresh=continuing-in-background");
-                        }
-                    } else {
-                        puts("[nanofirewall] priority-refresh=unavailable; static deny table retained");
-                    }
-                }
+                puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
                 /* Seed counter identities immediately after verified activation.
                  * Manual 13.60 qualification samples every 5 seconds so short
                  * packet-path tests are observable; a qualified production
@@ -671,16 +537,7 @@ static int run_packet_runtime(
             break;
 
         if (result==NF_PACKET_RUNTIME_OK) {
-            if(priority.running && atomic_load_explicit(&priority.done,memory_order_acquire)) {
-                priority_refresh_join(&priority);
-                size_t added=0;
-                int refresh_rc=priority.result==0?
-                    nf_ipfw_backend_ps5_add_live_denies(&backend,priority.entries,priority.count,&added):-1;
-                printf("[nanofirewall] priority-refresh=%s resolved-names=%zu discovered-ips=%zu added-denies=%zu\n",
-                       refresh_rc==0?"OK":"PARTIAL_OR_FAILED",
-                       priority.names_resolved,priority.count,added);
-            }
-            /* Custom cache remains next-start only; priority refresh above can only add exact DENY hosts live. */
+            /* Only next-start cache state changes here, never active_plan. */
             nf_dynamic_ipset_expire(&runtime.dynamic_ips,monotonic_ms());
             if(worker_ready){
                 int collected=discovery_collect(&job,&runtime,&notfound);
@@ -754,8 +611,7 @@ static int run_packet_runtime(
      * A stalled worker is an abnormal exit: retain the kernel state and let
      * process termination reclaim the worker and its resources. */
     if((job.running&&!wait_worker_done(&job.done)) ||
-       (update.running&&!wait_worker_done(&update.done)) ||
-       (priority.running&&!wait_worker_done(&priority.done))) {
+       (update.running&&!wait_worker_done(&update.done))) {
         puts("[nanofirewall] shutdown: worker deadline exceeded; retaining kernel rules/hooks; protection UNKNOWN");
         nf_ps5_status_remove(&app->status);
         nf_ipfw_backend_ps5_close(&backend);
@@ -763,7 +619,6 @@ static int run_packet_runtime(
         nf_log_close();
         _exit(NF_EXIT_WORKER_STALLED);
     }
-    if(priority.running)priority_refresh_join(&priority);
     if(update.running)pthread_join(update.thread,NULL);
     free(update.bytes);
     if(job.running)pthread_join(job.thread,NULL);
