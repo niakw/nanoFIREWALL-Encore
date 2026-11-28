@@ -12,7 +12,8 @@ static int companion_available(const nf_packet_runtime *runtime) {
 static nf_packet_runtime_result build_effective(
     nf_packet_runtime *runtime,
     uint64_t now_ms,
-    nf_ipfw_plan *plan) {
+    nf_ipfw_plan *plan,
+    int consume_prepared) {
     nf_packet_snapshot snapshot;
     memset(&snapshot,0,sizeof(snapshot));
     if (!runtime->ops.collect ||
@@ -25,33 +26,60 @@ static nf_packet_runtime_result build_effective(
         (runtime->policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT||
          runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
     if(compact){
-        nf_rule_set fixed;
-        nf_rule_set_init(&fixed,runtime->policy->filters.default_in,
-                         runtime->policy->filters.default_out);
+        int use_prepared=consume_prepared&&runtime->prepared_table_ready&&
+                         runtime->prepared_policy==runtime->policy;
+        nf_rule_set fixed={0};
         nf_cidr *entries=NULL;size_t count=0;nf_action action=NF_ACTION_DENY;
-        nf_materialize_result materialized=nf_materialize_policy_table(
-            runtime->policy,snapshot.routes,snapshot.details,snapshot.route_count,
-            &runtime->dynamic_ips,now_ms,&fixed,&entries,&count,&action);
+        nf_materialize_result materialized;
+        if(use_prepared){
+            materialized=nf_materialize_policy_fixed(
+                runtime->policy,snapshot.routes,snapshot.details,snapshot.route_count,&fixed);
+            entries=runtime->prepared_table;count=runtime->prepared_table_count;
+            action=runtime->prepared_table_action;
+        }else{
+            materialized=nf_materialize_policy_table(
+                runtime->policy,snapshot.routes,snapshot.details,snapshot.route_count,
+                &runtime->dynamic_ips,now_ms,&fixed,&entries,&count,&action);
+        }
         if(materialized!=NF_MATERIALIZE_OK){
-            nf_rule_set_free(&fixed);free(entries);
+            nf_rule_set_free(&fixed);
+            if(!use_prepared)free(entries);
             return NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
         }
         nf_filter_compile_result supported=nf_filter_policy_supported(&fixed,&runtime->effective_caps);
         if(supported==NF_FILTER_COMPILE_OK)
             supported=nf_filter_table_supported(entries,count,&runtime->effective_caps);
         if(supported!=NF_FILTER_COMPILE_OK){
-            nf_rule_set_free(&fixed);free(entries);
+            nf_rule_set_free(&fixed);
+            if(!use_prepared)free(entries);
             return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
         }
         size_t static_count=fixed.rule_count;
         nf_ipfw_plan_result built=nf_ipfw_plan_build(&fixed,plan);
         nf_rule_set_free(&fixed);
-        if(built!=NF_IPFW_PLAN_OK){free(entries);return NF_PACKET_RUNTIME_PLAN_FAILED;}
-        if(nf_ipfw_plan_pin_dynamic(plan,static_count,NULL)!=0){
-            free(entries);return NF_PACKET_RUNTIME_PLAN_FAILED;
+        if(built!=NF_IPFW_PLAN_OK){
+            if(!use_prepared)free(entries);
+            return NF_PACKET_RUNTIME_PLAN_FAILED;
         }
-        int table_rc=count?nf_ipfw_plan_set_table_canonical(plan,entries,count,NF_IPFW_DYNAMIC_BASE,action):0;
+        if(nf_ipfw_plan_pin_dynamic(plan,static_count,NULL)!=0){
+            if(!use_prepared)free(entries);
+            return NF_PACKET_RUNTIME_PLAN_FAILED;
+        }
+        int table_rc=0;
+        if(count){
+            if(use_prepared)
+                table_rc=nf_ipfw_plan_take_table_canonical(
+                    plan,&runtime->prepared_table,count,NF_IPFW_DYNAMIC_BASE,action);
+            else
+                table_rc=nf_ipfw_plan_take_table_canonical(
+                    plan,&entries,count,NF_IPFW_DYNAMIC_BASE,action);
+        }
         free(entries);
+        if(use_prepared&&table_rc==0){
+            free(runtime->prepared_table);runtime->prepared_table=NULL;
+            runtime->prepared_table_count=0;runtime->prepared_table_ready=0;
+            runtime->prepared_policy=NULL;
+        }
         return table_rc==0?NF_PACKET_RUNTIME_OK:NF_PACKET_RUNTIME_PLAN_FAILED;
     }
 
@@ -98,7 +126,7 @@ nf_packet_runtime_result nf_packet_runtime_preflight(nf_packet_runtime *runtime,
     const nf_firewall_policy *previous=runtime->policy;
     runtime->policy=policy;
     nf_ipfw_plan plan={0};
-    nf_packet_runtime_result rc=build_effective(runtime,now_ms,&plan);
+    nf_packet_runtime_result rc=build_effective(runtime,now_ms,&plan,0);
     runtime->policy=previous;
     nf_ipfw_plan_free(&plan);
     return rc;
@@ -156,7 +184,26 @@ void nf_packet_runtime_fini(nf_packet_runtime *runtime) {
         return;
     nf_dynamic_ipset_free(&runtime->dynamic_ips);
     nf_ipfw_plan_free(&runtime->active_plan);
+    free(runtime->prepared_table);
     memset(runtime,0,sizeof(*runtime));
+}
+
+int nf_packet_runtime_adopt_prepared_table(
+    nf_packet_runtime *runtime,nf_cidr **entries,size_t count,nf_action action) {
+    if(!runtime||!entries||runtime->started||runtime->prepared_table_ready||
+       !runtime->policy||!runtime->policy->domain_database_loaded||
+       (runtime->policy->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT&&
+        runtime->policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)||
+       action!=(runtime->policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT?
+                NF_ACTION_ALLOW:NF_ACTION_DENY)||
+       !nf_ipfw_plan_table_canonical(*entries,count))
+        return -1;
+    runtime->prepared_table=*entries;*entries=NULL;
+    runtime->prepared_table_count=count;
+    runtime->prepared_table_action=action;
+    runtime->prepared_policy=runtime->policy;
+    runtime->prepared_table_ready=1;
+    return 0;
 }
 
 nf_packet_runtime_result nf_packet_runtime_start(
@@ -174,7 +221,7 @@ nf_packet_runtime_result nf_packet_runtime_start(
     nf_ipfw_plan candidate;
     nf_ipfw_plan_init(&candidate);
     nf_packet_runtime_result built=
-        build_effective(runtime,now_ms,&candidate);
+        build_effective(runtime,now_ms,&candidate,1);
     if (built!=NF_PACKET_RUNTIME_OK) {
         nf_ipfw_plan_free(&candidate);
         return built;

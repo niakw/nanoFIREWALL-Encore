@@ -80,6 +80,9 @@ int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t coun
 /* Faster path for already canonical (strictly sorted unique) CIDRs. */
 int nf_ipfw_plan_set_table_canonical(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
                                      uint16_t lookup_number,nf_action action);
+int nf_ipfw_plan_table_canonical(const nf_cidr *entries,size_t count);
+int nf_ipfw_plan_take_table_canonical(nf_ipfw_plan *plan,nf_cidr **entries,size_t count,
+                                      uint16_t lookup_number,nf_action action);
 
 /* Pin the static prefix and defaults; reuse dynamic IDs by semantic equality.
  * Initial installation passes NULL for old. Later batches never change the

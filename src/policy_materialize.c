@@ -225,6 +225,38 @@ static size_t compact_cidr_table(nf_cidr *table,size_t count) {
     return out;
 }
 
+nf_materialize_result nf_materialize_policy_fixed(
+    const nf_firewall_policy *policy,
+    const nf_route *routes,
+    const nf_route_network_detail *details,
+    size_t route_count,
+    nf_rule_set *fixed) {
+    if(!policy||!fixed||(!routes&&route_count)||(!details&&route_count)||
+       !policy->domain_database_loaded||
+       (policy->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT&&
+        policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)||
+       policy->base_rule_start!=policy->filters.rule_count)
+        return NF_MATERIALIZE_BAD_INPUT;
+
+    nf_rule_set candidate;
+    nf_rule_set_init(&candidate,policy->filters.default_in,policy->filters.default_out);
+    for(size_t i=0;i<route_count;++i){
+        const nf_route *route=&routes[i];
+        int local=route->kind==NF_ROUTE_LOOPBACK||
+                  (route->kind==NF_ROUTE_CONNECTED&&route->trusted_lan&&route->local_scope_verified);
+        if(!local)continue;
+        nf_materialize_result result=add_local_pair(&candidate,route,&details[i]);
+        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);return result;}
+    }
+    if(policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT&&policy->allow_domains.count){
+        nf_materialize_result result=add_nanodns_upstream_rules(&candidate);
+        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);return result;}
+    }
+    nf_materialize_result result=add_policy_rules(&candidate,&policy->filters);
+    if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);return result;}
+    *fixed=candidate;return NF_MATERIALIZE_OK;
+}
+
 nf_materialize_result nf_materialize_policy_table(
     const nf_firewall_policy *policy,
     const nf_route *routes,
@@ -246,8 +278,11 @@ nf_materialize_result nf_materialize_policy_table(
        (dynamic_ips&&dynamic_ips->count&&(!dynamic_ips->items||dynamic_ips->count>NF_DYNAMIC_IP_MAX)))
         return NF_MATERIALIZE_BAD_INPUT;
 
-    nf_rule_set candidate;
-    nf_rule_set_init(&candidate,policy->filters.default_in,policy->filters.default_out);
+    nf_rule_set candidate={0};
+    nf_materialize_result fixed_result=nf_materialize_policy_fixed(
+        policy,routes,details,route_count,&candidate);
+    if(fixed_result!=NF_MATERIALIZE_OK)return fixed_result;
+
     nf_cidr *table=NULL;
     size_t used=0, dynamic_count=dynamic_ips?dynamic_ips->count:0;
     if(policy->base_cidr_count>SIZE_MAX-dynamic_count)goto bad;
@@ -255,25 +290,6 @@ nf_materialize_result nf_materialize_policy_table(
     if(capacity){
         table=calloc(capacity,sizeof(*table));
         if(!table)goto oom;
-    }
-
-    for(size_t i=0;i<route_count;++i){
-        const nf_route *route=&routes[i];
-        int local=route->kind==NF_ROUTE_LOOPBACK||
-                  (route->kind==NF_ROUTE_CONNECTED&&route->trusted_lan&&route->local_scope_verified);
-        if(!local)continue;
-        nf_materialize_result result=add_local_pair(&candidate,route,&details[i]);
-        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);free(table);return result;}
-    }
-
-    if(policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT&&policy->allow_domains.count){
-        nf_materialize_result result=add_nanodns_upstream_rules(&candidate);
-        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);free(table);return result;}
-    }
-
-    for(size_t i=0;i<policy->base_rule_start;++i){
-        nf_materialize_result result=add(&candidate,&policy->filters.rules[i]);
-        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);free(table);return result;}
     }
 
     for(size_t i=0;i<policy->base_cidr_count;++i){

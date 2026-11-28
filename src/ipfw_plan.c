@@ -57,19 +57,29 @@ static void table_install(nf_ipfw_plan *plan,nf_cidr *copy,size_t count,
     plan->table_count=count;plan->table_capacity=count;
     plan->table_lookup_number=lookup_number;plan->table_action=action;
 }
+int nf_ipfw_plan_table_canonical(const nf_cidr *entries,size_t count) {
+    if(count>NF_CIDR_TABLE_MAX_ENTRIES||(count&&!entries))return 0;
+    for(size_t i=0;i<count;++i)
+        if(!table_cidr_valid(&entries[i])||
+           (i&&table_cidr_order(&entries[i-1u],&entries[i])>=0))
+            return 0;
+    return 1;
+}
 int nf_ipfw_plan_set_table_canonical(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
                                      uint16_t lookup_number,nf_action action) {
-    if(!table_args_valid(plan,entries,count,lookup_number,action))return -1;
+    if(!table_args_valid(plan,entries,count,lookup_number,action)||
+       !nf_ipfw_plan_table_canonical(entries,count))return -1;
     nf_cidr *copy=count?calloc(count,sizeof(*copy)):NULL;
     if(count&&!copy)return -1;
-    for(size_t i=0;i<count;++i){
-        if(!table_cidr_valid(&entries[i])||
-           (i&&table_cidr_order(&entries[i-1u],&entries[i])>=0)){
-            free(copy);return -1;
-        }
-        copy[i]=entries[i];
-    }
+    if(count)memcpy(copy,entries,count*sizeof(*copy));
     table_install(plan,copy,count,lookup_number,action);return 0;
+}
+int nf_ipfw_plan_take_table_canonical(nf_ipfw_plan *plan,nf_cidr **entries,size_t count,
+                                      uint16_t lookup_number,nf_action action) {
+    if(!entries||!table_args_valid(plan,*entries,count,lookup_number,action)||
+       !nf_ipfw_plan_table_canonical(*entries,count))return -1;
+    nf_cidr *owned=*entries;*entries=NULL;
+    table_install(plan,owned,count,lookup_number,action);return 0;
 }
 int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
                            uint16_t lookup_number,nf_action action) {

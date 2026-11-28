@@ -45,6 +45,11 @@ typedef struct {
     nf_packet_runtime_ops ops;
     nf_dynamic_ipset dynamic_ips;
     nf_ipfw_plan active_plan;
+    nf_cidr *prepared_table;
+    size_t prepared_table_count;
+    nf_action prepared_table_action;
+    const nf_firewall_policy *prepared_policy;
+    uint8_t prepared_table_ready;
     uint8_t hardware_qualified;
     uint8_t started;
     uint64_t cycles;
@@ -59,7 +64,13 @@ int nf_packet_runtime_init(
     const nf_packet_runtime_ops *ops);
 
 void nf_packet_runtime_fini(nf_packet_runtime *runtime);
-/* Read-only plan preflight; never mutates native rules. */
+
+/* Takes ownership of an already canonical final table. Only valid before
+ * startup and only for the runtime's current database-backed policy. */
+int nf_packet_runtime_adopt_prepared_table(
+    nf_packet_runtime *,nf_cidr **entries,size_t count,nf_action action);
+
+/* Read-only plan preflight; never mutates native rules or consumes a prepared table. */
 nf_packet_runtime_result nf_packet_runtime_preflight(nf_packet_runtime *,const nf_firewall_policy *,uint64_t);
 
 nf_packet_runtime_result nf_packet_runtime_start(

@@ -204,7 +204,36 @@ static void large_plan_batches_preserve_static_rules_and_ids(void) {
     assert(nf_ipfw_plan_pin_dynamic(&changed,1500,&next)!=0);
     nf_ipfw_plan_free(&changed);nf_ipfw_plan_free(&next);nf_ipfw_plan_free(&batch);nf_ipfw_plan_free(&desired);nf_ipfw_plan_free(&old);nf_rule_set_free(&base);
 }
+static void prepared_database_table_is_consumed_without_rebuilding_dynamic_ips(void) {
+    fake f;fixture(&f);
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=official.example\ndomain=custom.example\n");
+    static const char db[]="# nanoFirewall domain-ip v1\ndns\tofficial.example\t8.8.8.8/32\n";
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0);p.domain_database_loaded=1;
+    nf_packet_runtime r=runtime(&f,&p,1);
+
+    nf_rule_family family=NF_RULE_AF_IPV4;
+    uint8_t observed[1][16]={{7,7,7,7}};
+    assert(nf_dynamic_ipset_replace(&r.dynamic_ips,1,1000,60,&family,observed,1)==NF_DYNAMIC_IP_OK);
+
+    nf_cidr *prepared=calloc(2,sizeof(*prepared));assert(prepared);
+    assert(nf_parse_cidr("8.8.8.8/32",&prepared[0])==NF_RULE_OK);
+    assert(nf_parse_cidr("9.9.9.9/32",&prepared[1])==NF_RULE_OK);
+    assert(nf_packet_runtime_adopt_prepared_table(&r,&prepared,2,NF_ACTION_DENY)==0);
+    assert(!prepared&&r.prepared_table_ready);
+    assert(nf_packet_runtime_preflight(&r,&p,1500)==NF_PACKET_RUNTIME_OK);
+    assert(r.prepared_table_ready&&r.prepared_table_count==2);
+    assert(nf_packet_runtime_start(&r,1500)==NF_PACKET_RUNTIME_OK);
+    assert(!r.prepared_table_ready&&r.active_plan.table_count==2);
+    assert(r.active_plan.table_entries[0].address[0]==8);
+    assert(r.active_plan.table_entries[1].address[0]==9);
+    for(size_t i=0;i<r.active_plan.table_count;++i)
+        assert(r.active_plan.table_entries[i].address[0]!=7);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
 int main(void){
+    prepared_database_table_is_consumed_without_rebuilding_dynamic_ips();
     large_plan_batches_preserve_static_rules_and_ids();
     database_policy_installs_before_any_companion_probe();
     unqualified_never_touches_backend();
