@@ -13,6 +13,11 @@ class StartupOnly(unittest.TestCase):
         self.assertIn("nf_ps5_save_custom",loop)
         self.assertIn("verified-saved-next-start",loop)
         self.assertIn("60000u",packet)
+        before_loop=packet.split("while (g_running)",1)[0]
+        self.assertIn("nf_ps5_load_or_prepare_active_table(",before_loop)
+        self.assertIn("nf_packet_runtime_adopt_prepared_table(",before_loop)
+        self.assertNotIn("nf_ps5_load_or_prepare_active_table(",loop)
+        self.assertNotIn("nf_packet_runtime_adopt_prepared_table(",loop)
     def test_backend_blocks_live_writes(self):
         s=(ROOT/"src/ipfw_backend_ps5.c").read_text()
         self.assertIn("!backend || backend->live || backend->fd < 0",s)

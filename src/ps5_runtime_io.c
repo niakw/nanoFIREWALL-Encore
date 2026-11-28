@@ -4,6 +4,8 @@
 #include "policy_split.h"
 #include "domain_ip_database.h"
 #include "active_base.h"
+#include "active_table.h"
+#include "policy_materialize.h"
 #include "custom_ip_cache.h"
 #include "runtime_log.h"
 
@@ -208,6 +210,112 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
 static const char *custom_path(nf_mode mode) {
     return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-custom-ip.db":
            mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-custom-ip.db":NULL;
+}
+static const char *final_active_path(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-active.db":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-active.db":NULL;
+}
+static int read_custom_source(const nf_firewall_policy *p,char **out,size_t *size,int *present) {
+    if(!p||!out||!size||!present)return -1;
+    *out=NULL;*size=0;*present=0;
+    if(!nf_policy_custom_count(p))return 0;
+    const char *path=custom_path(p->runtime.mode);struct stat st;
+    if(!path)return -1;
+    if(lstat(path,&st)!=0)return errno==ENOENT?0:-1;
+    if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+    if(read_policy_bytes(path,out,size)!=0)return -1;
+    *present=1;return 0;
+}
+static int save_final_active(const char *path,const char *data,size_t size) {
+    if(!path||!data||!size||size>NF_ACTIVE_TABLE_MAX||runtime_dir_is_safe()!=0)return -1;
+    struct stat st;
+    if(lstat(path,&st)==0){
+        if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+        char *old=NULL;size_t old_size=0;
+        if(read_policy_bytes(path,&old,&old_size)==0){
+            int same=old_size==size&&!memcmp(old,data,size);free(old);
+            if(same)return 0;
+        }
+    }else if(errno!=ENOENT)return -1;
+    char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.prepare.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp))return -1;
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    int rc=write_all(fd,(const uint8_t *)data,size);
+    if(!rc)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(!rc)rc=rename(tmp,path);
+    if(rc)unlink(tmp);
+    return rc;
+}
+static int custom_valid_until(const nf_firewall_policy *p,const nf_dynamic_ipset *set,
+                              uint64_t wall,uint64_t mono,uint64_t *until) {
+    if(!p||!set||!until)return -1;
+    uint64_t earliest=0;
+    for(size_t i=0;i<set->count;++i){
+        const nf_dynamic_ip *item=&set->items[i];
+        if(item->expires_at_ms<=mono||!nf_policy_custom_eligible(p,item->domain_index))continue;
+        uint64_t seconds=(item->expires_at_ms-mono)/1000u;
+        if(!seconds||UINT64_MAX-wall<seconds)return -1;
+        uint64_t expiry=wall+seconds;
+        if(!earliest||expiry<earliest)earliest=expiry;
+    }
+    *until=earliest;return 0;
+}
+int nf_ps5_load_or_prepare_active_table(
+    const nf_firewall_policy *p,uint64_t wall,uint64_t mono,
+    const nf_dynamic_ipset *custom,nf_cidr **entries,size_t *count,nf_action *action) {
+    if(!p||!custom||!entries||!count||!action||runtime_dir_is_safe()!=0||
+       !p->domain_database_loaded||
+       (p->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT&&
+        p->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT))
+        return -1;
+    *entries=NULL;*count=0;
+    const char *official_path=official_active_path(p->runtime.mode);
+    const char *active_path=final_active_path(p->runtime.mode);
+    struct stat st;
+    char *official=NULL,*custom_bytes=NULL,*ready=NULL;
+    size_t official_size=0,custom_size=0,ready_size=0;
+    int custom_present=0,rc=-1;
+    if(!official_path||!active_path||lstat(official_path,&st)!=0||
+       !S_ISREG(st.st_mode)||st.st_nlink!=1||
+       read_policy_bytes(official_path,&official,&official_size)!=0)
+        goto done;
+    if(read_custom_source(p,&custom_bytes,&custom_size,&custom_present)!=0)goto done;
+
+    if(lstat(active_path,&st)==0&&S_ISREG(st.st_mode)&&st.st_nlink==1&&
+       read_policy_bytes(active_path,&ready,&ready_size)==0&&
+       nf_active_table_decode(p->runtime.mode,official,official_size,
+            custom_bytes,custom_size,custom_present,wall,
+            ready,ready_size,entries,count,action)==0){
+        nf_log_printf("[nanofirewall] active-table=HIT entries=%zu; no merge or sort\n",*count);
+        rc=0;goto done;
+    }
+    free(ready);ready=NULL;
+
+    nf_rule_set fixed={0};nf_cidr *built=NULL;size_t built_count=0;
+    nf_action built_action=NF_ACTION_DENY;
+    nf_materialize_result materialized=nf_materialize_policy_table(
+        p,NULL,NULL,0,custom,mono,&fixed,&built,&built_count,&built_action);
+    nf_rule_set_free(&fixed);
+    if(materialized!=NF_MATERIALIZE_OK)goto done;
+    uint64_t valid_until=0;
+    if(custom_valid_until(p,custom,wall,mono,&valid_until)!=0){free(built);goto done;}
+    char *encoded=NULL;size_t encoded_size=0;
+    if(nf_active_table_encode(p->runtime.mode,official,official_size,
+          custom_bytes,custom_size,custom_present,wall,valid_until,
+          built,built_count,&encoded,&encoded_size)!=0){
+        free(built);goto done;
+    }
+    if(save_final_active(active_path,encoded,encoded_size)!=0){
+        free(encoded);free(built);goto done;
+    }
+    free(encoded);*entries=built;*count=built_count;*action=built_action;
+    nf_log_printf("[nanofirewall] active-table=PREPARED entries=%zu valid-until=%llu\n",
+                  built_count,(unsigned long long)valid_until);
+    rc=0;
+done:
+    free(official);free(custom_bytes);free(ready);return rc;
 }
 static const char *base_path(nf_mode mode) {
     return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-ip.db":

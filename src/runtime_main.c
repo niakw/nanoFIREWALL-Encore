@@ -354,10 +354,27 @@ static int run_packet_runtime(
     }
 
     size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
-    int custom_ok=custom_count &&
-        nf_ps5_load_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0;
+    uint64_t startup_wall=(uint64_t)time(NULL),startup_mono=monotonic_ms();
+    int custom_ok=!custom_count||
+        nf_ps5_load_custom(policy,startup_wall,startup_mono,&runtime.dynamic_ips)==0;
     if(policy->domain_database_loaded)
-        printf("[nanofirewall] custom-cache=%s eligible-domains=%zu entries=%zu\n",custom_count?(custom_ok?"loaded":"unavailable"):"disabled-no-custom-domains",custom_count,runtime.dynamic_ips.count);
+        printf("[nanofirewall] custom-cache=%s eligible-domains=%zu entries=%zu\n",
+               custom_count?(custom_ok?"loaded":"unavailable"):"disabled-no-custom-domains",
+               custom_count,runtime.dynamic_ips.count);
+    if(policy->domain_database_loaded&&custom_ok){
+        nf_cidr *prepared=NULL;size_t prepared_count=0;nf_action prepared_action=NF_ACTION_DENY;
+        if(nf_ps5_load_or_prepare_active_table(
+                policy,startup_wall,startup_mono,&runtime.dynamic_ips,
+                &prepared,&prepared_count,&prepared_action)==0){
+            if(nf_packet_runtime_adopt_prepared_table(
+                    &runtime,&prepared,prepared_count,prepared_action)!=0){
+                free(prepared);
+                puts("[nanofirewall] active-table=adopt-failed; compact in-memory fallback");
+            }
+        }else{
+            puts("[nanofirewall] active-table=unavailable; compact in-memory fallback");
+        }
+    }
     static discovery_job job;
     atomic_init(&job.done,0);
     int worker_ready=custom_count!=0;

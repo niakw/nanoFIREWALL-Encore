@@ -19,7 +19,12 @@ int main(void){
     assert(nf_active_table_decode(NF_MODE_ALLOW_INTERNET_EXCEPT,
         official,sizeof(official)-1,custom,sizeof(custom)-1,1,
         wall+100,data,size,&decoded,&count,&action)==0);
-    assert(count==2&&action==NF_ACTION_DENY&&!memcmp(entries,decoded,2*sizeof(nf_cidr)));
+    assert(count==2&&action==NF_ACTION_DENY);
+    for(size_t i=0;i<count;++i){
+        assert(entries[i].family==decoded[i].family);
+        assert(entries[i].prefix_length==decoded[i].prefix_length);
+        assert(!memcmp(entries[i].address,decoded[i].address,16));
+    }
     free(decoded);decoded=NULL;
     assert(nf_active_table_decode(NF_MODE_ALLOW_INTERNET_EXCEPT,
         official,sizeof(official)-1,"changed",7,1,
