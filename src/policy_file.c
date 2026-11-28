@@ -4,6 +4,29 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include "official_domain_names.inc"
+
+static int official_contains(const char *const *names,size_t count,const char *name) {
+    size_t lo=0,hi=count;
+    while(lo<hi){size_t mid=lo+(hi-lo)/2;int cmp=strcmp(names[mid],name);if(cmp<0)lo=mid+1;else hi=mid;}
+    return lo<count&&!strcmp(names[lo],name);
+}
+int nf_policy_custom_eligible(const nf_firewall_policy *p,size_t index) {
+    if(!p)return 0;
+    const nf_domain_list *list;
+    const char *const *official;size_t count;
+    if(p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT){list=&p->deny_domains;official=official_deny_names;count=sizeof(official_deny_names)/sizeof(*official_deny_names);}
+    else if(p->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT){list=&p->allow_domains;official=official_allow_names;count=sizeof(official_allow_names)/sizeof(*official_allow_names);}
+    else return 0;
+    if(index>=list->count)return 0;
+    const char *name=list->items[index];
+    return !strchr(name,'*')&&!official_contains(official,count,name)&&!nf_domain_list_match(&p->base_dns_names,name,NULL);
+}
+size_t nf_policy_custom_count(const nf_firewall_policy *p) {
+    if(!p)return 0;
+    size_t n=p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?p->deny_domains.count:p->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT?p->allow_domains.count:0;
+    size_t count=0;for(size_t i=0;i<n;++i)if(nf_policy_custom_eligible(p,i))++count;return count;
+}
 
 enum {
     SECTION_NONE=0,

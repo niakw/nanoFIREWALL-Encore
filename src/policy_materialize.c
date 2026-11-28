@@ -107,14 +107,15 @@ static nf_materialize_result add_dynamic_ips(
     nf_rule_set *set,
     const nf_dynamic_ipset *dynamic_ips,
     uint64_t now_ms,
-    nf_action action) {
+    nf_action action,const nf_firewall_policy *policy) {
     if (!dynamic_ips)
         return NF_MATERIALIZE_OK;
 
     const size_t start=set->rule_count;
     for (size_t i = 0; i < dynamic_ips->count; ++i) {
         const nf_dynamic_ip *item = &dynamic_ips->items[i];
-        if (item->expires_at_ms <= now_ms)
+        if (item->expires_at_ms <= now_ms ||
+            (policy->domain_database_loaded&&!nf_policy_custom_eligible(policy,item->domain_index)))
             continue;
 
         nf_filter_rule rule;
@@ -224,7 +225,7 @@ nf_materialize_result nf_materialize_policy_split(
             policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ?
             NF_ACTION_ALLOW : NF_ACTION_DENY;
         result = add_dynamic_ips(&candidate, dynamic_ips, now_ms,
-                                 dynamic_action);
+                                 dynamic_action,policy);
         if (result != NF_MATERIALIZE_OK) {
             nf_rule_set_free(&candidate);
             return result;

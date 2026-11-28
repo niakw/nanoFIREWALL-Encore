@@ -26,12 +26,14 @@ static void check_installed_lists(const char *global_path,const char *allow_path
     size_t dbn;char *db=read_file(deny_db,&dbn);
     assert(nf_domain_ip_apply(&p,db,dbn)==0);
     assert(p.filters.rule_count>100);
+    assert(nf_policy_custom_count(&p)==0);
     free(db);
     printf("installed denylist: %zu domains, %zu IP rules\n",p.deny_domains.count,p.filters.rule_count);
     nf_firewall_policy_free(&p);
     const char *block="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\ncompanion_dns_profile=nanodns4096\n";
     assert(nf_policy_parse_split(block,strlen(block),a,an,&p)==NF_POLICY_FILE_OK);
     assert(p.allow_domains.count>=14 && p.filters.rule_count==0);
+    assert(nf_policy_custom_count(&p)==0);
     db=read_file(allow_db,&dbn);
     assert(nf_domain_ip_apply(&p,db,dbn)==0);
     free(db);

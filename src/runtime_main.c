@@ -22,6 +22,9 @@
 #include <time.h>
 #include "runtime_log.h"
 #include "custom_ip_cache.h"
+#ifndef NF_BUILD_SHA
+#define NF_BUILD_SHA "unknown"
+#endif
 #include "local_dns_ps5.h"
 #include "database_update.h"
 #include "native_https_ps5.h"
@@ -225,6 +228,7 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
         printf("[nanofirewall] local-discovery=no-public-address hostname=%s\n",job->hostname);
         return 0;
     }
+    if(!nf_policy_custom_eligible(runtime->policy,job->index))return 0;
     nf_dns_resolution *r=&job->resolution;
     uint32_t retention=r->ttl_seconds;
     /* A local deny retention window is not a DNS TTL. It avoids reopening
@@ -237,36 +241,20 @@ static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
            ok?"resolved":"capacity-error",job->hostname,r->count);
     return ok;
 }
-static int priority_name(const char *name) {
-    return !strcmp(name,"playstation.com")||!strcmp(name,"www.playstation.com");
-}
 static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,size_t *cursor) {
     if(!g_running||job->running)return;
     const nf_domain_list *names=nf_custom_domains(runtime->policy);
     if(!names||!names->count)return;
-    static uint64_t next_priority=0;
-    static size_t priority_cursor=0;
     uint64_t now=monotonic_ms();
-    if(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&now>=next_priority) {
-        next_priority=now+10000u;
-        const char *wanted=priority_cursor++%2u?"www.playstation.com":"playstation.com";
-        for(size_t index=0;index<names->count;++index) {
-            if(strcmp(names->items[index],wanted))continue;
-            job->index=index;atomic_store(&job->done,0);strcpy(job->hostname,wanted);
-            if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
-            return;
-        }
-    }
     for(size_t n=0;n<names->count;++n) {
         size_t index=(*cursor)++ % names->count;
-        const char *name=names->items[index];
-        if(strchr(name,'*')||(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&priority_name(name))||nf_domain_list_match(&runtime->policy->base_dns_names,name,NULL))continue;
+        if(!nf_policy_custom_eligible(runtime->policy,index))continue;
         int cached=0;
         for(size_t i=0;i<runtime->dynamic_ips.count;++i)
             if(runtime->dynamic_ips.items[i].domain_index==index&&
-               runtime->dynamic_ips.items[i].expires_at_ms>monotonic_ms()){cached=1;break;}
+               runtime->dynamic_ips.items[i].expires_at_ms>now){cached=1;break;}
         if(cached)continue;
-        job->index=index;atomic_store(&job->done,0);strcpy(job->hostname,name);
+        job->index=index;atomic_store(&job->done,0);strcpy(job->hostname,names->items[index]);
         if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
         return;
     }
@@ -364,13 +352,14 @@ static int run_packet_runtime(
     runtime.apply_delta=nf_ipfw_backend_ps5_apply_delta;
     /* Consolidate discovery/expiry changes, avoid 4 full native dumps/sec. */
     runtime.reconcile_interval_ms=10000u;
-    int custom_ok=policy->domain_database_loaded &&
+    size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
+    int custom_ok=custom_count &&
         nf_ps5_load_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0;
     if(policy->domain_database_loaded)
-        printf("[nanofirewall] custom-cache=%s entries=%zu\n",custom_ok?"loaded":"unavailable",runtime.dynamic_ips.count);
+        printf("[nanofirewall] custom-cache=%s eligible-domains=%zu entries=%zu\n",custom_count?(custom_ok?"loaded":"unavailable"):"disabled-no-custom-domains",custom_count,runtime.dynamic_ips.count);
     static discovery_job job;
     atomic_init(&job.done,0);
-    int worker_ready=policy->domain_database_loaded;
+    int worker_ready=custom_count!=0;
     size_t discovery_cursor=0;
     uint64_t next_discovery=0;
     int cache_dirty=0;
@@ -455,6 +444,9 @@ static int run_packet_runtime(
                     nf_packet_runtime_result staged=nf_db_stage_active(&runtime,policy,update.bytes,update.size,monotonic_ms());
                     if(staged==NF_PACKET_RUNTIME_OK) {
                         update_pending=1;
+                        custom_count=nf_policy_custom_count(policy);
+                        worker_ready=custom_count!=0;
+                        if(worker_ready)custom_ok=1;
                         puts("[nanofirewall] github-update=verified-delta-pending");
                     } else printf("[nanofirewall] github-update=rejected-local-retained reason=%s\n",nf_packet_runtime_result_name(staged));
                 } else printf("[nanofirewall] github-update=%s\n",update.result==0?"unchanged":"failed-local-retained");
@@ -474,7 +466,7 @@ static int run_packet_runtime(
             }
             if(result==NF_PACKET_RUNTIME_OK && !update.running && !update_pending && worker_ready && monotonic_ms()>=next_discovery) {
                 discovery_start(&job,&runtime,&discovery_cursor);
-                next_discovery=monotonic_ms()+2000u;
+                next_discovery=monotonic_ms()+30000u;
             }
         }
         if (result != NF_PACKET_RUNTIME_OK) {
@@ -686,6 +678,7 @@ int main(void) {
     printf("[nanofirewall] process-label=nanofirewall thread-name-rc=%ld errno=%d pid=%ld\n",
            name_rc,name_errno,(long)getpid());
     puts("nanoFirewall-Encore resident candidate");
+    printf("[nanofirewall] build-commit=%s custom-policy=explicit-user-only-v2\n",NF_BUILD_SHA);
     puts("Manual active resident test; packet-effect qualification pending; no autoload.");
 
     nf_firewall_policy policy;
@@ -697,8 +690,7 @@ int main(void) {
         nf_ps5_lock_release(&lock_fd);
         return 2;
     }
-    if(policy.domain_database_loaded && nf_ps5_prepare_custom_caches()!=0)
-        puts("[nanofirewall] custom-cache initialization failed; bundled base retained");
+
     printf("[nanofirewall] configured_mode=%d qualification_observe=%u domains_allow=%zu domains_deny=%zu static_rules=%zu\n",
            (int)policy.runtime.mode, (unsigned)policy.qualification_observe,
            policy.allow_domains.count, policy.deny_domains.count, policy.filters.rule_count);

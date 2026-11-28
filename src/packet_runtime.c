@@ -249,6 +249,28 @@ nf_dns_observation_result nf_packet_runtime_observe_dns(
     else
         return NF_DNS_OBSERVATION_NOT_ALLOWED;
 
+    if(runtime->policy->domain_database_loaded) {
+        /* Exact custom names only; never associate an observation with a
+         * preceding overlapping wildcard from the official list. */
+        size_t index=0;
+        while(index<domains->count&&strcmp(domains->items[index],hostname?hostname:""))++index;
+        if(!nf_policy_custom_eligible(runtime->policy,index))return NF_DNS_OBSERVATION_NOT_ALLOWED;
+        nf_domain_list one={.items=&domains->items[index],.count=1,.capacity=1};
+        nf_dynamic_ipset temporary={0};
+        nf_dns_observation_result rc=nf_dns_observation_apply(&one,hostname,now_ms,resolver,resolver_ctx,&temporary);
+        if(rc==NF_DNS_OBSERVATION_OK&&temporary.count) {
+            nf_rule_family families[NF_DYNAMIC_IP_PER_DOMAIN_MAX];
+            uint8_t addresses[NF_DYNAMIC_IP_PER_DOMAIN_MAX][16];
+            for(size_t i=0;i<temporary.count;++i){
+                families[i]=temporary.items[i].family;
+                memcpy(addresses[i],temporary.items[i].address,16);
+            }
+            uint32_t ttl=(uint32_t)((temporary.items[0].expires_at_ms-now_ms)/1000u);
+            if(nf_dynamic_ipset_merge(&runtime->dynamic_ips,index,now_ms,ttl,families,addresses,temporary.count)!=NF_DYNAMIC_IP_OK)
+                rc=NF_DNS_OBSERVATION_IPSET_FAILED;
+        }
+        nf_dynamic_ipset_free(&temporary);return rc;
+    }
     return nf_dns_observation_apply(
         domains,
         hostname,

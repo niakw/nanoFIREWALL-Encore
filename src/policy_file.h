@@ -49,6 +49,9 @@ typedef enum {
     NF_POLICY_FILE_OOM
 } nf_policy_file_result;
 
+/* Explicit user-added exact name, absent from official mode profile and DB. */
+int nf_policy_custom_eligible(const nf_firewall_policy *,size_t index);
+size_t nf_policy_custom_count(const nf_firewall_policy *);
 void nf_firewall_policy_init(nf_firewall_policy *policy);
 void nf_firewall_policy_free(nf_firewall_policy *policy);
 nf_policy_file_result nf_firewall_policy_parse(const char *text,

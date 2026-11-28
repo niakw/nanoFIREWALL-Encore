@@ -67,7 +67,7 @@ int nf_custom_ip_load(const nf_firewall_policy *p,const char *data,size_t size,
            ip.prefix_length!=(ip.family==NF_RULE_AF_IPV4?32:128)||
            !nf_public_ip(ip.family,ip.address))goto fail;
         size_t index=exact_index(names,line);
-        if(index==SIZE_MAX||wall<1577836800u||until<=wall||
+        if(index==SIZE_MAX||!nf_policy_custom_eligible(p,index)||wall<1577836800u||until<=wall||
            until-wall>NF_DYNAMIC_TTL_MAX_SECONDS)continue;
         uint8_t addresses[1][16];memcpy(addresses[0],ip.address,16);
         if(nf_dynamic_ipset_merge(&candidate,index,mono,(uint32_t)(until-wall),
@@ -88,7 +88,7 @@ int nf_custom_ip_render(const nf_firewall_policy *p,const nf_dynamic_ipset *set,
         const nf_dynamic_ip *e=&set->items[i];
         if(e->domain_index>=names->count||e->expires_at_ms<=mono)continue;
         const char *name=names->items[e->domain_index];
-        if(strchr(name,'*')||nf_domain_list_match(&p->base_dns_names,name,NULL)||
+        if(!nf_policy_custom_eligible(p,e->domain_index)||
            !nf_public_ip(e->family,e->address))continue;
         uint64_t remain=(e->expires_at_ms-mono)/1000u;
         if(!remain||remain>NF_DYNAMIC_TTL_MAX_SECONDS)continue;
