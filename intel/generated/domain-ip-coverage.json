@@ -6,7 +6,7 @@
     ],
     "exact_total": 7,
     "exact_with_ip": 5,
-    "unique_cidrs": 54,
+    "unique_cidrs": 53,
     "wildcard_total": 7,
     "wildcard_with_concrete_or_provider_evidence": 6,
     "wildcard_without_evidence": [
@@ -113,7 +113,7 @@
     ],
     "exact_total": 859,
     "exact_with_ip": 764,
-    "unique_cidrs": 3572,
+    "unique_cidrs": 3778,
     "wildcard_total": 862,
     "wildcard_with_concrete_or_provider_evidence": 31,
     "wildcard_without_evidence": [
