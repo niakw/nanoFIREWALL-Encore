@@ -313,6 +313,69 @@ def deny_extra_hosts(profile, exact, configured, missing):
     candidates = set(configured) | {"www."+name for name in missing if not name.startswith("www.")}
     return sorted(name for name in candidates if name not in exact and "*" not in name and any(fnmatch.fnmatchcase(name,m) for m in masks))
 
+def publisher_asn_candidates(dns_results, groups, configured_sources, budget=48, per_group=4):
+    """Evidence-only RIPE origin candidates for groups without a configured dedicated ASN."""
+    import fnmatch
+    configured={}
+    for source in configured_sources:
+        for selector in source.get("selectors",["*playstation*","*sony*"]):
+            for group in groups:
+                if selector in group.get("selectors",[]):
+                    configured.setdefault(group["id"],set()).add(int(source["asn"]))
+    remaining=max(0,int(budget))
+    out={}
+    holder_cache={}
+    for group in groups:
+        gid=group["id"]
+        if configured.get(gid):
+            continue
+        selectors=[str(x).lower() for x in group.get("selectors",[])]
+        samples=[]
+        for item in dns_results:
+            name=item["domain"].lower()
+            if not any(fnmatch.fnmatchcase(name,s) for s in selectors):
+                continue
+            for answer in item.get("addresses",[]):
+                address=str(answer.get("address",""))
+                if address and address not in samples:
+                    samples.append(address)
+                if len(samples)>=int(per_group):
+                    break
+            if len(samples)>=int(per_group):
+                break
+        candidates={}
+        attempted=0
+        for address in samples:
+            if remaining<=0:
+                break
+            remaining-=1
+            attempted+=1
+            try:
+                info=fetch_json(ripe_url("network-info",resource=address))
+                data=info.get("data",{})
+                prefix=str(data.get("prefix") or "")
+                asns=[int(x) for x in data.get("asns",[]) if str(x).isdigit()]
+            except (OSError,ValueError,TypeError):
+                continue
+            for asn in asns:
+                if asn not in holder_cache:
+                    try:
+                        overview=fetch_json(ripe_url("as-overview",resource=f"AS{asn}"))
+                        holder_cache[asn]=str(overview.get("data",{}).get("holder",""))
+                    except (OSError,ValueError,TypeError):
+                        holder_cache[asn]=""
+                candidate=candidates.setdefault(asn,{"asn":asn,"holder":holder_cache[asn],"hits":0,"samples":[],"prefixes":[]})
+                candidate["hits"]+=1
+                if address not in candidate["samples"]:
+                    candidate["samples"].append(address)
+                if prefix and prefix not in candidate["prefixes"]:
+                    candidate["prefixes"].append(prefix)
+        out[gid]={"label":group.get("label",gid),"sampled_ips":attempted,
+                  "candidates":sorted(candidates.values(),key=lambda x:(-x["hits"],x["asn"]))}
+    return {"query_budget":int(budget),"queries_used":int(budget)-remaining,
+            "note":"Evidence only. No ASN is enforced until explicitly configured with holder validation.",
+            "publishers":out}
+
 def load_old_prefixes(path: Path) -> set[str]:
     if not path.exists():
         return set()
@@ -537,6 +600,16 @@ def main() -> None:
         write_json(generated / "wildcard-discovery.json", discovery_report)
     write_json(generated / "unresolved-dns-evidence.json", {"generated_at":now,"domains":{name:deny_audit.get(name,{}) for name in sorted(set(domains)-{x["domain"] for x in fresh_deny})}})
     write_json(generated / "collection-report.json", {"generated_at":now,"deny_fresh":len(fresh_deny),"deny_retained":sorted(x["domain"] for x in dns_results if x.get("retained")),"deny_missing":sorted(set(domains)-{x["domain"] for x in dns_results}),"allow_deferred":allow_deferred,"allow_missing_consensus":missing,"asn_deferred":asn_deferred})
+    candidate_cfg=cfg.get("asn_candidate_discovery",{})
+    if candidate_cfg.get("enabled",True):
+        try:
+            candidates=publisher_asn_candidates(
+                dns_results,cfg.get("publisher_groups",[]),asn_results,
+                int(candidate_cfg.get("ip_query_budget",48)),
+                int(candidate_cfg.get("ips_per_publisher",4)))
+        except Exception as exc:
+            candidates={"error":str(exc)[:300],"note":"Evidence-only ASN candidate discovery failed; enforcement unchanged."}
+        write_json(generated / "asn-candidates.json",candidates)
 
     prefix_text = (
         "# AUTO-GENERATED. Enforceable only because each prefix is originated "

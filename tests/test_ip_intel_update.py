@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -116,3 +117,27 @@ domain=api.playstation.com
 
 if __name__ == "__main__":
     unittest.main()
+
+class AsnCandidateDiscoveryTests(unittest.TestCase):
+    def test_candidate_origins_are_evidence_only_and_budgeted(self):
+        dns=[{"domain":"api.example.test","addresses":[{"address":"8.8.8.8","resolvers":["a"]}]}]
+        groups=[{"id":"example","label":"Example","selectors":["*.example.test"]}]
+        def fake(url,timeout=20.0,attempts=3):
+            if "network-info" in url:
+                return {"data":{"prefix":"8.8.8.0/24","asns":[15169]}}
+            if "as-overview" in url:
+                return {"data":{"holder":"GOOGLE - Google LLC"}}
+            raise AssertionError(url)
+        with patch.object(intel,"fetch_json",side_effect=fake):
+            got=intel.publisher_asn_candidates(dns,groups,[],budget=1,per_group=1)
+        self.assertEqual(got["queries_used"],1)
+        self.assertEqual(got["publishers"]["example"]["candidates"][0]["asn"],15169)
+        self.assertIn("No ASN is enforced",got["note"])
+
+    def test_configured_group_is_not_researched(self):
+        dns=[{"domain":"api.example.test","addresses":[{"address":"8.8.8.8","resolvers":["a"]}]}]
+        groups=[{"id":"example","label":"Example","selectors":["*.example.test"]}]
+        configured=[{"asn":64500,"selectors":["*.example.test"]}]
+        with patch.object(intel,"fetch_json",side_effect=AssertionError("network must not be used")):
+            got=intel.publisher_asn_candidates(dns,groups,configured,budget=4,per_group=2)
+        self.assertNotIn("example",got["publishers"])

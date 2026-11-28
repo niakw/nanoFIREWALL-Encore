@@ -523,5 +523,10 @@
         "*xboxservices*"
       ]
     }
-  ]
+  ],
+  "asn_candidate_discovery": {
+    "enabled": true,
+    "ip_query_budget": 48,
+    "ips_per_publisher": 4
+  }
 }
