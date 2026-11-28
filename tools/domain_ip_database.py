@@ -35,7 +35,9 @@ def database(observations, asns=(), min_resolvers=2):
             net = ipaddress.ip_network(prefix, strict=True)
             if not net.is_global or net.prefixlen == 0:
                 raise ValueError("unsafe provider prefix")
-            for selector in SIE_SELECTORS:
+            for selector in source.get("selectors", SIE_SELECTORS):
+                if not selector or selector=="*" or not all(c.isascii() and (c.isalnum() or c in "._-*") for c in selector):
+                    raise ValueError("invalid provider selector")
                 rows.add(("provider", selector, str(net)))
     return (HEADER + "".join("\t".join(row)+"\n" for row in sorted(rows))).encode()
 

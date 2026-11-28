@@ -43,7 +43,9 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
         if (!*name || strchr(cidr,'\t')) goto fail;
         int provider=!strcmp(row,"provider");
         if (!provider && strcmp(row,"dns")) goto fail;
-        if (provider && (!deny || (strcmp(name,"*playstation*") && strcmp(name,"*sony*")))) goto fail;
+        /* Repository-owned provider prefixes are deny-only and selected by
+         * an exact INI selector; ownership validation occurs in the collector. */
+        if (provider && !deny) goto fail;
         if (!provider && strchr(name,'*')) goto fail;
         nf_domain_list checked;
         nf_domain_list_init(&checked);

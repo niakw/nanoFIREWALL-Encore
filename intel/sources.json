@@ -44,6 +44,41 @@
         "Sony Interactive Entertainment"
       ],
       "required": true
+    },
+    {
+      "asn": 32590,
+      "holder_any": [
+        "Valve Corporation"
+      ],
+      "required": true,
+      "selectors": [
+        "*.steampowered.com",
+        "*.steamcommunity.com",
+        "*.valvesoftware.com"
+      ]
+    },
+    {
+      "asn": 6507,
+      "holder_any": [
+        "Riot Games"
+      ],
+      "required": true,
+      "selectors": [
+        "*.riotgames.com",
+        "*.riotgames.net",
+        "*.riotcdn.net"
+      ]
+    },
+    {
+      "asn": 57976,
+      "holder_any": [
+        "Blizzard Entertainment"
+      ],
+      "required": true,
+      "selectors": [
+        "*.blizzard.com",
+        "*.battle.net"
+      ]
     }
   ],
   "dns_observation": {
@@ -65,6 +100,43 @@
     "doh_fallback": [
       "https://cloudflare-dns.com/dns-query",
       "https://dns.google/dns-query"
+    ],
+    "deny_seed_hostnames": [
+      "ps5.np.playstation.net",
+      "telemetry-console.api.playstation.com",
+      "smetrics.aem.playstation.com",
+      "ena.net.playstation.net",
+      "static.playstation.com",
+      "gmedia.playstation.com",
+      "social.playstation.com",
+      "web-toolbar.playstation.com",
+      "store.playstation.com",
+      "api.playstation.com",
+      "account.sonyentertainmentnetwork.com",
+      "auth.api.sonyentertainmentnetwork.com",
+      "sony-monte-carlo.prod.partner.netflix.net",
+      "api.steampowered.com",
+      "store.steampowered.com",
+      "help.steampowered.com",
+      "www.riotgames.com",
+      "www.blizzard.com",
+      "us.battle.net",
+      "eu.battle.net"
+    ],
+    "history_priority_masks": [
+      "*playstation*",
+      "*sony*",
+      "*psn*",
+      "*.steampowered.com",
+      "steampowered.com",
+      "*.riotgames.com",
+      "riotgames.com",
+      "*.battle.net",
+      "battle.net",
+      "*.blizzard.com",
+      "blizzard.com",
+      "*xboxlive*",
+      "*xboxservices*"
     ]
   },
   "safety": {

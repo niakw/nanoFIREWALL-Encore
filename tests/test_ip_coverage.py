@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from domain_ip_database import database, coverage, resolver_count, build
-from update_ip_intel import retain_recent_missing
+from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
 class CoverageTests(unittest.TestCase):
     def test_cdn_divergence_and_allow_independent_votes(self):
         items=[{"domain":"example.com","addresses":[
@@ -29,6 +29,21 @@ class CoverageTests(unittest.TestCase):
         self.assertTrue(result[0]["retained"])
         self.assertEqual(retain_recent_missing(set(),[],old,now),[])
         self.assertEqual(retain_recent_missing({"a.example"},[],old,datetime(2026,12,10,tzinfo=timezone.utc)),[])
+    def test_priority_history_preserves_rotating_addresses_and_age(self):
+        now=datetime(2026,11,28,tzinfo=timezone.utc)
+        old={"generated_at":"2026-11-20T00:00:00+00:00","observations":[{"domain":"playstation.com","addresses":[
+            {"address":"8.8.8.8","resolvers":["a"]},
+            {"address":"8.8.4.4","resolvers":["a"],"observed_at":"2026-11-01T00:00:00+00:00"}]}]}
+        fresh=[{"domain":"playstation.com","addresses":[{"address":"9.9.9.9","resolvers":["b"]}]}]
+        got=merge_priority_history(fresh,old,{"playstation.com"},now)
+        self.assertEqual({a["address"] for a in got[0]["addresses"]},{"8.8.8.8","9.9.9.9"})
+        self.assertEqual(next(a for a in got[0]["addresses"] if a["address"]=="8.8.8.8")["observed_at"],old["generated_at"])
+    def test_extra_hosts_match_selected_masks_only(self):
+        self.assertEqual(deny_extra_hosts("[denylist]\ndomain=*.example.com\ndomain=*playstation*\n",set(),["outside.net","api.playstation.com"],{"example.com"}),["api.playstation.com","www.example.com"])
+    def test_provider_ranges_keep_specific_selectors(self):
+        data=database([], [{"prefixes":["8.8.8.0/24"],"selectors":["*.example.com"]}],min_resolvers=1)
+        self.assertIn(b"provider\t*.example.com\t8.8.8.0/24",data)
+        self.assertNotIn(b"*sony*",data)
     def test_published_bytes_match_builder(self):
         for name,data in build().items():
             self.assertEqual((ROOT/"intel/generated"/name).read_bytes(),data)

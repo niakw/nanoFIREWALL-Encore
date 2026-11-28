@@ -94,7 +94,8 @@ def collect_asn(source: dict) -> dict:
         "prefixes": prefixes,
         "query_starttime": data.get("query_starttime"),
         "query_endtime": data.get("query_endtime"),
-        "source": "RIPE NCC RIPEstat announced-prefixes"
+        "source": "RIPE NCC RIPEstat announced-prefixes",
+        "selectors": source.get("selectors", ["*playstation*", "*sony*"])
     }
 
 def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict]]:
@@ -184,6 +185,48 @@ def retain_recent_missing(domains, fresh, previous, now, min_resolvers=1, max_da
             selected[name] = dict(item, observed_at=stamp, retained=True)
     return [selected[name] for name in sorted(selected)]
 
+
+def merge_priority_history(fresh, previous, priority, now, max_days=14):
+    """Keep rotating CDN IPs for priority deny names with per-IP evidence age."""
+    from datetime import timedelta
+    by_name = {x["domain"]: x for x in fresh}
+    for item in fresh:
+        stamp = item.get("observed_at", now.isoformat())
+        for answer in item["addresses"]:
+            answer.setdefault("observed_at", stamp)
+    for old in previous.get("observations", []):
+        name = old["domain"]
+        if name not in priority or name not in by_name:
+            continue
+        target = by_name[name]
+        known = {a["address"] for a in target["addresses"]}
+        for a in old["addresses"]:
+            stamp = a.get("observed_at", old.get("observed_at", previous.get("generated_at")))
+            try:
+                age = now-datetime.fromisoformat(stamp)
+            except (ValueError, TypeError):
+                continue
+            if a["address"] not in known and timedelta(0)<=age<=timedelta(days=max_days):
+                target["addresses"].append(dict(a,observed_at=stamp,retained=True))
+                known.add(a["address"])
+        target["addresses"].sort(key=lambda a:(ipaddress.ip_address(a["address"]).version,int(ipaddress.ip_address(a["address"]))))
+    for item in fresh:
+        if item["domain"] not in priority:
+            continue
+        def live(a):
+            try:
+                age = now-datetime.fromisoformat(a["observed_at"])
+                return timedelta(0)<=age<=timedelta(days=max_days)
+            except (ValueError, TypeError, KeyError):
+                return False
+        item["addresses"] = [a for a in item["addresses"] if live(a)]
+    return [item for item in fresh if item["addresses"]]
+
+def deny_extra_hosts(profile, exact, configured, missing):
+    import fnmatch
+    masks = [line.split("=",1)[1].strip() for line in profile.splitlines() if line.startswith("domain=")]
+    candidates = set(configured) | {"www."+name for name in missing if not name.startswith("www.")}
+    return sorted(name for name in candidates if name not in exact and "*" not in name and any(fnmatch.fnmatchcase(name,m) for m in masks))
 
 def load_old_prefixes(path: Path) -> set[str]:
     if not path.exists():
@@ -282,8 +325,15 @@ def main() -> None:
     old_prefix_path = generated / "authoritative-cidrs.txt"
     old_prefixes = load_old_prefixes(old_prefix_path)
 
-    asn_results = [collect_asn(source)
-                   for source in cfg["asn_prefix_sources"]]
+    old_asn_path = generated / "asn-prefixes.json"
+    previous_asns = {x["asn"]: x for x in json.loads(old_asn_path.read_text()).get("sources", [])} if old_asn_path.exists() else {}
+    asn_results = []
+    for source in cfg["asn_prefix_sources"]:
+        result = collect_asn(source)
+        previous_source = previous_asns.get(result["asn"])
+        if previous_source and churn_ratio(set(previous_source["prefixes"]), set(result["prefixes"])) > float(cfg["safety"]["max_authoritative_churn_ratio"]):
+            raise ValueError(f"AS{result['asn']} individual prefix churn too large")
+        asn_results.append(result)
     authoritative = sorted({
         prefix
         for result in asn_results
@@ -296,8 +346,8 @@ def main() -> None:
     if len(authoritative) > int(safety["max_authoritative_prefixes"]):
         raise ValueError("authoritative prefix ceiling exceeded")
     ratio = churn_ratio(old_prefixes, set(authoritative))
-    if ratio > float(safety["max_authoritative_churn_ratio"]):
-        raise ValueError(f"authoritative prefix churn too large: {ratio:.3f}")
+    # New explicitly verified ASNs are a catalog expansion, not churn.
+    # Existing sources are checked independently above.
 
     dns_cfg = cfg["dns_observation"]
     profile_path = Path(dns_cfg["profile"])
@@ -309,7 +359,15 @@ def main() -> None:
     fresh_deny = collect_dns(domains, dns_cfg)
     if len(fresh_deny) < int(dns_cfg.get("min_successful_domains", 1)):
         raise ValueError("too few exact domains produced DNS observations")
-    dns_results = retain_recent_missing(set(domains), fresh_deny, previous, now_dt)
+    extras = deny_extra_hosts(profile, set(domains), dns_cfg.get("deny_seed_hostnames", []), set(domains)-{x["domain"] for x in fresh_deny})
+    fresh_deny += collect_dns(extras, dns_cfg)
+    all_names = set(domains)|set(extras)
+    import fnmatch
+    masks = [line.split("=",1)[1].strip() for line in profile.splitlines() if line.startswith("domain=")]
+    all_names.update(x["domain"] for x in previous.get("observations", []) if any(fnmatch.fnmatchcase(x["domain"],m) for m in masks))
+    dns_results = retain_recent_missing(all_names, fresh_deny, previous, now_dt)
+    priority = {name for name in all_names if any(fnmatch.fnmatchcase(name,m) for m in dns_cfg.get("history_priority_masks", []))}
+    dns_results = merge_priority_history(dns_results, previous, priority, now_dt)
     required = set(dns_cfg.get("priority_exact_domains", [])) & set(domains)
     if not required <= {x["domain"] for x in dns_results}:
         raise ValueError("critical official DNS coverage missing: " + str(sorted(required - {x["domain"] for x in dns_results})))
@@ -364,7 +422,7 @@ def main() -> None:
 
     prefix_text = (
         "# AUTO-GENERATED. Enforceable only because each prefix is originated "
-        "by an explicitly allowlisted Sony Interactive Entertainment ASN in "
+        "by an explicitly allowlisted dedicated network ASN in "
         "intel/sources.json.\n" +
         "\n".join(authoritative) + "\n"
     )
