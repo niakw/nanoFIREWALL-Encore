@@ -286,7 +286,7 @@ static int collect_snapshot_impl(void *opaque,nf_runtime_snapshot *snapshot,int 
     if(packet_scope) {
         /* Current routing context supplies local scope evidence only. No
          * single-FIB assumption or route-isolation certification. */
-        prepared=nf_prepare_local_scope(source->routes,source->details,source->route_count,
+        prepared=nf_prepare_packet_local_scope(source->routes,source->details,source->route_count,
             source->interfaces,source->interface_count,source->trusted_route_ifindices,
             source->trusted_count,source->addresses,source->address_count);
     } else prepared = nf_prepare_snapshot(
@@ -303,6 +303,18 @@ static int collect_snapshot_impl(void *opaque,nf_runtime_snapshot *snapshot,int 
             &source->environment);
     if (prepared != NF_PREPARE_OK)
         return snapshot_error("snapshot-prepare", prepared);
+    if(packet_scope){
+        size_t local4=0,local6=0;
+        for(size_t i=0;i<source->route_count;++i){
+            const nf_route *r=&source->routes[i];
+            if(r->kind==NF_ROUTE_CONNECTED&&r->trusted_lan&&r->local_scope_verified){
+                if(r->family==NF_AF_IPV4)++local4;
+                else if(r->family==NF_AF_IPV6)++local6;
+            }
+        }
+        nf_log_printf("[nanofirewall] LAN scope=%s verified-ipv4-prefixes=%zu verified-ipv6-prefixes=%zu; no default route trusted\n",
+                      source->trusted_count?"explicit":"automatic",local4,local6);
+    }
     last_error_stage = NULL;
 
     snapshot->env = source->environment;

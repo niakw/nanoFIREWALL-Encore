@@ -27,6 +27,12 @@ nf_prepare_result nf_prepare_local_scope(
     const nf_interface_meta *, size_t, const uint32_t *, size_t,
     const nf_interface_address_record *, size_t);
 
+/* Packet path only: without explicit interfaces, admit proven private on-link prefixes. */
+nf_prepare_result nf_prepare_packet_local_scope(
+    nf_route *, nf_route_network_detail *, size_t,
+    const nf_interface_meta *, size_t, const uint32_t *, size_t,
+    const nf_interface_address_record *, size_t);
+
 nf_prepare_result nf_prepare_snapshot(
     nf_route *routes,
     nf_route_network_detail *details,

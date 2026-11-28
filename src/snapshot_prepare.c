@@ -2,8 +2,29 @@
 
 #include "local_scope.h"
 #include <stdlib.h>
+#include <string.h>
 
-nf_prepare_result nf_prepare_local_scope(
+static int private_prefix(nf_family family,const nf_route_network_detail *d) {
+    if(!d->valid)return 0;
+    const uint8_t *a=d->network;unsigned bits=d->prefix_length;
+    if(family==NF_AF_IPV4&&bits<=32u)
+        return (bits>=8u&&a[0]==10u)||
+               (bits>=12u&&a[0]==172u&&(a[1]&0xf0u)==16u)||
+               (bits>=16u&&a[0]==192u&&a[1]==168u)||
+               (bits>=16u&&a[0]==169u&&a[1]==254u);
+    if(family==NF_AF_IPV6&&bits<=128u)
+        return (bits>=7u&&(a[0]&0xfeu)==0xfcu)||
+               (bits>=10u&&a[0]==0xfeu&&(a[1]&0xc0u)==0x80u);
+    return 0;
+}
+
+static int prefix_matches(const uint8_t *a,const uint8_t *b,unsigned bits) {
+    unsigned bytes=bits/8u,rem=bits%8u;
+    return !memcmp(a,b,bytes)&&(!rem||!((a[bytes]^b[bytes])&(0xffu<<(8u-rem))));
+}
+
+static nf_prepare_result prepare_local_scope(
+    int automatic,
     nf_route *routes,
     nf_route_network_detail *details,
     size_t route_count,
@@ -25,6 +46,24 @@ nf_prepare_result nf_prepare_local_scope(
         trusted_route_ifindices, trusted_count);
     if (trust != NF_TRUST_OK)
         return NF_PREPARE_TRUST_FAILED;
+
+    if(automatic&&!trusted_count)for(size_t i=0;i<route_count;++i){
+        nf_route *route=&routes[i];
+        if(route->kind!=NF_ROUTE_CONNECTED||!private_prefix(route->family,&details[i]))continue;
+        int usable=0;
+        for(size_t j=0;j<interface_count;++j)
+            if(interfaces[j].present&&interfaces[j].interface_id==route->interface_id&&
+               interfaces[j].up&&!interfaces[j].loopback&&!interfaces[j].point_to_point)usable=1;
+        if(!usable)continue;
+        for(size_t j=0;j<address_count;++j){
+            const nf_interface_address_record *a=&addresses[j];
+            if(a->present&&a->family==route->family&&a->route_ifindex==route->interface_id&&
+               a->prefix_length==details[i].prefix_length&&
+               prefix_matches(a->address,details[i].network,a->prefix_length)){
+                route->trusted_lan=1;break;
+            }
+        }
+    }
 
     nf_scope_evidence *evidence =
         calloc(route_count ? route_count : 1u, sizeof(*evidence));
@@ -48,6 +87,17 @@ nf_prepare_result nf_prepare_local_scope(
         return NF_PREPARE_SCOPE_APPLY_FAILED;
 
     return NF_PREPARE_OK;
+}
+
+nf_prepare_result nf_prepare_local_scope(nf_route *r,nf_route_network_detail *d,size_t n,
+    const nf_interface_meta *i,size_t ni,const uint32_t *t,size_t nt,
+    const nf_interface_address_record *a,size_t na) {
+    return prepare_local_scope(0,r,d,n,i,ni,t,nt,a,na);
+}
+nf_prepare_result nf_prepare_packet_local_scope(nf_route *r,nf_route_network_detail *d,size_t n,
+    const nf_interface_meta *i,size_t ni,const uint32_t *t,size_t nt,
+    const nf_interface_address_record *a,size_t na) {
+    return prepare_local_scope(1,r,d,n,i,ni,t,nt,a,na);
 }
 
 nf_prepare_result nf_prepare_snapshot(

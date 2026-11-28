@@ -188,10 +188,6 @@ nf_config_result nf_config_parse(const char *text, size_t length,
 
     free(buffer);
 
-    if (candidate.mode == NF_MODE_NO_INTERNET &&
-        candidate.trusted_interface_count == 0)
-        return NF_CONFIG_STRICT_WITHOUT_LAN;
-
     *config = candidate;
     return NF_CONFIG_OK;
 }

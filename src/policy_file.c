@@ -448,10 +448,6 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
         }
         p.filters.default_in = NF_ACTION_DENY;
         p.filters.default_out = NF_ACTION_DENY;
-        if (p.runtime.trusted_interface_count == 0) {
-            nf_firewall_policy_free(&p);
-            return NF_POLICY_FILE_STRICT_WITHOUT_LAN;
-        }
         break;
 
     case NF_MODE_BLOCK_INTERNET_EXCEPT:
@@ -462,10 +458,6 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
         }
         p.filters.default_in = NF_ACTION_DENY;
         p.filters.default_out = NF_ACTION_DENY;
-        if (p.runtime.trusted_interface_count == 0) {
-            nf_firewall_policy_free(&p);
-            return NF_POLICY_FILE_STRICT_WITHOUT_LAN;
-        }
         break;
 
     case NF_MODE_ALLOW_INTERNET_EXCEPT:

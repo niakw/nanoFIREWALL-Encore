@@ -350,12 +350,12 @@ static int run_packet_runtime(
         nf_ipfw_qualification_current();
 
     int qualified=nf_ipfw_qualification_allows_runtime(qualification,firmware->major,firmware->minor);
-    if (!qualified && (!nf_ipfw_allows_manual_resident(firmware->major,firmware->minor)||policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)) {
+    if (!qualified && !nf_ipfw_allows_manual_resident(firmware->major,firmware->minor)) {
         printf("[nanofirewall] ERROR stage=backend-admission backend=ipfw mode=%s firmware=%u.%02u qualified=%d manual-mode-supported=%d; filter not activated; exit=11\n",
                runtime_mode_name(policy->runtime.mode),(unsigned)firmware->major,
                (unsigned)firmware->minor,qualified,
-               policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
-        puts("[nanofirewall] INFO manual IPFW admission currently supports allow_internet_except only; no automatic mode substitution");
+               nf_ipfw_allows_manual_resident(firmware->major,firmware->minor));
+        puts("[nanofirewall] INFO manual IPFW admission requires firmware 13.60; no automatic mode substitution");
         return 11;
     }
 
@@ -836,7 +836,8 @@ int main(void) {
     printf("[nanofirewall] INFO stage=backend-selection mode=%s ipfw-qualified=%d planned-backend=%s\n",
            runtime_mode_name(policy.runtime.mode),ipfw_ready,
            policy.runtime.mode==NF_MODE_OBSERVE?"observe":
-           (policy.runtime.mode==NF_MODE_NO_INTERNET&&!ipfw_ready)?"route":"ipfw");
+           (policy.runtime.mode==NF_MODE_NO_INTERNET&&!ipfw_ready&&
+            !nf_ipfw_allows_manual_resident(firmware.major,firmware.minor))?"route":"ipfw");
     if (!g_running) {
         puts("[nanofirewall] shutdown: startup cancelled before runtime admission");
         exit_code = 0;
@@ -848,12 +849,10 @@ int main(void) {
          * isolation remains an allowed fallback only for this total-WAN-deny
          * profile.
          */
-        if (ipfw_ready)
-            exit_code = run_packet_runtime(
-                &app, &policy, &firmware);
+        if (ipfw_ready || nf_ipfw_allows_manual_resident(firmware.major,firmware.minor))
+            exit_code = run_packet_runtime(&app, &policy, &firmware);
         else
-            exit_code = run_route_runtime(
-                &app, &policy, &firmware);
+            exit_code = run_route_runtime(&app, &policy, &firmware);
     } else {
         /*
          * Selective modes need real packet-rule semantics. Never reinterpret

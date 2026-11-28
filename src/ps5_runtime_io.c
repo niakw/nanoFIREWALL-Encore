@@ -199,8 +199,6 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
     if (result!=NF_POLICY_FILE_OK) {
         nf_log_printf("[nanofirewall] ERROR stage=config file=%s parser=%s; no rules applied\n",
                       path,nf_policy_file_result_name(result));
-        if (result==NF_POLICY_FILE_STRICT_WITHOUT_LAN)
-            nf_log_puts("[nanofirewall] ERROR default-deny mode requires a real trusted_interface entry in [firewall]; commented entries are ignored. No LAN interface is assumed. Other backend qualification checks have not run.");
         nf_firewall_policy_free(&initial); free(global); return -1;
     }
     const char *filename=nf_policy_list_filename(initial.runtime.mode);
@@ -210,6 +208,8 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
     for(size_t i=0;i<initial.runtime.trusted_interface_count;++i)
         nf_log_printf("[nanofirewall] INFO stage=config trusted-interface[%zu]=%s (not yet verified)\n",
                       i,initial.runtime.trusted_interfaces[i]);
+    if(!initial.runtime.trusted_interface_count)
+        nf_log_puts("[nanofirewall] INFO stage=config LAN=automatic-private-connected-prefixes; no interface name assumed");
     nf_firewall_policy_free(&initial);
     if (filename) {
         char full[256];

@@ -11,10 +11,11 @@ static void defaults_are_observe_only(void) {
     assert(c.reconcile_ms==NF_CONFIG_DEFAULT_RECONCILE_MS);
 }
 
-static void strict_requires_explicit_named_lan(void) {
+static void strict_accepts_automatic_or_explicit_lan(void) {
     const char *bad="[firewall]\nmode=strict\n";
     nf_config c;
-    assert(nf_config_parse(bad,strlen(bad),&c)==NF_CONFIG_STRICT_WITHOUT_LAN);
+    assert(nf_config_parse(bad,strlen(bad),&c)==NF_CONFIG_OK);
+    assert(c.mode==NF_MODE_NO_INTERNET&&c.trusted_interface_count==0);
 
     const char *good=
         "[firewall]\n"
@@ -109,7 +110,7 @@ static void oversized_input_is_rejected_before_copy(void) {
 
 int main(void) {
     defaults_are_observe_only();
-    strict_requires_explicit_named_lan();
+    strict_accepts_automatic_or_explicit_lan();
     unknown_policy_never_falls_back_silently();
     duplicate_sections_and_scalar_keys_are_rejected();
     crlf_is_accepted_but_embedded_cr_is_rejected();
