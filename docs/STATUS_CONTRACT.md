@@ -118,3 +118,7 @@ The compact table is referenced by exactly two native lookup rules (outbound des
 ## Rejection journal — raw totals and final sample
 
 DENY_COUNTER lines remain the observed per-rule interval events (table lookups are aggregate, not individual packet capture). STATS includes raw cumulative kernel accepted/blocked totals as well as deltas; DENY_TOTAL explicitly identifies cumulative evidence when a rule is rebased. COUNTER_UNAVAILABLE records failed reads without fabricating zero or rejection events. COUNTER_FINAL samples immediately before clean deactivation and restoration so the last partial interval is not silently dropped. No filtering or rule ordering is changed by these read-only observations.
+
+## Passive traffic observation
+
+The resident attempts read-only BPF taps on addressed, up, non-loopback interfaces; no promiscuous mode or packet injection. The rejection journal records endpoint/protocol/direction, observed plaintext UDP DNS names or bounded DNS response hints, and the expected rule decision from the exact active plan. The tap is not an IPFW verdict channel: `actual=UNKNOWN` is intentional; an outgoing packet with expected BLOCK is a possible bypass, not conclusive proof of transmission. Encrypted DNS, cached names, absent BPF devices and shared IPs limit attribution. No packet payload is written and the trace is bounded; `TRACE_UNAVAILABLE` and `TRACE_LIMIT` distinguish missing coverage. Idle counter intervals are omitted. Native rule installation and filtering are unchanged.

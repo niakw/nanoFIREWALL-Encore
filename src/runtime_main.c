@@ -21,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 #include "runtime_log.h"
+#include "traffic_trace_ps5.h"
 #include "custom_ip_cache.h"
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
@@ -324,6 +325,7 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
         if(stats.baseline_reset)
             nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",
                 (unsigned long long)runtime->tx_session.generation);
+        if(stats.baseline_reset||stats.rebased_rules||stats.packets||stats.bytes||stats.accepted_packets||stats.accepted_bytes)
         nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu rebased_rules=%zu blocked_packets_total=%llu blocked_bytes_total=%llu accepted_packets_total=%llu accepted_bytes_total=%llu",
             (unsigned long long)runtime->tx_session.generation,
             (unsigned long long)stats.packets,
@@ -500,6 +502,7 @@ static int run_packet_runtime(
                 printf("[nanofirewall] reject-counter-interval-ms=%llu profile=%s\n",
                        (unsigned long long)counter_interval_ms,
                        qualified?"qualified":"manual-qualification");
+                nf_traffic_trace_start();
                 next_sample=monotonic_ms()+counter_interval_ms;
             }
         }
@@ -540,6 +543,7 @@ static int run_packet_runtime(
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
+        if(result==NF_PACKET_RUNTIME_OK)nf_traffic_trace_poll(&backend.table,monotonic_ms());
         if(result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
             int rc=sample_reject_counters(&backend,&runtime,&tracker);
             if(rc!=0) {
@@ -591,6 +595,7 @@ static int run_packet_runtime(
         }
     }
 
+    nf_traffic_trace_stop();
     atomic_store_explicit(&worker_stop,1,memory_order_release);
     puts("[nanofirewall] shutdown: stopping network workers");
     /* Native getaddrinfo has no controllable deadline in the pinned SDK.
