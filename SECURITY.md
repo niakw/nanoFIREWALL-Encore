@@ -8,7 +8,7 @@ After hardware qualification, the primary intended property is:
 
 > enforce an ordered IPv4/IPv6 packet policy with explicit default ALLOW/DENY actions, CIDR, protocol, ports and interface constraints, while atomically staging/verifying rules before activation.
 
-nanoDNS is a separate companion hostname-policy layer. nanoFirewall does not consume live DNS observations or create runtime hostname-derived address sets; repository CI may use DNS evidence off-console to build bounded IP databases. Observed CDN addresses are never widened into ownership claims. The route backend remains a separate NO-INTERNET fallback and has a narrower security property.
+nanoDNS is a separate companion hostname-policy layer. nanoFirewall does not consume nanoDNS live observations and does not mutate hostname-derived policy after activation. Repository CI builds bounded official IP databases from DNS/ASN evidence; genuinely custom exact hostnames may be resolved once before activation through four bounded fallback resolvers and cached source-bound for that selected list. Wildcard strings are never resolved locally. Observed CDN addresses are never widened into ownership claims. The route backend remains a separate NO-INTERNET fallback and has a narrower security property.
 
 Before hardware evidence, do not claim protection against direct IP traffic, encrypted DNS, cached addresses, firmware updates or privileged components that can rewrite networking.
 

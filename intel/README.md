@@ -11,9 +11,12 @@ silently merged:
    from the synchronized nanoDNS profile. These are research/pre-seed data only:
    they are not widened into provider/CDN ranges and are not automatically
    treated as permanent ownership.
-3. **Live DNS observations** — runtime hostname observations from nanoDNS feed
-   the TTL-bounded dynamic IP set. This remains the precise path for wildcard,
-   CDN and fast-changing hostnames.
+3. **Off-console DNS observations** — weekly DNS/DoH/ECS collection supplies
+   concrete A/AAAA evidence for exact names and discovered wildcard matches.
+   nanoDNS is not a live feed dependency of nanoFirewall. Fast-changing CDN
+   coverage is expanded through bounded discovery, geographic ECS samples and
+   age-limited IP history; custom exact user names have a separate startup-only
+   local fill path.
 
 A wildcard such as `*.playstation.net` cannot be exhaustively resolved in
 advance. Likewise, an observed CDN IP does not prove ownership of the whole

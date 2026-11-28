@@ -12,7 +12,7 @@ The target product has three configurable production profiles:
 2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` allowlist; a basic-web starter profile is included.
 3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` denylist; a synchronized profile mirrors the current nanoDNS-Encore `nanodns4096.ini` inventory.
 
-The installed denylist contains domain selectors; the allowlist accepts domain selectors and explicit CIDRs, including the four default nanoDNS upstream IPs. nanoFirewall itself performs no runtime DNS lookup or hostname discovery. Off-console CI resolves selected names and publishes `allow-ip.db` / `deny-ip.db`; the resident only materializes and enforces IP/CIDR policy from those files. Wildcards therefore select known database rows, not arbitrary undiscovered hosts. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Ordered packet rules are bounded to 4,096 entries. Database-backed generated destinations use a separate canonical IPFW table with an 8,192-entry software ceiling; this is not a qualified PS5 kernel capacity. INI/database files remain bounded to 256 KiB. Official NFA1 and final NFT1 ACTIVE snapshots avoid unchanged-launch selector matching, merge and sorting.
+Both installed selective lists accept editable `domain=` and explicit `cidr=` entries; the default allowlist includes the four nanoDNS upstream IPs. Official hostname intelligence is resolved off-console and published as `allow-ip.db` / `deny-ip.db`. A genuinely custom exact hostname with no official base evidence is resolved once, with bounded DNS fallbacks, before IPFW activation and cached into the source-bound NFT1 snapshot; there is no per-packet DNS lookup or hostname-derived live mutation. Wildcards select concrete names discovered by the intelligence pipeline and are never queried as literal hostnames. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Ordered packet rules are bounded to 4,096 entries. Database-backed generated destinations use a separate canonical IPFW table with an 8,192-entry software ceiling; this is not a qualified PS5 kernel capacity. INI/database files remain bounded to 256 KiB.
 
 See [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md) and [policy modes](docs/POLICY_MODES.md).
 
@@ -29,7 +29,7 @@ The resident path is no longer just a policy model. The primary selective-enforc
 - ordered first-match firewall rules with explicit default IN/OUT policies;
 - IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
 - atomic IPFW staging/active-set transactions with binary dump verification;
-- bounded domain selectors, bundled IP databases and persistent NFA1/NFT1 prepared ACTIVE snapshots; no runtime DNS resolver in nanoFirewall;
+- bounded domain selectors, editable CIDRs, bundled IP intelligence and persistent NFA1/NFT1 ACTIVE snapshots; startup-only DNS fill is limited to genuinely custom exact hostnames;
 - weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
 
 - bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;

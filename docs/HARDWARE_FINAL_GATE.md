@@ -147,11 +147,11 @@ For independent coexistence prove:
 - nanoFirewall works with nanoDNS absent;
 - nanoDNS works with nanoFirewall absent;
 - launch order does not change security claims;
-- bundled domain-selector to prebuilt-IP matching works with no runtime DNS lookup;
-- legacy hostname-derived custom cache files are ignored by ACTIVE preparation;
+- bundled domain-selector to prebuilt-IP matching works without per-packet DNS lookup;
+- custom exact-domain cache rows are source-bound into ACTIVE preparation and are pruned after selector removal/commenting;
 - a fresh package consumes its no-custom NFT1 and a second unchanged launch logs `official-active=HIT` and `active-table=HIT` with the same externally observed packet policy;
 - off-console A/AAAA intelligence refreshes are packaged only after their provenance/capacity gates pass;
-- static CIDR intelligence remains the only hostname-derived network state enforced by the resident;
+- official off-console IP intelligence plus bounded startup-only custom exact-name fills are the only hostname-derived network state enforced;
 - weekly-preseed /32+/128 rules behave only as explicitly selected policy, not as hidden defaults.
 
 ## Stage 7 — lifecycle and bypass capture
@@ -170,7 +170,7 @@ Test:
 - ordinary UDP/TCP DNS;
 - alternate DNS;
 - encrypted/embedded resolver traffic where available;
-- cached addresses and unknown hostnames.
+- cached addresses, custom exact-name add/remove/comment behavior, unknown wildcards and shared CDN addresses.
 
 Independent capture must show the effect actually claimed by each profile. A packet-firewall claim comes from packet evidence, not merely successful IPFW calls.
 

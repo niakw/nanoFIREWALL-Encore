@@ -63,6 +63,15 @@ class FirewallPackageTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
 
+    def test_list_extraction_preserves_cidr_in_both_selective_modes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            allow=root/"allow.ini";deny=root/"deny.ini"
+            allow.write_text("[firewall]\nmode=block_internet_except\n[allowlist]\ndomain=example.com\ncidr=8.8.8.8/32\n",encoding="utf-8")
+            deny.write_text("[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=bad.example\ncidr=9.9.9.9/32\n",encoding="utf-8")
+            self.assertIn(b"cidr=8.8.8.8/32",mod.list_bytes(str(allow),"allowlist"))
+            self.assertIn(b"cidr=9.9.9.9/32",mod.list_bytes(str(deny),"denylist"))
+
     def test_rejects_non_elf_or_bad_ini(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

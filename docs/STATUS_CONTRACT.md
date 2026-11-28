@@ -152,3 +152,7 @@ The selected INI remains authoritative. Both selective lists accept `domain=` an
 ## Bounded custom DNS fallback
 
 Startup-only custom exact-name fill uses the same four public DNS endpoints explicitly preserved by the bundled firewall policy: 76.76.2.0, 76.76.10.0, 94.140.14.140 and 94.140.14.141. Each resolver attempt is non-blocking and capped at 400 ms per address family; the first validated A/AAAA response wins. Up to eight startup workers may resolve independent custom names. No resolver thread exists after startup and no DNS request is required for an unchanged official-only configuration.
+
+## Selective-list packaging contract
+
+Packaging preserves both `domain=` and `cidr=` records from either selective sidecar. Packaging never converts generated database intelligence into thousands of ordered CIDR lines, but an explicit user/static CIDR is not discarded based on whether the list action is ALLOW or DENY. This matches the runtime parser and bidirectional fixed-rule materializer.
