@@ -207,6 +207,7 @@ void nf_firewall_policy_free(nf_firewall_policy *p) {
     nf_domain_list_free(&p->allow_domains);
     nf_domain_list_free(&p->deny_domains);
     nf_domain_list_free(&p->base_dns_names);
+    free(p->base_cidrs);
     memset(p, 0, sizeof(*p));
 }
 

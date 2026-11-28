@@ -79,6 +79,7 @@ nf_packet_runtime_result nf_db_validate_next(nf_packet_runtime *runtime,const nf
     nf_firewall_policy candidate=*p;
     nf_rule_set_init(&candidate.filters,p->filters.default_in,p->filters.default_out);
     nf_domain_list_init(&candidate.base_dns_names);
+    candidate.base_cidrs=NULL;candidate.base_cidr_count=0;candidate.base_cidr_capacity=0;
     nf_packet_runtime_result result=NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
     for(size_t i=0;i<p->base_rule_start;++i)
         if(nf_rule_set_add(&candidate.filters,&p->filters.rules[i])!=NF_RULE_OK)goto fail;
@@ -86,5 +87,6 @@ nf_packet_runtime_result nf_db_validate_next(nf_packet_runtime *runtime,const nf
     result=nf_packet_runtime_preflight(runtime,&candidate,now);
     /* Validate without adopting the candidate in the active session. */
 fail:
-    nf_rule_set_free(&candidate.filters);nf_domain_list_free(&candidate.base_dns_names);return result;
+    nf_rule_set_free(&candidate.filters);nf_domain_list_free(&candidate.base_dns_names);
+    free(candidate.base_cidrs);return result;
 }

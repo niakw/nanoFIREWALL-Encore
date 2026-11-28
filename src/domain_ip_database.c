@@ -118,8 +118,15 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
         if (!duplicate && nf_rule_set_add(&candidate,&r)!=NF_RULE_OK) goto fail;
     }
     compact_base_suffix(&candidate,p->filters.rule_count);
+    size_t base_count=candidate.rule_count-p->filters.rule_count;
+    nf_cidr *base_cidrs=base_count?calloc(base_count,sizeof(*base_cidrs)):NULL;
+    if(base_count&&!base_cidrs)goto fail;
+    for(size_t i=0;i<base_count;++i)
+        base_cidrs[i]=candidate.rules[p->filters.rule_count+i].destination;
     p->base_rule_start=p->filters.rule_count;
     nf_rule_set_free(&p->filters);p->filters=candidate;
+    free(p->base_cidrs);p->base_cidrs=base_cidrs;
+    p->base_cidr_count=base_count;p->base_cidr_capacity=base_count;
     nf_domain_list_free(&p->base_dns_names);p->base_dns_names=seeded;return 0;
 fail:
     nf_domain_list_free(&seeded);nf_rule_set_free(&candidate);return -1;

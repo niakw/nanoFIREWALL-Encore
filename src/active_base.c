@@ -84,6 +84,8 @@ int nf_active_base_decode(nf_firewall_policy *p,const char *list,size_t ln,const
     if(count>NF_RULE_MAX_ENTRIES-p->filters.rule_count)return -1;
     nf_rule_set candidate;nf_rule_set_init(&candidate,p->filters.default_in,p->filters.default_out);
     nf_domain_list seeded={0};
+    nf_cidr *cidrs=count?calloc(count,sizeof(*cidrs)):NULL;
+    if(count&&!cidrs)return -1;
     for(size_t i=0;i<p->filters.rule_count;++i)
         if(nf_rule_set_add(&candidate,&p->filters.rules[i])!=NF_RULE_OK)goto fail;
     for(size_t i=0;i<count;++i,pos+=KEY){
@@ -95,6 +97,7 @@ int nf_active_base_decode(nf_firewall_policy *p,const char *list,size_t ln,const
         r.destination.prefix_length=k[1];memcpy(r.destination.address,k+2,16);
         r.source.any=1;r.source_ports.any=1;r.destination_ports.any=1;r.any_interface=1;
         if(nf_rule_set_add(&candidate,&r)!=NF_RULE_OK)goto fail;
+        cidrs[i]=r.destination;
     }
     for(size_t i=0;i<names;++i){
         if(pos==n)goto fail;
@@ -106,8 +109,10 @@ int nf_active_base_decode(nf_firewall_policy *p,const char *list,size_t ln,const
     if(pos!=n)goto fail;
     p->base_rule_start=p->filters.rule_count;
     nf_rule_set_free(&p->filters);p->filters=candidate;
+    free(p->base_cidrs);p->base_cidrs=cidrs;
+    p->base_cidr_count=count;p->base_cidr_capacity=count;
     nf_domain_list_free(&p->base_dns_names);p->base_dns_names=seeded;
     p->domain_database_loaded=1;return 0;
 fail:
-    nf_rule_set_free(&candidate);nf_domain_list_free(&seeded);return -1;
+    free(cidrs);nf_rule_set_free(&candidate);nf_domain_list_free(&seeded);return -1;
 }
