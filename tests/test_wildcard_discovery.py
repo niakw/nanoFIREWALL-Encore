@@ -3,7 +3,8 @@ import sys
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
 import wildcard_discovery as w
 
 class WildcardDiscovery(unittest.TestCase):
