@@ -67,6 +67,11 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("protocol=ANY ports=ANY",self.source)
         self.assertIn("static int ctl3_get",self.source)
         self.assertNotIn("IP_FW_FLUSH",self.source)
+        runtime=(ROOT/"src"/"runtime_main.c").read_text()
+        self.assertIn("HARDWARE_TRAVERSAL_VERIFIED",runtime)
+        self.assertIn("HARDWARE_BLOCK_PATH_VERIFIED",runtime)
+        self.assertIn("IPFW_COUNTERS",runtime)
+        self.assertIn("IPFW_O_LOG",runtime)
 
 if __name__=="__main__":
     unittest.main()

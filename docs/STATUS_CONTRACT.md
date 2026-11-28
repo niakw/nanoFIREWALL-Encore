@@ -140,3 +140,7 @@ Debug mode probes read-only kern.msgbuf before staging, then enables textual IPF
 ## IP-only resident contract (supersedes DNS-discovery/custom-cache runtime text)
 
 As of the release candidate following the 28 November hardware investigation, nanoFirewall is strictly IP-only at runtime. The resident performs no DNS lookup, DNS observation, hostname discovery, fallback DNS query, or hostname-derived live/next-start cache generation. Legacy `allow-custom-ip.db`, `deny-custom-ip.db` and negative-cache files are not consumed by ACTIVE preparation. Domain selectors are applied only to the prebuilt `allow-ip.db` / `deny-ip.db` produced off-console by repository intelligence; explicit user network additions use `cidr=`. The resident may still perform its one-shot HTTPS database update check after local IPFW activation, but accepted bytes are saved for the next launch and never mutate live rules. Any earlier section describing local resolver scheduling, DNS discovery, custom-cache TTL, or DNS-driven dynamic IPFW state is historical and superseded by this paragraph.
+
+## Packet-effect evidence markers
+
+`HARDWARE_TRAVERSAL_VERIFIED` is emitted only after an owned IPFW rule has non-zero native counters or a matching owned `O_LOG` verdict. `HARDWARE_BLOCK_PATH_VERIFIED` requires the stronger condition: a native DENY rule counter/log was observed. These are hardware evidence markers, not an automatic firmware qualification flag; the checked-in qualification profile remains locked until evidence is reviewed. Readback/XFIND alone never emits either marker.

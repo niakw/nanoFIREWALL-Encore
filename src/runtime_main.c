@@ -253,9 +253,19 @@ static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t pac
         (unsigned long long)packets,(unsigned long long)bytes);
 }
 
+static void record_packet_evidence(unsigned bits,unsigned *state,const char *source){
+    if(!state)return;
+    unsigned fresh=bits&~*state;
+    if(fresh&NF_KERNEL_EVIDENCE_ALLOW)
+        nf_log_printf("[nanofirewall] HARDWARE_TRAVERSAL_VERIFIED source=%s; owned IPFW rule counter/log observed\n",source);
+    if(fresh&NF_KERNEL_EVIDENCE_BLOCK)
+        nf_log_printf("[nanofirewall] HARDWARE_BLOCK_PATH_VERIFIED source=%s; owned DENY rule counter/log observed\n",source);
+    *state|=bits;
+}
 static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
                                   const nf_packet_runtime *runtime,
-                                  nf_reject_tracker *tracker) {
+                                  nf_reject_tracker *tracker,
+                                  unsigned *packet_evidence) {
     nf_reject_summary stats;
     int rc=nf_ipfw_backend_ps5_reject_sample(
         backend,&runtime->active_plan,runtime->tx_session.generation,
@@ -264,6 +274,9 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
         if(stats.baseline_reset)
             nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",
                 (unsigned long long)runtime->tx_session.generation);
+        unsigned evidence=(stats.accepted_packets_total?NF_KERNEL_EVIDENCE_ALLOW:0u)|
+                          (stats.blocked_packets_total?NF_KERNEL_EVIDENCE_BLOCK:0u);
+        if(evidence)record_packet_evidence(evidence,packet_evidence,"IPFW_COUNTERS");
         if(stats.baseline_reset||stats.rebased_rules||stats.packets||stats.bytes||stats.accepted_packets||stats.accepted_bytes)
         nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d accepted_packets_delta=%llu accepted_bytes_delta=%llu default_allow_packets_delta=%llu default_allow_bytes_delta=%llu rebased_rules=%zu blocked_packets_total=%llu blocked_bytes_total=%llu accepted_packets_total=%llu accepted_bytes_total=%llu",
             (unsigned long long)runtime->tx_session.generation,
@@ -417,6 +430,7 @@ static int run_packet_runtime(
     uint64_t next_sample=0;
     const uint64_t counter_interval_ms=qualified?60000u:5000u;
     int counters_available=-1;
+    unsigned packet_evidence=0;
     uint64_t sequence = 1;
     if(!g_running) {
         nf_packet_runtime_fini(&runtime);
@@ -440,7 +454,7 @@ static int run_packet_runtime(
                  * packet-path tests are observable; a qualified production
                  * profile may use the lower-overhead 60-second cadence. */
                 if(policy->runtime.debug){
-                int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker);
+                int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
                 counters_available=initial_counter_rc==0;
                 if(initial_counter_rc!=0) {
                     tracker.valid=0;
@@ -486,9 +500,12 @@ static int run_packet_runtime(
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
-        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.log_quota)nf_kernel_trace_poll(&backend.table,monotonic_ms());
+        if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.log_quota){
+            unsigned evidence=nf_kernel_trace_poll(&backend.table,monotonic_ms());
+            if(evidence)record_packet_evidence(evidence,&packet_evidence,"IPFW_O_LOG");
+        }
         if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
-            int rc=sample_reject_counters(&backend,&runtime,&tracker);
+            int rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
             if(rc!=0) {
                 tracker.valid=0;
                 if(counters_available!=0){
@@ -527,7 +544,10 @@ static int run_packet_runtime(
         }
     }
 
-    if(backend.log_quota)nf_kernel_trace_poll(&backend.table,UINT64_MAX-2000u);
+    if(backend.log_quota){
+        unsigned evidence=nf_kernel_trace_poll(&backend.table,UINT64_MAX-2000u);
+        if(evidence)record_packet_evidence(evidence,&packet_evidence,"IPFW_O_LOG");
+    }
     nf_kernel_trace_stop();
     atomic_store_explicit(&worker_stop,1,memory_order_release);
     puts("[nanofirewall] shutdown: stopping update worker");
@@ -561,7 +581,7 @@ static int run_packet_runtime(
     /* Last read-only sample before hooks are disabled and counters removed. */
     if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.live){
         nf_reject_log_printf("COUNTER_FINAL before restoring original firewall state");
-        if(sample_reject_counters(&backend,&runtime,&tracker)!=0)
+        if(sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence)!=0)
             nf_reject_log_printf("COUNTER_UNAVAILABLE phase=shutdown; no rejection count inferred");
     }
     if(nf_ipfw_backend_ps5_deactivate(&backend)!=0){
