@@ -4,9 +4,12 @@ import unittest
 from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs
+from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling
 from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
 class CoverageTests(unittest.TestCase):
+    def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
+        self.assertEqual(runtime_cidr_ceiling(),8192)
+
     def test_cdn_divergence_and_allow_independent_votes(self):
         items=[{"domain":"example.com","addresses":[
           {"address":"8.8.8.8","resolvers":["1.1.1.1"]},

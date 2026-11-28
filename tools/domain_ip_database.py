@@ -2,12 +2,20 @@
 import hashlib
 import ipaddress
 import json
+import re
 from pathlib import Path
 
 HEADER = "# nanoFirewall domain-ip v1\n"
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED = ROOT / "intel/generated"
 SIE_SELECTORS = ("*playstation*", "*sony*")
+
+def runtime_cidr_ceiling():
+    text=(ROOT/"src/rule_engine.h").read_text(encoding="utf-8")
+    match=re.search(r"^#define\\s+NF_CIDR_TABLE_MAX_ENTRIES\\s+(\\d+)u?\\s*$",text,re.MULTILINE)
+    if not match:
+        raise ValueError("runtime CIDR ceiling unavailable")
+    return int(match.group(1))
 
 def resolver_count(resolvers):
     # UDP/HTTPS/ECS variants at the same provider are not independent votes.
@@ -85,8 +93,9 @@ def main():
     reports = {}
     for mode,profile in (("deny","allow-internet-except-nanodns4096-plus-weekly-preseed.ini"),("allow","block-internet-except-basic-web.ini")):
         reports[mode] = coverage((ROOT/"profiles"/profile).read_text(),files[mode+"-ip.db"])
-        # Conservative headroom for local routes/default rules, not a kernel qualification.
-        if reports[mode]["effective_cidrs"] > 3900:
+        # The compact destination table is separate from ordered fixed rules.
+        # Enforce the exact shared software ceiling from rule_engine.h.
+        if reports[mode]["effective_cidrs"] > runtime_cidr_ceiling():
             raise ValueError(mode+" effective IP table ceiling exceeded")
     (GENERATED/"domain-ip-coverage.json").write_text(json.dumps(reports,sort_keys=True,indent=2)+"\n")
     print(json.dumps({mode:{k:v for k,v in report.items() if isinstance(v,int)} for mode,report in reports.items()},sort_keys=True))
