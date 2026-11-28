@@ -372,7 +372,7 @@ def render_combined_profile(base_profile: str,
     if "[denylist]" not in base_profile:
         raise ValueError("companion profile has no denylist section")
     text = base_profile.rstrip() + "\n\n"
-    text += "# IP intelligence is materialized in deny-ip.db, not duplicated as cidr= ordered rules.\n"
+    text += "# IP intelligence is materialized in deny-ip.db, not duplicated into ordered CIDR rules.\n"
     text += f"# authoritative_provider_prefixes={len(prefixes)}\n"
     if observed is not None:
         text += f"# consensus_observed_host_prefixes={len(observed)}\n"
