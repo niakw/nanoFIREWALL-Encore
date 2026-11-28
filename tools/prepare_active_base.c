@@ -29,9 +29,17 @@ int main(int argc,char **argv){
            UINT64_C(1767225600),0,p.base_cidrs,p.base_cidr_count,&final,&fn)==0){
         FILE *f=fopen(argv[4],"wb");
         int official_ok=0,final_ok=0;
-        if(f){official_ok=fwrite(out,1,n,f)==n&&fclose(f)==0;}
+        if(f){
+            size_t wrote=fwrite(out,1,n,f);
+            int closed=fclose(f);
+            official_ok=wrote==n&&closed==0;
+        }
         f=fopen(argv[5],"wb");
-        if(f){final_ok=fwrite(final,1,fn,f)==fn&&fclose(f)==0;}
+        if(f){
+            size_t wrote=fwrite(final,1,fn,f);
+            int closed=fclose(f);
+            final_ok=wrote==fn&&closed==0;
+        }
         rc=official_ok&&final_ok?0:1;
     }
     free(list);free(db);free(out);free(final);nf_firewall_policy_free(&p);return rc;
