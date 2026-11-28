@@ -8,7 +8,6 @@
 #include "ipfw_backend_ps5.h"
 #include "ipfw_qualification.h"
 #include "packet_runtime.h"
-#include "ps5_nanodns_bridge.h"
 #include "ps5_runtime_io.h"
 #include "ps5_snapshot_source.h"
 #include "qualification_gate.h"
@@ -36,8 +35,6 @@ void nf_ipfw_probe_readonly(void);
 typedef struct {
     nf_ps5_snapshot_source snapshot;
     nf_ps5_status_context status;
-    nf_ps5_nanodns_bridge dns_bridge;
-    int dns_bridge_open;
     int last_snapshot_result;
     unsigned snapshot_reported;
     unsigned last_reason;
@@ -92,12 +89,6 @@ static int collect_packet_wrapper(void *opaque,
     return 0;
 }
 
-static int companion_wrapper(void *opaque) {
-    app_context *app = opaque;
-    if (!app || !app->dns_bridge_open)
-        return 0;
-    return nf_ps5_nanodns_companion_available(&app->dns_bridge);
-}
 
 static int publish_route_wrapper(void *opaque,
                                  nf_controller_state state,
@@ -183,42 +174,6 @@ static void sleep_ms(uint32_t milliseconds) {
            nanosleep(&requested, &requested) != 0) {
         if (errno != EINTR)
             break;
-    }
-}
-
-static int policy_needs_dns_bridge(
-    const nf_firewall_policy *policy) {
-    if (!policy)
-        return 0;
-    if (policy->allow_domains.count != 0)
-        return 1;
-    return strcmp(policy->companion_dns_profile, "none") != 0;
-}
-
-static void drain_dns_feed(app_context *app,
-                           nf_packet_runtime *runtime) {
-    if (!app || !runtime || !app->dns_bridge_open)
-        return;
-
-    for (unsigned i = 0; i < 64u; ++i) {
-        char hostname[NF_DOMAIN_PATTERN_MAX + 1u];
-        int received = nf_ps5_nanodns_feed_receive(
-            &app->dns_bridge, hostname);
-        if (received == 0)
-            break;
-        if (received < 0) {
-            puts("[nanofirewall] dns-feed=invalid-record");
-            break;
-        }
-
-        nf_dns_observation_result observed =
-            nf_packet_runtime_observe_dns(
-                runtime, hostname, monotonic_ms(),
-                nf_ps5_nanodns_resolve,
-                &app->dns_bridge);
-        printf("[nanofirewall] dns-observation=%s hostname=%s\n",
-               nf_dns_observation_result_name(observed),
-               hostname);
     }
 }
 
@@ -311,14 +266,6 @@ static int run_packet_runtime(
         return 11;
     }
 
-    if (!policy->domain_database_loaded && policy_needs_dns_bridge(policy)) {
-        if (nf_ps5_nanodns_bridge_init(
-                &app->dns_bridge, NF_PS5_DNS_FEED_PATH) != 0) {
-            puts("[nanofirewall] nanodns-bridge=init-failed");
-            return 12;
-        }
-        app->dns_bridge_open = 1;
-    }
 
     nf_ipfw_backend_ps5 backend;
     memset(&backend, 0, sizeof(backend));
@@ -335,17 +282,12 @@ static int run_packet_runtime(
 
     nf_filter_backend_caps effective_caps =
         qualification->filter_caps;
-    if (app->dns_bridge_open) {
-        effective_caps.capabilities |=
-            NF_FILTER_CAP_DYNAMIC_DNS_SET |
-            NF_FILTER_CAP_DNS_OBSERVATION;
-    }
 
     nf_ipfw_tx_backend tx =
         nf_ipfw_backend_ps5_transaction_ops(&backend);
     nf_packet_runtime_ops ops = {
         .collect = collect_packet_wrapper,
-        .dns_companion_available = companion_wrapper,
+        .dns_companion_available = NULL,
         .ctx = app,
     };
 
@@ -404,7 +346,6 @@ static int run_packet_runtime(
 
         if (result==NF_PACKET_RUNTIME_OK) {
             if(worker_ready && discovery_collect(&job,&runtime))cache_dirty=1;
-            if(!policy->domain_database_loaded)drain_dns_feed(app,&runtime);
         }
         result = nf_packet_runtime_tick(
             &runtime, monotonic_ms());
@@ -634,7 +575,6 @@ int main(void) {
     }
     static app_context app;
     memset(&app, 0, sizeof(app));
-    app.dns_bridge.feed_fd = -1;
     nf_ps5_snapshot_source_init(
         &app.snapshot, &policy.runtime);
     if (nf_ps5_status_init(
@@ -679,8 +619,6 @@ int main(void) {
             &app, &policy, &firmware);
     }
 
-    if (app.dns_bridge_open)
-        nf_ps5_nanodns_bridge_fini(&app.dns_bridge);
     nf_ps5_status_remove(&app.status);
     printf("[nanofirewall] exit=%d\n", exit_code);
     nf_log_close();

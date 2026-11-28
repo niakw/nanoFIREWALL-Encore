@@ -10,15 +10,15 @@ nanoFirewall-Encore owns route/isolation policy, lifecycle, state, tests and sta
 - `observe`: development/qualification only; no mutations.
 - `no_internet` (legacy alias `strict`): deny WAN by default while preserving explicitly trusted/proven LAN. Route-isolation may be used as a fallback backend for this one profile.
 - `block_internet_except`: deny WAN by default; explicit IP/CIDR allowlist.
-- `allow_internet_except`: allow WAN by default; explicit IP/CIDR denylist. In nanoSuite, `companion_dns_profile=nanodns4096` delegates the domain blocklist to nanoDNS-Encore.
+- `allow_internet_except`: allow WAN by default; explicit IP/CIDR denylist. Domain selectors are resolved by nanoFirewall's own local database and resolver.
 - `rules`: advanced ordered rules with explicit default policies, protocol, ports, CIDRs and optional interface selection.
 
-The firewall policy model is backend-independent. A backend must advertise every required capability and a policy is rejected if any rule cannot be represented. Domain names are not converted to permanent firewall IPs; nanoDNS owns name policy, nanoFirewall owns network-flow policy.
+The firewall policy model is backend-independent. A backend must advertise every required capability and a policy is rejected if any rule cannot be represented. nanoFirewall owns its domain selectors and IP materialization; nanoDNS owns only its separate DNS filtering policy.
 
 Do not treat RFC1918 or ULA prefixes as automatically local: trust only identified directly connected networks and explicitly approved LAN paths. Consider alternative routes, on-link public addresses, multiple interfaces, VPNs, proxies and all routing domains. Default route deletion alone is insufficient.
 
 ## Coordination
-Both binaries must run independently. No launch order assumption for Payload Manager. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and route-isolation policy kind; it never infers VERIFIED from a successful native API return alone. nanoDNS remains independent and does not yet consume this optional status contract.
+Both binaries must run independently. No launch order assumption for Payload Manager. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and route-isolation policy kind; it never infers VERIFIED from a successful native API return alone. nanoDNS does not consume this status contract.
 
 ## Lifecycle
 
@@ -50,6 +50,11 @@ The runtime reads the console firmware at runtime and decodes the packed version
 
 This separation prevents a calibration/probe artifact from accidentally becoming the production resident payload.
 
-## IP intelligence and nanoDNS overlay
 
-Selective firewall profiles combine two evidence paths rather than pretending DNS names have a permanent one-to-one IP mapping. A scheduled repository refresh maintains currently announced CIDRs for explicitly allowlisted Sony Interactive Entertainment ASNs and stores multi-resolver A/AAAA observations for exact nanoDNS names. ASN prefixes can be compiled into firewall CIDR rules; weekly DNS answers remain observation data only. Wildcards/CDNs continue to be learned at runtime through the TTL-bounded nanoDNS observation bridge. The updater rejects holder mismatches, non-global/non-canonical prefixes, excessive prefix counts and large week-over-week authoritative-prefix churn.
+## Domain databases and startup (2026-11-28)
+Three user INIs: global, allowlist, denylist. Installed selective lists contain only domain= selectors. Four independent databases: allow-ip.db and deny-ip.db bundled from repository intelligence, allow-custom-ip.db and deny-custom-ip.db generated on console. DNS observations preserve concrete hostname to IPv4/IPv6 host CIDR; explicitly attributed Sony BGP prefixes use provider selectors. Removing a selector removes its contribution unless another active selector matches it. Weekly data generation may import public nanoDNS masks as an offline input only, never as a runtime dependency.
+
+Startup: load selected INI and base, rematch valid custom cache, compile and verify local IPFW transaction BEFORE any DNS or HTTPS requests. Then bounded independent resolver worker discovers unknown exact names via two public resolvers and TTL cache. Wildcards cannot be enumerated; known concrete names match bundled data only. A separate qualified HTTPS worker checks the small manifest (size and SHA-256), validates replacement, stages and verifies the new policy before atomic disk replacement. Failed download retains old base; failed save attempts rollback. No automatic network exception for GitHub. No network discovery in no_internet. No IPC, shared socket, linked nanoDNS code or companion requirement for installed policies. Native HTTPS and IPFW gates remain locked; observe does not enforce.
+
+## Limitations
+Shared CDN IPs may cause collateral denies or overbroad allows; IP filtering cannot distinguish hostnames sharing an address. Unknown wildcard names and unobserved addresses are not guaranteed covered. Weekly DNS observations can become stale; custom TTL cache is not a guarantee of exhaustive resolution. Return traffic, capacity, lifecycle and TLS negative tests require hardware qualification. No kernel patch or unqualified autoload.

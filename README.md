@@ -9,12 +9,12 @@ Native PS5 network firewall research/runtime for exploited consoles, initially t
 The target product has three configurable production profiles:
 
 1. **NO INTERNET** — default WAN deny while preserving explicitly trusted LAN.
-2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` / `cidr=` allowlist; a basic-web starter profile is included.
-3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` / `cidr=` denylist; a synchronized profile mirrors all 1,719 masks from nanoDNS-Encore `nanodns4096.ini`.
+2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` allowlist; a basic-web starter profile is included.
+3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` denylist; a synchronized profile mirrors all 1,719 masks from nanoDNS-Encore `nanodns4096.ini`.
 
-Domain rules are not frozen into static IPs: exact names use TTL-backed dynamic address sets and wildcard allow rules require DNS observation capability. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Domain and packet-rule stores are bounded to 4,096 entries and the INI to 256 KiB.
+Installed lists contain domains only. Local official databases provide IP seeds; unknown exact names use independent TTL-backed discovery. Wildcards match known names, not arbitrary undiscovered hosts. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Domain and packet-rule stores are bounded to 4,096 entries and the INI to 256 KiB.
 
-See [policy modes](docs/POLICY_MODES.md).
+See [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md) and [policy modes](docs/POLICY_MODES.md).
 
 ## Products
 
@@ -29,7 +29,7 @@ The resident path is no longer just a policy model. The primary selective-enforc
 - ordered first-match firewall rules with explicit default IN/OUT policies;
 - IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
 - atomic IPFW staging/active-set transactions with binary dump verification;
-- bounded domain policy, TTL-backed dynamic IP sets and a replay-checked local nanoDNS observation bridge;
+- bounded domain policy, bundled per-domain IP databases, independent resolver and TTL-backed personalized caches;
 - weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
 
 - bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;
@@ -65,7 +65,7 @@ Both mutation/control probes are built only to keep their code compile-checked. 
 
 ## Safety boundary
 
-Current `nanofirewall.ini` defaults to `mode=observe`. In strict mode, the resident runtime refuses mutation unless:
+Current configuration selects `mode=allow_internet_except` with `qualification_observe=1` (read-only). In strict mode, the resident runtime refuses mutation unless:
 
 1. the actual running firmware decodes exactly to the qualified firmware;
 2. the complete native ABI profile is hardware-qualified;
@@ -106,6 +106,6 @@ The diagnostic/calibration ELFs have CI checks that reject linked route mutators
 
 After-exploit autoload is the intended production installation path **after hardware qualification**. nanoFirewall cannot protect the console before the exploit/payload is active or when activation fails.
 
-The intended production property is a **rule-driven packet firewall** when the IPFW backend is hardware-qualified: ordered ALLOW/DENY rules, explicit defaults, IPv4/IPv6, CIDR, protocol and ports, with nanoDNS providing hostname policy and live TTL address learning. The older route-isolation path remains a narrower NO-INTERNET fallback. Neither backend may claim protection before exploit/autoload or before independent hardware capture proves its real effects.
+The intended production property is a **rule-driven packet firewall** when the IPFW backend is hardware-qualified: ordered ALLOW/DENY rules, explicit defaults, IPv4/IPv6, CIDR, protocol and ports, with independent domain-to-IP materialization and local TTL learning. The older route-isolation path remains a narrower NO-INTERNET fallback. Neither backend may claim protection before exploit/autoload or before independent hardware capture proves its real effects.
 
 See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STRICT_ENFORCEMENT_STRATEGY.md), [offline qualification matrix](docs/OFFLINE_TEST_MATRIX.md), [native API audit](docs/NATIVE_API_AUDIT.md), [autoload contract](docs/AUTOLOAD.md), [status contract](docs/STATUS_CONTRACT.md) and [packaging contract](docs/PACKAGING.md).
