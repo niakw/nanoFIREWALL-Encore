@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 static const char g[]="[firewall]\nmode=allow_internet_except\n";
 static const char list[]="[denylist]\ndomain=a.example\ndomain=b.example\n";
 static const char db[]="# nanoFirewall domain-ip v1\ndns\ta.example\t8.8.8.8/32\ndns\tb.example\t8.8.8.9/32\ndns\toutside.example\t9.9.9.9/32\n";
@@ -17,7 +18,31 @@ static void sha_vectors(void){
     sha256_update(&ctx,(const BYTE *)"bc",2);sha256_final(&ctx,digest);
     assert(!memcmp(expected,digest,32));
 }
+static void compact_base_can_exceed_rule_ceiling(void){
+    const size_t wanted=NF_RULE_MAX_ENTRIES+257u;
+    size_t cap=NF_CONFIG_MAX_BYTES;char *large=malloc(cap);assert(large);
+    size_t used=(size_t)snprintf(large,cap,"# nanoFirewall domain-ip v1\n");
+    for(size_t i=0;i<wanted;++i){
+        unsigned v=(unsigned)(i*2u);
+        int n=snprintf(large+used,cap-used,"provider\t*.example.net\t11.%u.%u.%u/32\n",
+                       (v>>16)&255u,(v>>8)&255u,v&255u);
+        assert(n>0&&(size_t)n<cap-used);used+=(size_t)n;
+    }
+    const char gl[]="[firewall]\nmode=allow_internet_except\n";
+    const char li[]="[denylist]\ndomain=*.example.net\n";
+    nf_firewall_policy p,q;nf_firewall_policy_init(&p);nf_firewall_policy_init(&q);
+    assert(nf_policy_parse_split(gl,strlen(gl),li,strlen(li),&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,large,used)==0&&p.filters.rule_count==0);
+    assert(p.base_cidr_count==wanted&&p.base_cidr_count>NF_RULE_MAX_ENTRIES);
+    char *prepared=NULL;size_t prepared_n=0;
+    assert(nf_active_base_encode(&p,li,strlen(li),large,used,&prepared,&prepared_n)==0);
+    assert(nf_policy_parse_split(gl,strlen(gl),li,strlen(li),&q)==NF_POLICY_FILE_OK);
+    assert(nf_active_base_decode(&q,li,strlen(li),large,used,prepared,prepared_n)==0);
+    assert(q.base_cidr_count==wanted&&!memcmp(p.base_cidrs,q.base_cidrs,wanted*sizeof(nf_cidr)));
+    free(prepared);free(large);nf_firewall_policy_free(&p);nf_firewall_policy_free(&q);
+}
 int main(void){
+    compact_base_can_exceed_rule_ceiling();
     sha_vectors();
     nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);
     assert(nf_policy_parse_split(g,strlen(g),list,strlen(list),&a)==NF_POLICY_FILE_OK);

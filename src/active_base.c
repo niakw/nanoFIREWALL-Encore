@@ -38,7 +38,7 @@ int nf_active_base_matches(nf_mode mode,const char *list,size_t ln,const char *d
     if(!listmode(mode)||!list||!ln||!db||!dn||!data||n<HEADER||n>NF_ACTIVE_BASE_MAX)return 0;
     const unsigned char *p=data;unsigned char digest[32];
     if(memcmp(p,"NFA1",4)||p[4]!=(unsigned char)mode||p[5]||p[6]||p[7]||
-       get32(p+8)>NF_RULE_MAX_ENTRIES||get32(p+12)>NF_DOMAIN_MAX_ENTRIES||
+       get32(p+8)>NF_CIDR_TABLE_MAX_ENTRIES||get32(p+12)>NF_DOMAIN_MAX_ENTRIES||
        get32(p+8)>(n-HEADER)/KEY)return 0;
     hash(list,ln,digest);if(memcmp(digest,p+16,32))return 0;
     hash(db,dn,digest);if(memcmp(digest,p+48,32))return 0;
@@ -52,7 +52,7 @@ static int encode_cidr(const nf_cidr *c,unsigned char *k){
 int nf_active_base_encode(const nf_firewall_policy *p,const char *list,size_t ln,const char *db,size_t dn,char **out,size_t *size){
     if(!p||!out||!size||!listmode(p->runtime.mode)||!list||!ln||!db||!dn||
        p->base_rule_start!=p->filters.rule_count||
-       p->base_cidr_count>NF_RULE_MAX_ENTRIES||
+       p->base_cidr_count>NF_CIDR_TABLE_MAX_ENTRIES||
        (p->base_cidr_count&&!p->base_cidrs)||
        p->base_dns_names.count>NF_DOMAIN_MAX_ENTRIES)return -1;
     size_t count=p->base_cidr_count;

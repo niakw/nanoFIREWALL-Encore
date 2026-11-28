@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <stddef.h>
 #include <string.h>
+#include <stdlib.h>
 int main(void){
     _Alignas(8) unsigned char buf[65536];
     nf_cidr entries[2]={{.family=NF_RULE_AF_IPV4,.address={8,8,8,0},.prefix_length=24},
@@ -54,5 +55,29 @@ int main(void){
     assert(r->count==1&&rule->cmd_len==3&&rule->act_ofs==2);
     assert(rule->cmd[1].opcode==O_IP_DST_LOOKUP&&rule->cmd[1].arg1==name->idx);
     assert(rule->cmd[2].opcode==O_DENY);
+    const size_t big_count=NF_RULE_MAX_ENTRIES+1u;
+    nf_cidr *big_entries=calloc(big_count,sizeof(*big_entries));assert(big_entries);
+    for(size_t j=0;j<big_count;++j){
+        big_entries[j].family=NF_RULE_AF_IPV4;big_entries[j].prefix_length=32;
+        big_entries[j].address[0]=11;
+        big_entries[j].address[1]=(uint8_t)(j>>16);
+        big_entries[j].address[2]=(uint8_t)(j>>8);
+        big_entries[j].address[3]=(uint8_t)j;
+    }
+    size_t big_size=sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)+big_count*sizeof(ipfw_obj_tentry);
+    unsigned char *big=calloc(1,big_size);assert(big);
+    size_t big_n=0;assert(!nf_ipfw_table_list_wire(29,big,big_size,&big_n)&&big_n==big_size);
+    ipfw_obj_header *bh=(void *)big;ipfw_xtable_info *bi=(void *)(bh+1);
+    bi->type=IPFW_TABLE_ADDR;bi->set=29;bi->count=(uint32_t)big_count;bi->size=(uint32_t)big_n;
+    bi->vmask=IPFW_VTYPE_LEGACY;bi->kidx=31;
+    memcpy(bi->tablename,NF_IPFW_TABLE_NAME,sizeof(NF_IPFW_TABLE_NAME));
+    memcpy(bi->algoname,"addr:radix",sizeof("addr:radix"));
+    ipfw_obj_tentry *be=(void *)(bi+1);
+    for(size_t j=0;j<big_count;++j){
+        be[j].head.length=sizeof(*be);be[j].subtype=AF_INET;be[j].masklen=32;
+        memcpy(&be[j].k,big_entries[j].address,4);
+    }
+    idx=0;assert(nf_ipfw_table_list_reply_ok(29,big_entries,big_count,big,big_n,&idx)&&idx==31);
+    free(big);free(big_entries);
     return 0;
 }

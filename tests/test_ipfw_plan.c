@@ -1,6 +1,7 @@
 #include "../src/ipfw_plan.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static nf_rule_set policy(void) {
     nf_rule_set set;nf_rule_set_init(&set,NF_ACTION_DENY,NF_ACTION_ALLOW);
@@ -115,7 +116,25 @@ static void compact_table_sidecar_is_canonical_and_compared(void) {
     b.table_action=NF_ACTION_ALLOW;assert(!nf_ipfw_plan_equal(&a,&b));
     nf_ipfw_plan_free(&a);nf_ipfw_plan_free(&b);nf_rule_set_free(&set);
 }
+static void compact_table_can_exceed_rule_ceiling(void) {
+    const size_t n=NF_RULE_MAX_ENTRIES+257u;
+    nf_cidr *entries=calloc(n,sizeof(*entries));assert(entries);
+    for(size_t i=0;i<n;++i){
+        entries[i].family=NF_RULE_AF_IPV4;entries[i].prefix_length=32;
+        entries[i].address[0]=11;
+        entries[i].address[1]=(uint8_t)(i>>16);
+        entries[i].address[2]=(uint8_t)(i>>8);
+        entries[i].address[3]=(uint8_t)i;
+    }
+    nf_rule_set set;nf_rule_set_init(&set,NF_ACTION_ALLOW,NF_ACTION_ALLOW);
+    nf_ipfw_plan p={0};assert(nf_ipfw_plan_build(&set,&p)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&p,0,NULL)==0);
+    assert(nf_ipfw_plan_set_table(&p,entries,n,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
+    assert(p.table_count==n&&p.count==2);
+    nf_ipfw_plan_free(&p);nf_rule_set_free(&set);free(entries);
+}
 int main(void) {
+    compact_table_can_exceed_rule_ceiling();
     compact_table_sidecar_is_canonical_and_compared();
     startup_dedup_preserves_first_occurrence();
     startup_dedup_distinguishes_action_and_prefix();

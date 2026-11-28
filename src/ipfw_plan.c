@@ -61,7 +61,7 @@ int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t coun
     for(size_t i=0;i<count;++i)
         if(!unique||table_cidr_order(&copy[unique-1u],&copy[i]))
             copy[unique++]=copy[i];
-    if(unique>NF_RULE_MAX_ENTRIES){free(copy);return -1;}
+    if(unique>NF_CIDR_TABLE_MAX_ENTRIES){free(copy);return -1;}
     free(plan->table_entries);
     plan->table_entries=copy;
     plan->table_count=unique;

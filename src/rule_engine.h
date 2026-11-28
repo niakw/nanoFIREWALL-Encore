@@ -5,6 +5,10 @@
 #include <stdint.h>
 
 #define NF_RULE_MAX_ENTRIES 4096u
+/* Portable/native compact destination-table software ceiling. This is
+ * intentionally separate from rule count and is not a qualified PS5 kernel
+ * limit; hardware qualification remains a distinct gate. */
+#define NF_CIDR_TABLE_MAX_ENTRIES 8192u
 
 typedef enum { NF_DIR_IN=1, NF_DIR_OUT=2 } nf_direction;
 typedef enum { NF_ACTION_ALLOW=1, NF_ACTION_DENY=2 } nf_action;

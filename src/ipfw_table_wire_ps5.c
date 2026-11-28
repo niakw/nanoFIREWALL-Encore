@@ -4,6 +4,7 @@
 #include <netinet/ip_fw.h>
 #include <string.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 static int init(void *buf,size_t cap,size_t n,size_t *used,uint8_t set) {
     if(used)*used=0;
@@ -110,7 +111,7 @@ int nf_ipfw_table_lookup_wire(uint8_t set,uint16_t number,nf_action action,void 
 int nf_ipfw_table_list_reply_ok(uint8_t set,const nf_cidr *entries,size_t count,
     const void *buf,size_t size,uint32_t *kernel_index) {
     if(!buf||(!entries&&count)||!kernel_index||set>=RESVD_SET||
-       ((uintptr_t)buf%8u)||count>NF_RULE_MAX_ENTRIES)return 0;
+       ((uintptr_t)buf%8u)||count>NF_CIDR_TABLE_MAX_ENTRIES)return 0;
     size_t head=sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info);
     if(size!=head+count*sizeof(ipfw_obj_tentry))return 0;
     const ipfw_obj_header *h=buf;
@@ -120,18 +121,19 @@ int nf_ipfw_table_list_reply_ok(uint8_t set,const nf_cidr *entries,size_t count,
        i->vmask!=IPFW_VTYPE_LEGACY||
        memcmp(i->tablename,NF_IPFW_TABLE_NAME,sizeof(NF_IPFW_TABLE_NAME))||
        memcmp(i->algoname,"addr:radix",sizeof("addr:radix")))return 0;
+    uint8_t *seen=count?calloc(count,1u):NULL;
+    if(count&&!seen)return 0;
     const ipfw_obj_tentry *e=(const void *)(i+1);
-    /* Expected keys are canonical sorted unique output of table preparation. */
-    uint8_t seen[NF_RULE_MAX_ENTRIES]={0};
+    int ok=0;
     for(size_t j=0;j<count;++j){
-        if(e[j].head.length!=sizeof(*e))return 0;
+        if(e[j].head.length!=sizeof(*e))goto done;
         nf_cidr c={0};
         if(e[j].subtype==AF_INET)c.family=NF_RULE_AF_IPV4;
         else if(e[j].subtype==AF_INET6)c.family=NF_RULE_AF_IPV6;
-        else return 0;
+        else goto done;
         c.prefix_length=e[j].masklen;
         memcpy(c.address,&e[j].k,c.family==NF_RULE_AF_IPV4?4u:16u);
-        if(!nf_ipfw_table_cidr_valid(&c))return 0;
+        if(!nf_ipfw_table_cidr_valid(&c))goto done;
         size_t lo=0,hi=count;
         while(lo<hi){
             size_t mid=lo+(hi-lo)/2u;
@@ -141,8 +143,10 @@ int nf_ipfw_table_list_reply_ok(uint8_t set,const nf_cidr *entries,size_t count,
             if(cmp<0)lo=mid+1u;else hi=mid;
         }
         if(lo==count||seen[lo]||entries[lo].family!=c.family||
-           entries[lo].prefix_length!=c.prefix_length||memcmp(entries[lo].address,c.address,16))return 0;
+           entries[lo].prefix_length!=c.prefix_length||memcmp(entries[lo].address,c.address,16))goto done;
         seen[lo]=1;
     }
-    *kernel_index=i->kidx;return 1;
+    *kernel_index=i->kidx;ok=1;
+done:
+    free(seen);return ok;
 }

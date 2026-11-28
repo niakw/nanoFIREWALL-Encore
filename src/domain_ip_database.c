@@ -99,7 +99,7 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
     }
 
     compact_cidrs(cidrs,&count);
-    if(count>NF_RULE_MAX_ENTRIES)goto fail;
+    if(count>NF_CIDR_TABLE_MAX_ENTRIES)goto fail;
     if(count){
         nf_cidr *exact=realloc(cidrs,count*sizeof(*exact));
         if(exact)cidrs=exact;

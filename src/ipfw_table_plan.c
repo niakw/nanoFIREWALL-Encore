@@ -27,7 +27,7 @@ int nf_ipfw_table_plan_build(const nf_ipfw_plan *src,nf_action action,nf_ipfw_ta
     nf_ipfw_table_plan p={0};
 
     if(src->table_count){
-        if(!src->table_entries||src->table_count>NF_RULE_MAX_ENTRIES||
+        if(!src->table_entries||src->table_count>NF_CIDR_TABLE_MAX_ENTRIES||
            src->table_lookup_number<NF_IPFW_DYNAMIC_BASE||
            src->table_lookup_number>NF_IPFW_DYNAMIC_END||
            src->table_action!=action)return -1;

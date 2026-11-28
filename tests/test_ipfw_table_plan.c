@@ -18,6 +18,25 @@ static nf_ipfw_plan_rule def(uint16_t n,nf_direction d,nf_action a){
 }
 int main(void){
     nf_ipfw_table_plan out={0};
+    const size_t direct_n=NF_RULE_MAX_ENTRIES+257u;
+    nf_cidr *direct_entries=calloc(direct_n,sizeof(*direct_entries));assert(direct_entries);
+    for(size_t j=0;j<direct_n;++j){
+        direct_entries[j].family=NF_RULE_AF_IPV4;direct_entries[j].prefix_length=32;
+        direct_entries[j].address[0]=11;
+        direct_entries[j].address[1]=(uint8_t)(j>>16);
+        direct_entries[j].address[2]=(uint8_t)(j>>8);
+        direct_entries[j].address[3]=(uint8_t)j;
+    }
+    nf_rule_set direct_fixed;nf_rule_set_init(&direct_fixed,NF_ACTION_ALLOW,NF_ACTION_ALLOW);
+    nf_ipfw_plan direct={0};
+    assert(nf_ipfw_plan_build(&direct_fixed,&direct)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&direct,0,NULL)==0);
+    assert(nf_ipfw_plan_set_table(&direct,direct_entries,direct_n,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
+    assert(nf_ipfw_table_plan_build(&direct,NF_ACTION_DENY,&out)==0);
+    assert(out.count==direct_n&&out.fixed.count==2);
+    nf_ipfw_table_plan_free(&out);nf_ipfw_plan_free(&direct);
+    nf_rule_set_free(&direct_fixed);free(direct_entries);
+
     nf_ipfw_plan compact={0};
     nf_rule_set fixed_rules;nf_rule_set_init(&fixed_rules,NF_ACTION_ALLOW,NF_ACTION_ALLOW);
     nf_filter_rule local;
