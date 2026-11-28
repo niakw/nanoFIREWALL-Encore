@@ -147,12 +147,11 @@ For independent coexistence prove:
 - nanoFirewall works with nanoDNS absent;
 - nanoDNS works with nanoFirewall absent;
 - launch order does not change security claims;
-- bundled domain-to-IP matching and independent exact-name DNS discovery work;
-- custom cache TTL and removal of selectors are respected;
-- a fresh package can consume its no-custom NFT1, while a pre-existing custom cache invalidates it and prepares a source-bound replacement before IPFW installation;
-- a second unchanged launch logs `official-active=HIT` and `active-table=HIT` and produces the same externally observed packet policy;
-- CNAME/A/AAAA observations expire correctly;
-- static CIDR intelligence and dynamic DNS-learned addresses coexist without broadening CDN ownership;
+- bundled domain-selector to prebuilt-IP matching works with no runtime DNS lookup;
+- legacy hostname-derived custom cache files are ignored by ACTIVE preparation;
+- a fresh package consumes its no-custom NFT1 and a second unchanged launch logs `official-active=HIT` and `active-table=HIT` with the same externally observed packet policy;
+- off-console A/AAAA intelligence refreshes are packaged only after their provenance/capacity gates pass;
+- static CIDR intelligence remains the only hostname-derived network state enforced by the resident;
 - weekly-preseed /32+/128 rules behave only as explicitly selected policy, not as hidden defaults.
 
 ## Stage 7 — lifecycle and bypass capture

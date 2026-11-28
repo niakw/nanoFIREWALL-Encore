@@ -10,7 +10,7 @@ nanoFirewall-Encore owns route/isolation policy, lifecycle, state, tests and sta
 - `observe`: development/qualification only; no mutations.
 - `no_internet` (legacy alias `strict`): deny WAN by default while preserving explicitly trusted/proven LAN. Route-isolation may be used as a fallback backend for this one profile.
 - `block_internet_except`: deny WAN by default; explicit IP/CIDR allowlist.
-- `allow_internet_except`: allow WAN by default; explicit IP/CIDR denylist. Domain selectors are resolved by nanoFirewall's own local database and the console's system resolver.
+- `allow_internet_except`: allow WAN by default; explicit IP/CIDR denylist. Domain selectors only select rows from the prepared off-console IP database; nanoFirewall performs no runtime DNS resolution.
 - `rules`: advanced ordered rules with explicit default policies, protocol, ports, CIDRs and optional interface selection.
 
 The firewall policy model is backend-independent. A backend must advertise every required capability and a policy is rejected if any rule cannot be represented. nanoFirewall owns its domain selectors and IP materialization; nanoDNS owns only its separate DNS filtering policy.

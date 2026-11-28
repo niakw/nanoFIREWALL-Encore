@@ -8,7 +8,7 @@ After hardware qualification, the primary intended property is:
 
 > enforce an ordered IPv4/IPv6 packet policy with explicit default ALLOW/DENY actions, CIDR, protocol, ports and interface constraints, while atomically staging/verifying rules before activation.
 
-nanoDNS is a companion hostname-policy layer. Exact/wildcard domain matches can feed TTL-bounded runtime address sets, but DNS observations do not replace packet rules and observed CDN addresses are not expanded into ownership claims. The route backend remains a separate NO-INTERNET fallback and has a narrower security property.
+nanoDNS is a separate companion hostname-policy layer. nanoFirewall does not consume live DNS observations or create runtime hostname-derived address sets; repository CI may use DNS evidence off-console to build bounded IP databases. Observed CDN addresses are never widened into ownership claims. The route backend remains a separate NO-INTERNET fallback and has a narrower security property.
 
 Before hardware evidence, do not claim protection against direct IP traffic, encrypted DNS, cached addresses, firmware updates or privileged components that can rewrite networking.
 
