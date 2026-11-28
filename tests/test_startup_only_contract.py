@@ -13,8 +13,9 @@ class StartupOnly(unittest.TestCase):
         self.assertIn("nf_ps5_save_custom",loop)
         self.assertIn("verified-saved-next-start",loop)
         self.assertIn("sample_reject_counters(&backend,&runtime,&tracker)",packet)
-        self.assertIn("next_sample=monotonic_ms()+5000u",packet)
-        self.assertIn("next_sample=monotonic_ms()+60000u",packet)
+        self.assertIn("counter_interval_ms=qualified?60000u:5000u",packet)
+        self.assertIn("next_sample=monotonic_ms()+counter_interval_ms",packet)
+        self.assertIn("reject-counter-interval-ms=",packet)
         before_loop=packet.split("while (g_running)",1)[0]
         self.assertIn("nf_ps5_load_or_prepare_active_table(",before_loop)
         self.assertIn("nf_packet_runtime_adopt_prepared_table(",before_loop)

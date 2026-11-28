@@ -424,6 +424,7 @@ static int run_packet_runtime(
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     uint64_t next_sample=0;
+    const uint64_t counter_interval_ms=qualified?60000u:5000u;
     int counters_available=-1;
     uint64_t sequence = 1;
     if(!g_running) {
@@ -441,15 +442,19 @@ static int run_packet_runtime(
                 printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; packet effects pending hardware test\n",backend.table.fixed.count+(backend.table.count!=0),backend.table.count);
                 puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
                 /* Seed counter identities immediately after verified activation.
-                 * Otherwise the first 60-second read becomes the baseline and
-                 * silently absorbs all packet effects from that interval. */
+                 * Manual 13.60 qualification samples every 5 seconds so short
+                 * packet-path tests are observable; a qualified production
+                 * profile may use the lower-overhead 60-second cadence. */
                 int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker);
                 counters_available=initial_counter_rc==0;
                 if(initial_counter_rc!=0) {
                     tracker.valid=0;
                     puts("[nanofirewall] reject-counters=initial-baseline-unavailable; retrying");
                 }
-                next_sample=monotonic_ms()+5000u;
+                printf("[nanofirewall] reject-counter-interval-ms=%llu profile=%s\n",
+                       (unsigned long long)counter_interval_ms,
+                       qualified?"qualified":"manual-qualification");
+                next_sample=monotonic_ms()+counter_interval_ms;
             }
         }
     }
@@ -497,7 +502,7 @@ static int run_packet_runtime(
                     puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");
             }
             counters_available=rc==0;
-            next_sample=monotonic_ms()+60000u;
+            next_sample=monotonic_ms()+counter_interval_ms;
         }
         if(result!=NF_PACKET_RUNTIME_OK)tracker.valid=0;
         if(g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
