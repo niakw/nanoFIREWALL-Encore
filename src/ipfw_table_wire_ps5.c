@@ -80,7 +80,8 @@ int nf_ipfw_table_list_wire(uint8_t set,void *buf,size_t cap,size_t *used) {
 int nf_ipfw_table_find_wire(uint8_t set,const nf_cidr *entry,void *buf,size_t cap,size_t *used) {
     size_t n=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_tentry);
     if(!entry||!nf_ipfw_table_cidr_valid(entry)||init(buf,cap,n,used,set))return -1;
-    ipfw_obj_header *h=buf;obj(h,IP_FW_TABLE_XFIND,1,set);
+    /* FreeBSD releng/11.4 registers XFIND at version 0 only, unlike XADD/XLIST. */
+    ipfw_obj_header *h=buf;obj(h,IP_FW_TABLE_XFIND,0,set);
     h->ntlv.type=IPFW_TABLE_ADDR;
     ipfw_obj_tentry *e=(void *)(h+1);
     e->head.length=sizeof(*e);e->idx=1;
@@ -94,7 +95,7 @@ int nf_ipfw_table_find_reply_ok(uint8_t set,const nf_cidr *entry,const void *buf
        ((uintptr_t)buf%8u)||size!=sizeof(ipfw_obj_header)+sizeof(ipfw_obj_tentry))return 0;
     const ipfw_obj_header *h=buf;
     const ipfw_obj_tentry *e=(const void *)(h+1);
-    if(h->opheader.opcode!=IP_FW_TABLE_XFIND||h->opheader.version!=1||
+    if(h->opheader.opcode!=IP_FW_TABLE_XFIND||h->opheader.version!=0||
        h->idx!=1||h->ntlv.set!=set||h->ntlv.idx!=1||
        h->ntlv.type!=IPFW_TABLE_ADDR||h->ntlv.head.type!=IPFW_TLV_TBL_NAME||
        h->ntlv.head.length!=sizeof(h->ntlv)||

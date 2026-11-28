@@ -49,10 +49,12 @@ int main(void){
     nf_cidr find4={.family=NF_RULE_AF_IPV4,.address={54,215,187,13},.prefix_length=32};
     assert(!nf_ipfw_table_find_wire(0,&find4,buf,sizeof(buf),&n));
     h=(void *)buf;e=(void *)(h+1);
-    assert(h->opheader.opcode==IP_FW_TABLE_XFIND&&h->opheader.version==1);
+    assert(h->opheader.opcode==IP_FW_TABLE_XFIND&&h->opheader.version==0);
     assert(h->ntlv.type==IPFW_TABLE_ADDR&&h->ntlv.set==0);
     assert(e->subtype==AF_INET&&e->masklen==32&&!memcmp(&e->k,find4.address,4));
     assert(nf_ipfw_table_find_reply_ok(0,&find4,buf,n));
+    h->opheader.version=1;assert(!nf_ipfw_table_find_reply_ok(0,&find4,buf,n));
+    h->opheader.version=0;
     e->masklen=31;assert(!nf_ipfw_table_find_reply_ok(0,&find4,buf,n));
     assert(!nf_ipfw_table_find_wire(0,&entries[1],buf,sizeof(buf),&n));
     e=(void *)((ipfw_obj_header *)buf+1);

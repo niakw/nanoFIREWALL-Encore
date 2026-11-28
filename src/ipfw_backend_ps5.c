@@ -288,7 +288,7 @@ static int table_find_one(nf_ipfw_backend_ps5 *b,const nf_cidr *entry,const char
                   label,(unsigned)entry->family,(unsigned)entry->prefix_length);
     errno=0;int rc=ctl3_get(b->fd,buf,&n);int e=errno;
     int ok=rc==0&&nf_ipfw_table_find_reply_ok(0,entry,buf,n);
-    int unsupported=rc!=0&&e==EINVAL;
+    int unsupported=rc!=0&&(e==ENOTSUP||e==EOPNOTSUPP);
     nf_log_printf("[nanofirewall] table-xfind end sample=%s rc=%d errno=%d bytes=%zu verify=%s\n",
                   label,rc,e,n,ok?"OK":unsupported?"UNSUPPORTED":"FAILED");
     memset(buf,0,sizeof(buf));
@@ -309,7 +309,7 @@ static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
         int rc=table_find_one(b,v4,"ipv4");
         if(rc<0)return -1;
         if(rc>0){
-            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED errno=22; XLIST/readback remain authoritative");
+            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED; XLIST proves stored entries only; lookup effect unverified");
             return 0;
         }
         ++tested;
@@ -318,7 +318,7 @@ static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
         int rc=table_find_one(b,v6,"ipv6");
         if(rc<0)return -1;
         if(rc>0){
-            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED errno=22; XLIST/readback remain authoritative");
+            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED; XLIST proves stored entries only; lookup effect unverified");
             return 0;
         }
         ++tested;
@@ -327,7 +327,7 @@ static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
         int rc=table_find_one(b,target,"target-54.215.187.13");
         if(rc<0)return -1;
         if(rc>0){
-            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED errno=22; XLIST/readback remain authoritative");
+            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED; XLIST proves stored entries only; lookup effect unverified");
             return 0;
         }
         ++tested;
