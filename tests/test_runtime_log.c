@@ -32,6 +32,8 @@ int main(void) {
     assert(truncate(prev,NF_TRAFFIC_LOG_MAX+1)==0);
     assert(nf_log_prune_traffic(path,prev)==0&&access(prev,F_OK)!=0);
     assert(nf_log_open(path,prev)==0);nf_log_close();
+    /* Oversized traffic current was pruned, so previous may not exist yet. */
+    f=fopen(prev,"w");assert(f);fclose(f);
     assert(truncate(prev,NF_MAIN_LOG_MAX+1)==0);
     assert(nf_log_open(path,prev)==0);nf_log_close();
     assert(!stat(prev,&st)&&st.st_size<=NF_MAIN_LOG_MAX);
