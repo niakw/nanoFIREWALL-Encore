@@ -460,10 +460,10 @@ int nf_ipfw_backend_ps5_add_live_denies(nf_ipfw_backend_ps5 *b,const nf_cidr *en
     }
     free(buf);
     nf_cidr *old=b->table.entries;size_t old_count=b->table.count;
-    b->table.entries=merged;b->table.count=merged_count;b->table.capacity=merged_count;
+    b->table.entries=merged;b->table.count=merged_count;
     if(table_readback(b)!=0||table_find_one(b,&fresh[0],"live-deny-add")!=0){
         nf_log_printf("[nanofirewall] live-deny-add=UNVERIFIED count=%zu; extra kernel entries, if any, are deny-only\n",fresh_count);
-        b->table.entries=old;b->table.count=old_count;b->table.capacity=old_count;
+        b->table.entries=old;b->table.count=old_count;
         free(merged);free(fresh);return -1;
     }
     free(old);*added=fresh_count;
