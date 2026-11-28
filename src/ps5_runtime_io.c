@@ -37,10 +37,12 @@ static int write_all(int fd, const uint8_t *data, size_t length) {
 }
 
 static int runtime_dir_is_safe(void) {
+    int fd=open(NF_PS5_RUNTIME_DIR,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(fd<0)return -1;
     struct stat st;
-    if (lstat(NF_PS5_RUNTIME_DIR, &st) != 0)
-        return -1;
-    return S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode) ? 0 : -1;
+    int ok=fstat(fd,&st)==0&&S_ISDIR(st.st_mode);
+    close(fd);
+    return ok?0:-1;
 }
 
 int nf_ps5_load_config(const char *path, nf_config *config) {
@@ -87,29 +89,48 @@ int nf_ps5_load_config(const char *path, nf_config *config) {
 }
 
 
-static int read_policy_bytes(const char *path, char **out, size_t *length) {
-    int fd = open(path,O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-    if (fd<0) return -1;
+enum {
+    NF_READ_BYTES_OK=0,
+    NF_READ_BYTES_MISSING=1,
+    NF_READ_BYTES_ERROR=-1
+};
+
+static int read_policy_bytes_status(const char *path,char **out,size_t *length) {
+    if(!path||!out||!length){errno=EINVAL;return NF_READ_BYTES_ERROR;}
+    *out=NULL;*length=0;
+    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(fd<0)return errno==ENOENT?NF_READ_BYTES_MISSING:NF_READ_BYTES_ERROR;
     struct stat st;
-    if (fstat(fd,&st)!=0 || !S_ISREG(st.st_mode) || st.st_size<=0 ||
-        (uint64_t)st.st_size>NF_CONFIG_MAX_BYTES) {
-        close(fd); return -1;
+    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1||
+       st.st_size<=0||(uint64_t)st.st_size>NF_CONFIG_MAX_BYTES){
+        int saved=errno?errno:EINVAL;close(fd);errno=saved;return NF_READ_BYTES_ERROR;
     }
-    size_t size=(size_t)st.st_size, offset=0;
+    size_t size=(size_t)st.st_size,offset=0;
     char *buffer=malloc(size);
-    if (!buffer) { close(fd); return -1; }
-    while (offset<size) {
+    if(!buffer){int saved=errno;close(fd);errno=saved;return NF_READ_BYTES_ERROR;}
+    while(offset<size){
         ssize_t n=read(fd,buffer+offset,size-offset);
-        if (n<0 && errno==EINTR) continue;
-        if (n<=0) { free(buffer); close(fd); return -1; }
+        if(n<0&&errno==EINTR)continue;
+        if(n<=0){int saved=n<0?errno:EIO;free(buffer);close(fd);errno=saved;return NF_READ_BYTES_ERROR;}
         offset+=(size_t)n;
     }
-    char extra;
-    ssize_t tail;
-    do { tail=read(fd,&extra,1); } while (tail<0 && errno==EINTR);
+    char extra;ssize_t tail;
+    do{tail=read(fd,&extra,1);}while(tail<0&&errno==EINTR);
+    int saved=tail<0?errno:0;
+    if(close(fd)!=0&&tail==0){tail=-1;saved=errno;}
+    if(tail!=0){free(buffer);errno=saved?saved:EFBIG;return NF_READ_BYTES_ERROR;}
+    *out=buffer;*length=size;return NF_READ_BYTES_OK;
+}
+static int read_policy_bytes(const char *path,char **out,size_t *length) {
+    return read_policy_bytes_status(path,out,length)==NF_READ_BYTES_OK?0:-1;
+}
+static int existing_regular_file_status(const char *path) {
+    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(fd<0)return errno==ENOENT?0:-1;
+    struct stat st;
+    int ok=fstat(fd,&st)==0&&S_ISREG(st.st_mode)&&st.st_nlink==1;
     close(fd);
-    if (tail!=0) { free(buffer); return -1; }
-    *out=buffer; *length=size; return 0;
+    return ok?1:-1;
 }
 
 static const char *official_active_path(nf_mode mode) {
@@ -120,15 +141,13 @@ static const char *official_active_path(nf_mode mode) {
  * rename the complete candidate; never write an existing snapshot in place. */
 static int save_official_active(const char *path,const char *data,size_t size){
     if(!path||!data||!size||size>NF_ACTIVE_BASE_MAX||runtime_dir_is_safe()!=0)return -1;
-    struct stat st;
-    if(lstat(path,&st)==0){
-        if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
-        char *old=NULL;size_t old_size=0;
-        if(read_policy_bytes(path,&old,&old_size)==0){
-            int same=old_size==size&&!memcmp(old,data,size);free(old);
-            if(same)return 0;
-        }
-    }else if(errno!=ENOENT)return -1;
+    char *old=NULL;size_t old_size=0;
+    int existing=read_policy_bytes_status(path,&old,&old_size);
+    if(existing==NF_READ_BYTES_ERROR)return -1;
+    if(existing==NF_READ_BYTES_OK){
+        int same=old_size==size&&!memcmp(old,data,size);free(old);
+        if(same)return 0;
+    }
     char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.prepare.%u",path,(unsigned)getpid());
     if(n<0||(size_t)n>=sizeof(tmp))return -1;
     int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -219,24 +238,22 @@ static int read_custom_source(const nf_firewall_policy *p,char **out,size_t *siz
     if(!p||!out||!size||!present)return -1;
     *out=NULL;*size=0;*present=0;
     if(!nf_policy_custom_count(p))return 0;
-    const char *path=custom_path(p->runtime.mode);struct stat st;
+    const char *path=custom_path(p->runtime.mode);
     if(!path)return -1;
-    if(lstat(path,&st)!=0)return errno==ENOENT?0:-1;
-    if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
-    if(read_policy_bytes(path,out,size)!=0)return -1;
+    int status=read_policy_bytes_status(path,out,size);
+    if(status==NF_READ_BYTES_MISSING)return 0;
+    if(status!=NF_READ_BYTES_OK)return -1;
     *present=1;return 0;
 }
 static int save_final_active(const char *path,const char *data,size_t size) {
     if(!path||!data||!size||size>NF_ACTIVE_TABLE_MAX||runtime_dir_is_safe()!=0)return -1;
-    struct stat st;
-    if(lstat(path,&st)==0){
-        if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
-        char *old=NULL;size_t old_size=0;
-        if(read_policy_bytes(path,&old,&old_size)==0){
-            int same=old_size==size&&!memcmp(old,data,size);free(old);
-            if(same)return 0;
-        }
-    }else if(errno!=ENOENT)return -1;
+    char *old=NULL;size_t old_size=0;
+    int existing=read_policy_bytes_status(path,&old,&old_size);
+    if(existing==NF_READ_BYTES_ERROR)return -1;
+    if(existing==NF_READ_BYTES_OK){
+        int same=old_size==size&&!memcmp(old,data,size);free(old);
+        if(same)return 0;
+    }
     char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.prepare.%u",path,(unsigned)getpid());
     if(n<0||(size_t)n>=sizeof(tmp))return -1;
     int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -273,18 +290,15 @@ int nf_ps5_load_or_prepare_active_table(
     *entries=NULL;*count=0;
     const char *official_path=official_active_path(p->runtime.mode);
     const char *active_path=final_active_path(p->runtime.mode);
-    struct stat st;
     char *official=NULL,*custom_bytes=NULL,*ready=NULL;
     size_t official_size=0,custom_size=0,ready_size=0;
     int custom_present=0,rc=-1;
-    if(!official_path||!active_path||lstat(official_path,&st)!=0||
-       !S_ISREG(st.st_mode)||st.st_nlink!=1||
-       read_policy_bytes(official_path,&official,&official_size)!=0)
+    if(!official_path||!active_path||
+       read_policy_bytes_status(official_path,&official,&official_size)!=NF_READ_BYTES_OK)
         goto done;
     if(read_custom_source(p,&custom_bytes,&custom_size,&custom_present)!=0)goto done;
 
-    if(lstat(active_path,&st)==0&&S_ISREG(st.st_mode)&&st.st_nlink==1&&
-       read_policy_bytes(active_path,&ready,&ready_size)==0&&
+    if(read_policy_bytes_status(active_path,&ready,&ready_size)==NF_READ_BYTES_OK&&
        nf_active_table_decode(p->runtime.mode,official,official_size,
             custom_bytes,custom_size,custom_present,wall,
             ready,ready_size,entries,count,action)==0){
@@ -359,8 +373,7 @@ int nf_ps5_read_base(nf_mode mode,char **out,size_t *size) {
 int nf_ps5_save_base(void *opaque,const char *data,size_t size) {
     if(!opaque||!data||!size||size>NF_CONFIG_MAX_BYTES)return -1;
     const char *path=base_path(*(const nf_mode *)opaque);
-    struct stat st;
-    if(!path||runtime_dir_is_safe()!=0||lstat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+    if(!path||runtime_dir_is_safe()!=0||existing_regular_file_status(path)!=1)return -1;
     char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.update.%u",path,(unsigned)getpid());
     if(n<0||(size_t)n>=sizeof(tmp))return -1;
     int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -375,28 +388,31 @@ int nf_ps5_save_base(void *opaque,const char *data,size_t size) {
 int nf_ps5_load_custom(const nf_firewall_policy *p,uint64_t wall,uint64_t mono,nf_dynamic_ipset *set) {
     if(!nf_policy_custom_count(p))return 0;
     const char *path=custom_path(p->runtime.mode);
-    char *data=NULL;size_t size=0;struct stat st;
+    char *data=NULL;size_t size=0;
     if(!path||runtime_dir_is_safe()!=0)return -1;
-    if(lstat(path,&st)!=0)return errno==ENOENT?0:-1;
-    if(!S_ISREG(st.st_mode)||st.st_nlink!=1||read_policy_bytes(path,&data,&size)!=0)return -1;
+    int status=read_policy_bytes_status(path,&data,&size);
+    if(status==NF_READ_BYTES_MISSING)return 0;
+    if(status!=NF_READ_BYTES_OK)return -1;
     int rc=nf_custom_ip_load(p,data,size,wall,mono,set);free(data);return rc;
 }
 int nf_ps5_save_custom(const nf_firewall_policy *p,uint64_t wall,uint64_t mono,const nf_dynamic_ipset *set) {
     if(!nf_policy_custom_count(p))return 0;
     const char *path=custom_path(p->runtime.mode);
-    struct stat st;
     if(!path||runtime_dir_is_safe()!=0)return -1;
-    int exists=lstat(path,&st)==0;
-    if(exists?(!S_ISREG(st.st_mode)||st.st_nlink!=1):errno!=ENOENT)return -1;
+    char *previous=NULL;size_t previous_size=0;
+    int existing=read_policy_bytes_status(path,&previous,&previous_size);
+    if(existing==NF_READ_BYTES_ERROR)return -1;
     char *data=NULL;size_t size=0;
-    if(nf_custom_ip_render(p,set,wall,mono,&data,&size)!=0)return -1;
-    if(!exists&&size==sizeof(NF_CUSTOM_IP_HEADER)-1){free(data);return 0;}
-    if(exists) {
-        char *previous=NULL;size_t previous_size=0;
-        if(read_policy_bytes(path,&previous,&previous_size)!=0){free(data);return -1;}
-        int same=previous_size==size&&!memcmp(previous,data,size);
-        free(previous);if(same){free(data);return 0;}
+    if(nf_custom_ip_render(p,set,wall,mono,&data,&size)!=0){free(previous);return -1;}
+    if(existing==NF_READ_BYTES_MISSING&&size==sizeof(NF_CUSTOM_IP_HEADER)-1){
+        free(previous);free(data);return 0;
     }
+    if(existing==NF_READ_BYTES_OK){
+        int same=previous_size==size&&!memcmp(previous,data,size);
+        free(previous);previous=NULL;
+        if(same){free(data);return 0;}
+    }
+    free(previous);
     char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.tmp.%u",path,(unsigned)getpid());
     if(n<0||(size_t)n>=sizeof(tmp)){free(data);return -1;}
     int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
@@ -415,28 +431,27 @@ static const char *notfound_path(nf_mode mode) {
 }
 int nf_ps5_load_notfound(nf_mode mode,nf_domain_list *out) {
     const char *path=notfound_path(mode);
-    struct stat st;
     if(!path||!out||runtime_dir_is_safe()!=0)return -1;
-    if(lstat(path,&st)!=0)return errno==ENOENT?0:-1;
-    if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
     char *data=NULL;size_t size=0;
-    if(read_policy_bytes(path,&data,&size)!=0)return -1;
+    int status=read_policy_bytes_status(path,&data,&size);
+    if(status==NF_READ_BYTES_MISSING)return 0;
+    if(status!=NF_READ_BYTES_OK)return -1;
     int rc=nf_custom_notfound_parse(data,size,out);free(data);return rc;
 }
 int nf_ps5_save_notfound(nf_mode mode,const nf_domain_list *list) {
     const char *path=notfound_path(mode);
     if(!path||!list||!list->count||runtime_dir_is_safe()!=0)return -1;
-    struct stat st;
-    int exists=lstat(path,&st)==0;
-    if(exists?(!S_ISREG(st.st_mode)||st.st_nlink!=1):errno!=ENOENT)return -1;
+    char *old=NULL;size_t old_size=0;
+    int existing=read_policy_bytes_status(path,&old,&old_size);
+    if(existing==NF_READ_BYTES_ERROR)return -1;
     char *data=NULL;size_t size=0;
-    if(nf_custom_notfound_render(list,&data,&size)!=0)return -1;
-    if(exists){
-        char *old=NULL;size_t old_size=0;
-        if(read_policy_bytes(path,&old,&old_size)!=0){free(data);return -1;}
+    if(nf_custom_notfound_render(list,&data,&size)!=0){free(old);return -1;}
+    if(existing==NF_READ_BYTES_OK){
         int same=old_size==size&&!memcmp(old,data,size);
-        free(old);if(same){free(data);return 0;}
+        free(old);old=NULL;
+        if(same){free(data);return 0;}
     }
+    free(old);
     char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.tmp.%u",path,(unsigned)getpid());
     if(n<0||(size_t)n>=sizeof(tmp)){free(data);return -1;}
     int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);

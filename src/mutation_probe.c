@@ -8,6 +8,7 @@
 #include "firmware.h"
 #include "mutation_probe_profile.h"
 #include "route_snapshot.h"
+#include "secure_zero.h"
 
 #include <ps5/kernel.h>
 #include <dlfcn.h>
@@ -161,7 +162,7 @@ static int verify_v6_restored(get6_fn get6,
     uint8_t after[16]; memset(after,0xa5,sizeof(after));
     int raw=get6(after);
     int same=memcmp(after,original,16)==0;
-    memset(after,0,sizeof(after));
+    nf_secure_zero(after,sizeof(after));
     return raw==expected_get_rc && same &&
            read_default_state(AF_INET6,&state)==0 && state.defaults==1;
 }
@@ -231,8 +232,8 @@ int main(void) {
        read_default_state(AF_INET,&before4)!=0 || before4.defaults!=1 ||
        read_default_state(AF_INET6,&before6)!=0 || before6.defaults!=1) {
         puts("probe=LOCKED reason=read-only-preflight-mismatch");
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
-        memset(sentinel6,0,sizeof(sentinel6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
+        nf_secure_zero(sentinel6,sizeof(sentinel6));
         dlclose(module); return 9;
     }
 
@@ -240,13 +241,13 @@ int main(void) {
     if(unique_native_id(sceNetGetNameToIndex,before6.route_ifindex,
                         &native6)!=0) {
         puts("probe=LOCKED reason=ipv6-interface-mapping-ambiguous");
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
         dlclose(module); return 10;
     }
 
     if(arm_file_valid_and_consume()!=0) {
         puts("probe=LOCKED reason=arming-file-missing-invalid-or-not-consumable");
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
         dlclose(module); return 11;
     }
     puts("probe=ARMED token=consumed");
@@ -257,7 +258,7 @@ int main(void) {
        after_del4.defaults!=0) {
         printf("del4 raw=0x%08x effect=NOT_PROVEN abort=1\n",
                (unsigned)del4_raw);
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
         dlclose(module); return 12;
     }
     printf("del4 raw=0x%08x effect=DEFAULT_REMOVED\n",(unsigned)del4_raw);
@@ -267,7 +268,7 @@ int main(void) {
                            profile->get4_success_raw,gateway4)) {
         printf("set4 raw=0x%08x restore=NOT_PROVEN emergency=reboot-or-network-reset\n",
                (unsigned)set4_raw);
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
         dlclose(module); return 13;
     }
     printf("set4 raw=0x%08x restore=PROVEN\n",(unsigned)set4_raw);
@@ -278,7 +279,7 @@ int main(void) {
        after_del6.defaults!=0) {
         printf("del6 raw=0x%08x effect=NOT_PROVEN abort=1\n",
                (unsigned)del6_raw);
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
         dlclose(module); return 14;
     }
     printf("del6 raw=0x%08x effect=DEFAULT_REMOVED\n",(unsigned)del6_raw);
@@ -288,7 +289,7 @@ int main(void) {
                            profile->get6_success_raw,gateway6)) {
         printf("set6 raw=0x%08x restore=NOT_PROVEN emergency=reboot-or-network-reset\n",
                (unsigned)set6_raw);
-        (void)sceNetTerm(); memset(gateway6,0,sizeof(gateway6));
+        (void)sceNetTerm(); nf_secure_zero(gateway6,sizeof(gateway6));
         dlclose(module); return 15;
     }
     printf("set6 raw=0x%08x restore=PROVEN\n",(unsigned)set6_raw);
@@ -306,9 +307,9 @@ int main(void) {
            (unsigned)del4_raw,(unsigned)set4_raw,
            (unsigned)del6_raw,(unsigned)set6_raw);
 
-    memset(&gateway4,0,sizeof(gateway4));
-    memset(gateway6,0,sizeof(gateway6));
-    memset(sentinel6,0,sizeof(sentinel6));
+    nf_secure_zero(&gateway4,sizeof(gateway4));
+    nf_secure_zero(gateway6,sizeof(gateway6));
+    nf_secure_zero(sentinel6,sizeof(sentinel6));
     dlclose(module);
     if (profile->term_known &&
         term_raw != profile->term_success_raw)

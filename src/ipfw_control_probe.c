@@ -8,6 +8,7 @@
 #include "ipfw_transaction.h"
 #include "ipfw_verify_ps5.h"
 #include "runtime_log.h"
+#include "secure_zero.h"
 #include <ps5/kernel.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -65,7 +66,7 @@ static int arm_file_valid_and_consume(void){
     while(off<need){ssize_t n=read(fd,data+off,need-off);
         if(n<=0){close(fd);return -1;}off+=(size_t)n;}
     close(fd);
-    int ok=memcmp(data,ARM_TEXT,need)==0;memset(data,0,sizeof(data));
+    int ok=memcmp(data,ARM_TEXT,need)==0;nf_secure_zero(data,sizeof(data));
     return ok&&unlink(ARM_PATH)==0?0:-1;
 }
 static int ctl3_get(int fd,void *buffer,size_t *length){
@@ -76,7 +77,7 @@ static int ctl3_get(int fd,void *buffer,size_t *length){
 }
 static void free_dump(probe_dump *o){
     if(!o)return;
-    if(o->bytes){memset(o->bytes,0,o->allocation);free(o->bytes);}
+    if(o->bytes){nf_secure_zero(o->bytes,o->allocation);free(o->bytes);}
     free(o->views);memset(o,0,sizeof(*o));
 }
 static int read_dump(int fd,probe_dump *o){
@@ -92,17 +93,17 @@ static int read_dump(int fd,probe_dump *o){
         int saved=errno;size_t required=cfg->size;
         if(rc==0){
             if(actual<sizeof(*cfg)||required<sizeof(*cfg)||
-               required>actual||required>cap){memset(buf,0,cap);free(buf);return -1;}
+               required>actual||required>cap){nf_secure_zero(buf,cap);free(buf);return -1;}
             nf_ipfw_dump_rule_view *views=calloc(NF_IPFW_DUMP_RULE_MAX,sizeof(*views));
-            if(!views){memset(buf,0,cap);free(buf);return -1;}
+            if(!views){nf_secure_zero(buf,cap);free(buf);return -1;}
             nf_ipfw_dump parsed;
             if(nf_ipfw_dump_parse(buf,required,views,NF_IPFW_DUMP_RULE_MAX,&parsed)!=NF_IPFW_DUMP_OK){
-                memset(buf,0,cap);free(buf);free(views);return -1;}
+                nf_secure_zero(buf,cap);free(buf);free(views);return -1;}
             o->bytes=buf;o->allocation=cap;o->views=views;o->dump=parsed;return 0;
         }
         if(saved!=ENOMEM||required<=cap||required>DUMP_MAX_BYTES){
-            memset(buf,0,cap);free(buf);return -1;}
-        memset(buf,0,cap);free(buf);cap=required;
+            nf_secure_zero(buf,cap);free(buf);return -1;}
+        nf_secure_zero(buf,cap);free(buf);cap=required;
     }
     return -1;
 }
@@ -124,7 +125,7 @@ static int required_handlers_present(int fd){
         case IP_FW_XGET:xget=1;break;case IP_FW_XADD:xadd=1;break;
         case IP_FW_XDEL:xdel=1;break;case IP_FW_SET_SWAP:swap=1;break;
         case IP_FW_SET_ENABLE:enable=1;break;default:break;}}
-    memset(buffer,0,sizeof(buffer));return xget&&xadd&&xdel&&swap&&enable;
+    nf_secure_zero(buffer,sizeof(buffer));return xget&&xadd&&xdel&&swap&&enable;
 }
 static nf_ipfw_plan synthetic_plan(void){
     static nf_ipfw_plan_rule rules[2];memset(rules,0,sizeof(rules));
@@ -171,23 +172,23 @@ static int exec_req(int fd,uint8_t *b,size_t size){
 static int set_state(int fd,uint32_t disable,uint32_t enable){
     uint8_t b[sizeof(ipfw_range_header)];size_t n=0;
     if(nf_ipfw_build_set_enable_request_ps5(disable,enable,b,sizeof(b),&n)!=NF_IPFW_REQUEST_OK)return -1;
-    int rc=exec_req(fd,b,n);memset(b,0,sizeof(b));return rc;
+    int rc=exec_req(fd,b,n);nf_secure_zero(b,sizeof(b));return rc;
 }
 static int swap_sets(int fd){
     uint8_t b[sizeof(ipfw_range_header)];size_t n=0;
     if(nf_ipfw_build_set_swap_request_ps5(NF_IPFW_STAGING_SET,NF_IPFW_ACTIVE_SET,b,sizeof(b),&n)!=NF_IPFW_REQUEST_OK)return -1;
-    int rc=exec_req(fd,b,n);memset(b,0,sizeof(b));return rc;
+    int rc=exec_req(fd,b,n);nf_secure_zero(b,sizeof(b));return rc;
 }
 static int add_plan(int fd,const nf_ipfw_plan *plan){
     size_t cap=sizeof(ip_fw3_opheader)+sizeof(ipfw_obj_ctlv)+plan->count*NF_IPFW_ENCODE_MAX_BYTES;
     uint8_t *b=calloc(1,cap);if(!b)return -1;size_t n=0;int rc=-1;
     if(nf_ipfw_build_add_plan_request_ps5(plan,NF_IPFW_STAGING_SET,b,cap,&n)==NF_IPFW_REQUEST_OK)rc=exec_req(fd,b,n);
-    memset(b,0,cap);free(b);return rc;
+    nf_secure_zero(b,cap);free(b);return rc;
 }
 static int delete_owned_set(int fd,uint8_t set){
     uint8_t b[sizeof(ipfw_range_header)];size_t n=0;
     if(nf_ipfw_build_delete_set_request_ps5(set,b,sizeof(b),&n)!=NF_IPFW_REQUEST_OK)return -1;
-    int rc=exec_req(fd,b,n);memset(b,0,sizeof(b));return rc;
+    int rc=exec_req(fd,b,n);nf_secure_zero(b,sizeof(b));return rc;
 }
 static int verify_plan_in_set(int fd,uint8_t set,const nf_ipfw_plan *plan){
     probe_dump o;if(read_dump(fd,&o)!=0)return 0;
