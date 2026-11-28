@@ -332,6 +332,16 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
     }
     return rc;
 }
+static const char *runtime_mode_name(nf_mode mode) {
+    switch(mode) {
+    case NF_MODE_OBSERVE: return "observe";
+    case NF_MODE_NO_INTERNET: return "no_internet";
+    case NF_MODE_BLOCK_INTERNET_EXCEPT: return "block_internet_except";
+    case NF_MODE_ALLOW_INTERNET_EXCEPT: return "allow_internet_except";
+    case NF_MODE_RULES: return "rules";
+    default: return "unknown";
+    }
+}
 static int run_packet_runtime(
     app_context *app,
     nf_firewall_policy *policy,
@@ -341,11 +351,18 @@ static int run_packet_runtime(
 
     int qualified=nf_ipfw_qualification_allows_runtime(qualification,firmware->major,firmware->minor);
     if (!qualified && (!nf_ipfw_allows_manual_resident(firmware->major,firmware->minor)||policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)) {
-        puts("[nanofirewall] ipfw=refused-unqualified-firmware-profile");
+        printf("[nanofirewall] ERROR stage=backend-admission backend=ipfw mode=%s firmware=%u.%02u qualified=%d manual-mode-supported=%d; filter not activated; exit=11\n",
+               runtime_mode_name(policy->runtime.mode),(unsigned)firmware->major,
+               (unsigned)firmware->minor,qualified,
+               policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
+        puts("[nanofirewall] INFO manual IPFW admission currently supports allow_internet_except only; no automatic mode substitution");
         return 11;
     }
 
 
+    printf("[nanofirewall] INFO stage=backend-admission backend=ipfw mode=%s profile=%s packet-effects=%s\n",
+           runtime_mode_name(policy->runtime.mode),qualified?"qualified":"manual-unqualified",
+           qualified?"qualified-profile":"NOT_VERIFIED");
     if(!g_running)return 0;
     nf_ipfw_backend_ps5 backend;
     memset(&backend, 0, sizeof(backend));
@@ -643,7 +660,9 @@ static int run_route_runtime(
     if (policy->runtime.mode == NF_MODE_NO_INTERNET) {
         if (!nf_qualification_allows_mutation(
                 qualification, firmware->major, firmware->minor)) {
-            puts("[nanofirewall] route=refused-unqualified-firmware-profile");
+            printf("[nanofirewall] ERROR stage=backend-admission backend=route mode=%s firmware=%u.%02u reason=route-mutation-unqualified; no route changed; exit=8\n",
+                   runtime_mode_name(policy->runtime.mode),(unsigned)firmware->major,
+                   (unsigned)firmware->minor);
             return 8;
         }
 
@@ -756,21 +775,25 @@ int main(void) {
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
     if (nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) != 0) {
-        puts("[nanofirewall] policy=invalid-or-unavailable");
+        puts("[nanofirewall] ERROR stage=startup result=CONFIGURATION_REJECTED backend=not-started filter=NOT_ACTIVE exit=2");
         nf_firewall_policy_free(&policy);
         nf_log_close();
         nf_ps5_lock_release(&lock_fd);
         return 2;
     }
 
-    printf("[nanofirewall] configured_mode=%d qualification_observe=%u domains_allow=%zu domains_deny=%zu static_rules=%zu\n",
-           (int)policy.runtime.mode, (unsigned)policy.qualification_observe,
-           policy.allow_domains.count, policy.deny_domains.count, policy.filters.rule_count);
+    printf("[nanofirewall] INFO stage=policy mode=%s mode-id=%d legacy-observe=%u default-in=%s default-out=%s domains-allow=%zu domains-deny=%zu static-rules=%zu lan-interfaces=%zu reconcile-ms=%u\n",
+           runtime_mode_name(policy.runtime.mode),(int)policy.runtime.mode,
+           (unsigned)policy.qualification_observe,
+           policy.filters.default_in==NF_ACTION_DENY?"DENY":"ALLOW",
+           policy.filters.default_out==NF_ACTION_DENY?"DENY":"ALLOW",
+           policy.allow_domains.count,policy.deny_domains.count,policy.filters.rule_count,
+           policy.runtime.trusted_interface_count,(unsigned)policy.runtime.reconcile_ms);
     /* Legacy observation override no longer gates configured policy. Explicit mode=observe remains diagnostic. */
     uint32_t raw_firmware = kernel_get_fw_version();
     nf_firmware_version firmware;
     if (nf_firmware_decode(raw_firmware, &firmware) != 0) {
-        puts("[nanofirewall] firmware=unreadable");
+        puts("[nanofirewall] ERROR stage=firmware reason=decode-failed backend=not-started filter=NOT_ACTIVE exit=4");
         nf_log_close();
         nf_ps5_lock_release(&lock_fd);
         nf_firewall_policy_free(&policy);
@@ -794,7 +817,7 @@ int main(void) {
     if (nf_ps5_status_init(
             &app.status, NF_PS5_STATUS_PATH,
             policy.runtime.reconcile_ms) != 0) {
-        puts("[nanofirewall] status=init-failed");
+        puts("[nanofirewall] ERROR stage=status reason=init-failed backend=not-started filter=NOT_ACTIVE exit=5");
         nf_log_close();
         nf_ps5_lock_release(&lock_fd);
         nf_firewall_policy_free(&policy);
@@ -810,6 +833,10 @@ int main(void) {
         nf_ipfw_qualification_current(),
         firmware.major, firmware.minor);
 
+    printf("[nanofirewall] INFO stage=backend-selection mode=%s ipfw-qualified=%d planned-backend=%s\n",
+           runtime_mode_name(policy.runtime.mode),ipfw_ready,
+           policy.runtime.mode==NF_MODE_OBSERVE?"observe":
+           (policy.runtime.mode==NF_MODE_NO_INTERNET&&!ipfw_ready)?"route":"ipfw");
     if (!g_running) {
         puts("[nanofirewall] shutdown: startup cancelled before runtime admission");
         exit_code = 0;
@@ -838,7 +865,8 @@ int main(void) {
 
     nf_ps5_status_remove(&app.status);
     nf_reject_log_close();
-    printf("[nanofirewall] exit=%d\n", exit_code);
+    printf("[nanofirewall] INFO stage=exit mode=%s exit=%d; resident stopped; inspect cleanup result above\n",
+           runtime_mode_name(policy.runtime.mode),exit_code);
     nf_log_close();
     nf_ps5_lock_release(&lock_fd);
     nf_firewall_policy_free(&policy);
