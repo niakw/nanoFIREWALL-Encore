@@ -19,8 +19,8 @@ class StartupOnly(unittest.TestCase):
         self.assertIn("nf_ps5_load_or_prepare_active_table(",before_loop)
         self.assertIn("nf_packet_runtime_adopt_prepared_table(",before_loop)
         self.assertIn("startup_priority_refresh(policy,&prepared,&prepared_count)",before_loop)
-        self.assertIn("session-only=1",packet)
-        self.assertIn("nf_policy_base_domain_selected(policy,name)",packet)
+        self.assertIn("session-only=1",s)
+        self.assertIn("nf_policy_base_domain_selected(policy,name)",s)
         self.assertNotIn("nf_ps5_load_or_prepare_active_table(",loop)
         self.assertNotIn("nf_packet_runtime_adopt_prepared_table(",loop)
     def test_backend_blocks_live_writes(self):
