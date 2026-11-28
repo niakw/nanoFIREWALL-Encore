@@ -144,3 +144,7 @@ As of the release candidate following the 28 November hardware investigation, na
 ## Packet-effect evidence markers
 
 `HARDWARE_TRAVERSAL_VERIFIED` is emitted only after an owned IPFW rule has non-zero native counters or a matching owned `O_LOG` verdict. `HARDWARE_BLOCK_PATH_VERIFIED` requires the stronger condition: a native DENY rule counter/log was observed. These are hardware evidence markers, not an automatic firmware qualification flag; the checked-in qualification profile remains locked until evidence is reviewed. Readback/XFIND alone never emits either marker.
+
+## Editable selector startup-fill contract
+
+The selected INI remains authoritative. Both selective lists accept `domain=` and `cidr=`; each CIDR becomes a bidirectional fixed rule with the list action. Any exact selected hostname that lacks current base-IP evidence is eligible for bounded startup resolution, including an exact name covered by an official wildcard. Wildcard strings themselves are never queried as hostnames. Positive startup-fill rows are cached by exact name and source-bound into NFT1. Removing or commenting the exact selector makes those rows ineligible at the next launch and the rewritten cache prunes them. No DNS-derived policy mutation occurs after IPFW activation.

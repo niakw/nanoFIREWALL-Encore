@@ -70,6 +70,14 @@ static void removed_official_domain_stays_excluded(void) {
     assert(!nf_domain_list_match(&p.base_dns_names,"playstation.com",NULL));
     assert(nf_policy_custom_count(&p)==0);
     nf_firewall_policy_free(&p);
+
+    /* A new exact name covered only by the wildcard is locally fillable. */
+    local="[denylist]\ndomain=*playstation*\ndomain=new-edge.playstation.com\n";
+    assert(parse("[firewall]\nmode=allow_internet_except\n",local,&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0);
+    assert(nf_policy_custom_count(&p)==1);
+    nf_firewall_policy_free(&p);
+
     global="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n";
     local="[allowlist]\ndomain=*.github.com\n";
     db="# nanoFirewall domain-ip v1\ndns\tgithub.com\t140.82.112.3/32\ndns\tapi.github.com\t140.82.112.5/32\n";
