@@ -32,15 +32,21 @@ int nf_policy_base_domain_selected(const nf_firewall_policy *p,const char *name)
 int nf_policy_custom_eligible(const nf_firewall_policy *p,size_t index) {
     if(!p)return 0;
     const nf_domain_list *list;
-    if(p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT)list=&p->deny_domains;
-    else if(p->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT)list=&p->allow_domains;
-    else return 0;
+    const char *const *official;size_t count;
+    if(p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT){
+        list=&p->deny_domains;official=official_deny_names;
+        count=sizeof(official_deny_names)/sizeof(*official_deny_names);
+    }else if(p->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT){
+        list=&p->allow_domains;official=official_allow_names;
+        count=sizeof(official_allow_names)/sizeof(*official_allow_names);
+    }else return 0;
     if(index>=list->count)return 0;
     const char *name=list->items[index];
-    /* Exact selected names without current base evidence are startup-fill
-     * candidates, including names covered by an official wildcard.  This
-     * preserves user edits without resolving wildcard patterns themselves. */
-    return !strchr(name,'*')&&!nf_domain_list_match(&p->base_dns_names,name,NULL);
+    /* A genuinely new exact selector is locally fillable even if it matches
+     * an official wildcard.  Shipped exact names stay owned by the weekly
+     * intelligence pipeline and do not create a boot-time DNS sweep. */
+    return !strchr(name,'*')&&!official_contains(official,count,name)&&
+           !nf_domain_list_match(&p->base_dns_names,name,NULL);
 }
 size_t nf_policy_custom_count(const nf_firewall_policy *p) {
     if(!p)return 0;
