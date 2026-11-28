@@ -44,7 +44,7 @@ int nf_ps5_load_config(const char *path, nf_config *config) {
     if (!path || !config || runtime_dir_is_safe() != 0)
         return -1;
 
-    int fd = open(path, O_RDONLY | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0)
         return -1;
 
@@ -230,7 +230,7 @@ int nf_ps5_lock_acquire(const char *path, int *fd_out) {
     if (!path || !fd_out || runtime_dir_is_safe() != 0)
         return -1;
 
-    int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
+    int fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0600);
     if (fd < 0)
         return -1;
 

@@ -9,7 +9,8 @@ static struct sockaddr_in v4[70];
 static struct sockaddr_in6 v6[70];
 static size_t n;
 static int calls, frees, fail, fallback4, fallback6, provide4, provide6;
-int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *r) {
+int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *r,nf_dns_stop_fn stop,void *ctx) {
+    if(stop&&stop(ctx))return -1;
     assert(!strcmp(host,"example.com"));
     memset(r,0,sizeof(*r));
     if(type==1){++fallback4;if(!provide4)return -1;r->families[0]=NF_RULE_AF_IPV4;assert(inet_pton(AF_INET,"1.1.1.1",r->addresses[0])==1);}
@@ -54,8 +55,15 @@ static void reset(void) {
     memset(nodes,0,sizeof(nodes));memset(v4,0,sizeof(v4));memset(v6,0,sizeof(v6));
     n=0;fail=0;calls=0;frees=0;fallback4=fallback6=provide4=provide6=0;
 }
+static int stop_now(void *ctx) {return *(int *)ctx;}
+static int stop_after_system(void *ctx) {(void)ctx;return calls>0;}
 int main(void) {
     nf_dns_resolution r;
+    reset();
+    int stop=1;
+    assert(nf_ps5_local_dns_resolve_until("example.com",&r,stop_now,&stop)!=0&&!calls&&!fallback4&&!fallback6);
+    add4("8.8.4.4");
+    assert(nf_ps5_local_dns_resolve_until("example.com",&r,stop_after_system,NULL)!=0&&calls==1&&frees==1&&!fallback4&&!fallback6);
     reset();
     assert(nf_ps5_local_dns_resolve("*.example.com",&r)!=0&&r.count==0&&!calls);
     assert(nf_ps5_local_dns_resolve("",&r)!=0&&!calls);

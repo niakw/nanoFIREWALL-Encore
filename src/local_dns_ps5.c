@@ -19,10 +19,10 @@ static int has_family(const nf_dns_resolution *r,nf_rule_family family) {
     return 0;
 }
 /* System first. Query one fallback only for missing address families. */
-int nf_ps5_local_dns_resolve(const char *host,nf_dns_resolution *out) {
+int nf_ps5_local_dns_resolve_until(const char *host,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx) {
     if(!out)return -1;
     memset(out,0,sizeof(*out));
-    if(!host||!*host||strchr(host,'*'))return -1;
+    if(!host||!*host||strchr(host,'*')||(stop&&stop(ctx)))return -1;
     struct addrinfo hints={0},*list=NULL;
     hints.ai_family=AF_UNSPEC;hints.ai_socktype=SOCK_STREAM;
     nf_dns_resolution result={0};
@@ -45,14 +45,15 @@ int nf_ps5_local_dns_resolve(const char *host,nf_dns_resolution *out) {
         }
     }
     if(list)freeaddrinfo(list);
-    if(overflow)return -1;
+    if(overflow||(stop&&stop(ctx)))return -1;
     if(result.count)result.ttl_seconds=NF_LOCAL_RESOLUTION_CACHE_SECONDS;
     const nf_rule_family families[]={NF_RULE_AF_IPV4,NF_RULE_AF_IPV6};
     const uint16_t types[]={1,28};
     for(size_t i=0;i<2;++i) {
+        if(stop&&stop(ctx))return -1;
         if(has_family(&result,families[i]))continue;
         nf_dns_resolution fallback={0};
-        if(nf_ps5_local_dns_fallback(host,types[i],&fallback)!=0||
+        if(nf_ps5_local_dns_fallback(host,types[i],&fallback,stop,ctx)!=0||
            !fallback.ttl_seconds||fallback.count>NF_DYNAMIC_IP_PER_DOMAIN_MAX)continue;
         size_t before=result.count;
         for(size_t j=0;j<fallback.count;++j) {
@@ -62,7 +63,11 @@ int nf_ps5_local_dns_resolve(const char *host,nf_dns_resolution *out) {
         if(result.count>before&&(!result.ttl_seconds||fallback.ttl_seconds<result.ttl_seconds))
             result.ttl_seconds=fallback.ttl_seconds;
     }
-    if(!result.count||!result.ttl_seconds)return -1;
+    if(!result.count||!result.ttl_seconds||(stop&&stop(ctx)))return -1;
     *out=result;
     return 0;
+}
+
+int nf_ps5_local_dns_resolve(const char *host,nf_dns_resolution *out) {
+    return nf_ps5_local_dns_resolve_until(host,out,NULL,NULL);
 }

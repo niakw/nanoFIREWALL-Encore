@@ -27,6 +27,7 @@
 #include "native_https_ps5.h"
 #include <stdlib.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -47,6 +48,13 @@ typedef struct {
 } app_context;
 
 static volatile sig_atomic_t g_running = 1;
+static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
+#define NF_STOP_WORKER_WAIT_MS 500u
+#define NF_EXIT_WORKER_STALLED 18
+static int discovery_stopping(void *ctx) {
+    (void)ctx;
+    return atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
+}
 
 static void on_signal(int signal_number) {
     (void)signal_number;
@@ -172,21 +180,30 @@ static int stub_verify(void *ctx) {
 }
 
 static void sleep_ms(uint32_t milliseconds) {
-    struct timespec requested = {
-        .tv_sec = (time_t)(milliseconds / 1000u),
-        .tv_nsec = (long)(milliseconds % 1000u) * 1000000L,
-    };
-    while (g_running &&
-           nanosleep(&requested, &requested) != 0) {
-        if (errno != EINTR)
-            break;
+    while(g_running && milliseconds) {
+        uint32_t step=milliseconds>100u?100u:milliseconds;
+        struct timespec requested={.tv_sec=0,.tv_nsec=(long)step*1000000L};
+        while(g_running && nanosleep(&requested,&requested)!=0) {
+            if(errno!=EINTR)return;
+        }
+        milliseconds-=step;
     }
+}
+/* Worker waits never depend on the signal flag or on a working clock.
+ * The worker publishes done only after its network and file operations. */
+static int wait_worker_done(const atomic_int *done) {
+    for(unsigned elapsed=0;elapsed<NF_STOP_WORKER_WAIT_MS;elapsed+=25u) {
+        if(atomic_load_explicit(done,memory_order_acquire))return 1;
+        struct timespec delay={.tv_sec=0,.tv_nsec=25000000L};
+        (void)nanosleep(&delay,NULL);
+    }
+    return atomic_load_explicit(done,memory_order_acquire);
 }
 
 typedef struct {
     pthread_t thread;
-    pthread_mutex_t mutex;
-    int running,done,result;
+    int running,result;
+    atomic_int done;
     size_t index;
     char hostname[NF_DOMAIN_PATTERN_MAX+1u];
     nf_dns_resolution resolution;
@@ -194,19 +211,15 @@ typedef struct {
 static void *discover_worker(void *opaque) {
     discovery_job *job=opaque;
     nf_dns_resolution resolution;
-    int rc=nf_ps5_local_dns_resolve(job->hostname,&resolution);
-    pthread_mutex_lock(&job->mutex);
+    int rc=nf_ps5_local_dns_resolve_until(job->hostname,&resolution,discovery_stopping,NULL);
     if(rc==0)job->resolution=resolution;
-    job->result=rc;job->done=1;
-    pthread_mutex_unlock(&job->mutex);
+    job->result=rc;
+    atomic_store_explicit(&job->done,1,memory_order_release);
     return NULL;
 }
 static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
     if(!job->running)return 0;
-    pthread_mutex_lock(&job->mutex);
-    int done=job->done;
-    pthread_mutex_unlock(&job->mutex);
-    if(!done)return 0;
+    if(!atomic_load_explicit(&job->done,memory_order_acquire))return 0;
     pthread_join(job->thread,NULL);job->running=0;
     if(job->result!=0) {
         printf("[nanofirewall] local-discovery=no-public-address hostname=%s\n",job->hostname);
@@ -223,7 +236,7 @@ static int priority_name(const char *name) {
     return !strcmp(name,"playstation.com")||!strcmp(name,"www.playstation.com");
 }
 static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,size_t *cursor) {
-    if(job->running)return;
+    if(!g_running||job->running)return;
     const nf_domain_list *names=nf_custom_domains(runtime->policy);
     if(!names||!names->count)return;
     static uint64_t next_priority=0;
@@ -234,7 +247,7 @@ static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,
         const char *wanted=priority_cursor++%2u?"www.playstation.com":"playstation.com";
         for(size_t index=0;index<names->count;++index) {
             if(strcmp(names->items[index],wanted))continue;
-            job->index=index;job->done=0;strcpy(job->hostname,wanted);
+            job->index=index;atomic_store(&job->done,0);strcpy(job->hostname,wanted);
             if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
             return;
         }
@@ -248,7 +261,7 @@ static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,
             if(runtime->dynamic_ips.items[i].domain_index==index&&
                runtime->dynamic_ips.items[i].expires_at_ms>monotonic_ms()){cached=1;break;}
         if(cached)continue;
-        job->index=index;job->done=0;strcpy(job->hostname,name);
+        job->index=index;atomic_store(&job->done,0);strcpy(job->hostname,name);
         if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
         return;
     }
@@ -256,8 +269,8 @@ static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,
 
 typedef struct {
     pthread_t thread;
-    pthread_mutex_t mutex;
-    int running,done,result;
+    int running,result;
+    atomic_int done;
     nf_mode mode;
     nf_https_context https;
     char *bytes;
@@ -270,9 +283,8 @@ static void *update_worker(void *opaque) {
     if(nf_ps5_read_base(job->mode,&local,&len)==0)
         rc=nf_db_fetch_update(job->mode,local,len,nf_https_fetch,&job->https,&fresh,&bytes);
     free(local);
-    pthread_mutex_lock(&job->mutex);
-    job->bytes=fresh;job->size=bytes;job->result=rc;job->done=1;
-    pthread_mutex_unlock(&job->mutex);
+    job->bytes=fresh;job->size=bytes;job->result=rc;
+    atomic_store_explicit(&job->done,1,memory_order_release);
     return NULL;
 }
 static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t packets,uint64_t bytes) {
@@ -310,6 +322,7 @@ static int run_packet_runtime(
     }
 
 
+    if(!g_running)return 0;
     nf_ipfw_backend_ps5 backend;
     memset(&backend, 0, sizeof(backend));
     backend.fd = -1;
@@ -347,25 +360,31 @@ static int run_packet_runtime(
         nf_ps5_load_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0;
     if(policy->domain_database_loaded)
         printf("[nanofirewall] custom-cache=%s entries=%zu\n",custom_ok?"loaded":"unavailable",runtime.dynamic_ips.count);
-    discovery_job job;
-    memset(&job,0,sizeof(job));
-    int worker_ready=policy->domain_database_loaded&&pthread_mutex_init(&job.mutex,NULL)==0;
+    static discovery_job job;
+    atomic_init(&job.done,0);
+    int worker_ready=policy->domain_database_loaded;
     size_t discovery_cursor=0;
     uint64_t next_discovery=0;
     int cache_dirty=0;
-    update_job update={0};
+    static update_job update;
+    atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
     update.https=(nf_https_context){firmware->major,firmware->minor};
-    int update_ready=policy->domain_database_loaded&&nf_https_ready(&update.https)&&pthread_mutex_init(&update.mutex,NULL)==0;
+    int update_ready=policy->domain_database_loaded&&nf_https_ready(&update.https);
     int update_attempted=0;
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     uint64_t next_sample=0;
     int counters_available=-1;
     uint64_t sequence = 1;
+    if(!g_running) {
+        nf_packet_runtime_fini(&runtime);
+        nf_ipfw_backend_ps5_close(&backend);
+        return 0;
+    }
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
-    if(result==NF_PACKET_RUNTIME_OK){
+    if(result==NF_PACKET_RUNTIME_OK && g_running){
         if(nf_ipfw_backend_ps5_activate(&backend)!=0)result=NF_PACKET_RUNTIME_APPLY_FAILED;
         else {
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
@@ -411,17 +430,14 @@ static int run_packet_runtime(
             next_sample=monotonic_ms()+5000u;
         }
         if(result!=NF_PACKET_RUNTIME_OK)tracker.valid=0;
-        if(result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
+        if(g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
             if(update_ready&&!update_attempted) {
                 update_attempted=1;
                 if(pthread_create(&update.thread,NULL,update_worker,&update)==0)
                     update.running=1;
             }
             if(update.running) {
-                pthread_mutex_lock(&update.mutex);
-                int done=update.done;
-                pthread_mutex_unlock(&update.mutex);
-                if(done) {
+                if(atomic_load_explicit(&update.done,memory_order_acquire)) {
                     pthread_join(update.thread,NULL);update.running=0;
                     if(update.result==1) {
                         nf_packet_runtime_result changed=nf_db_replace_active(&runtime,policy,
@@ -452,14 +468,25 @@ static int run_packet_runtime(
         }
     }
 
-    if(update_ready) {
-        if(update.running)pthread_join(update.thread,NULL);
-        free(update.bytes);pthread_mutex_destroy(&update.mutex);
+    atomic_store_explicit(&worker_stop,1,memory_order_release);
+    puts("[nanofirewall] shutdown: stopping network workers");
+    /* Native getaddrinfo has no controllable deadline in the pinned SDK.
+     * Never join an unfinished worker, cancel native code, or free its state.
+     * A stalled worker is an abnormal exit: retain the kernel state and let
+     * process termination reclaim the worker and its resources. */
+    if((job.running&&!wait_worker_done(&job.done)) ||
+       (update.running&&!wait_worker_done(&update.done))) {
+        puts("[nanofirewall] shutdown: worker deadline exceeded; retaining kernel rules/hooks; protection UNKNOWN");
+        nf_ps5_status_remove(&app->status);
+        nf_ipfw_backend_ps5_close(&backend);
+        nf_reject_log_close();
+        nf_log_close();
+        _exit(NF_EXIT_WORKER_STALLED);
     }
-    if(worker_ready) {
-        if(job.running)pthread_join(job.thread,NULL);
-        pthread_mutex_destroy(&job.mutex);
-    }
+    if(update.running)pthread_join(update.thread,NULL);
+    free(update.bytes);
+    if(job.running)pthread_join(job.thread,NULL);
+    puts("[nanofirewall] shutdown: network workers drained");
     int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
     /* Fault exit must not intentionally reopen the network. Preserve the
      * last kernel state; it is not necessarily protective. A clean requested
@@ -619,6 +646,11 @@ static int run_route_runtime(
 }
 
 int main(void) {
+    struct sigaction action={0};
+    action.sa_handler=on_signal;
+    sigemptyset(&action.sa_mask);
+    if(sigaction(SIGINT,&action,NULL)!=0||sigaction(SIGTERM,&action,NULL)!=0)
+        return 17;
     int lock_fd = -1;
     if (nf_ps5_lock_acquire(NF_PS5_LOCK_PATH, &lock_fd) != 0) {
         puts("[nanofirewall] singleton=already-running-or-lock-failed");
@@ -694,15 +726,15 @@ int main(void) {
         puts("[nanofirewall] reject-log=unavailable");
     else nf_reject_log_printf("SESSION mode=%s; counter intervals only; no individual packet capture",
         policy.runtime.mode==NF_MODE_OBSERVE?"OBSERVE_NO_FILTER":"ACTIVE_CANDIDATE");
-    signal(SIGINT, on_signal);
-    signal(SIGTERM, on_signal);
-
     int exit_code;
     int ipfw_ready = nf_ipfw_qualification_allows_runtime(
         nf_ipfw_qualification_current(),
         firmware.major, firmware.minor);
 
-    if (policy.runtime.mode == NF_MODE_OBSERVE) {
+    if (!g_running) {
+        puts("[nanofirewall] shutdown: startup cancelled before runtime admission");
+        exit_code = 0;
+    } else if (policy.runtime.mode == NF_MODE_OBSERVE) {
         exit_code = run_observe_runtime(&app,&policy);
     } else if (policy.runtime.mode == NF_MODE_NO_INTERNET) {
         /*
