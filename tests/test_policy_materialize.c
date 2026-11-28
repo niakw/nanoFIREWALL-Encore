@@ -100,7 +100,7 @@ static void dynamic_domain_ips_are_denied_only_while_live(void) {
     nf_dynamic_ipset_free(&set);nf_firewall_policy_free(&p);
 }
 
-static void domain_allowlist_keeps_only_nanodns_udp_upstreams_reachable(void) {
+static void domain_allowlist_has_no_implicit_public_dns_exception(void) {
     nf_firewall_policy p=parse(
         "[firewall]\nmode=block_internet_except\n"
         "companion_dns_profile=nanodns\ntrusted_interface=eth0\n"
@@ -118,7 +118,7 @@ static void domain_allowlist_keeps_only_nanodns_udp_upstreams_reachable(void) {
     uint8_t control_d[4]={76,76,2,0};
     memcpy(f.destination,control_d,4);
     f.protocol=NF_PROTO_UDP;f.destination_port=53;
-    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_ALLOW);
+    assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
 
     f.protocol=NF_PROTO_TCP;f.destination_port=443;
     assert(nf_rule_evaluate(&out,&f,NULL)==NF_ACTION_DENY);
@@ -225,7 +225,7 @@ int main(void) {
     trusted_lan_precedes_default_deny();
     dynamic_domain_ips_are_allowed_only_while_live();
     dynamic_domain_ips_are_denied_only_while_live();
-    domain_allowlist_keeps_only_nanodns_udp_upstreams_reachable();
+    domain_allowlist_has_no_implicit_public_dns_exception();
     advanced_rules_are_not_rewritten_by_implicit_lan();
     unproven_local_prefix_fails_closed();
     puts("policy materializer tests: PASS");

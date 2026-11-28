@@ -175,7 +175,7 @@ static void database_policy_installs_before_any_companion_probe(void) {
     assert(p.base_rule_start==1&&p.base_cidr_count==1);
     nf_packet_runtime r=runtime(&f,&p,1);
     assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
-    assert(r.active_plan.table_count==1&&r.active_plan.count==5);
+    assert(r.active_plan.table_count==1&&r.active_plan.count==3);
     assert(r.active_plan.table_entries[0].address[0]==8);
     assert(f.companion_calls==0 && f.add_calls>0);
     assert(nf_packet_runtime_tick(&r,100)==NF_PACKET_RUNTIME_OK);
