@@ -73,7 +73,25 @@ static void counters_and_extra_sections_are_rejected(void) {
            NF_IPFW_DUMP_UNSUPPORTED_FLAGS);
 }
 
+static void parses_real_counter_layout(void) {
+    uint8_t b[256],c[256];size_t n=build(b,sizeof(b));
+    memset(c,0,sizeof(c));memcpy(c,b,48);
+    put32(c+16,5);put32(c+20,(uint32_t)(n+48));put32(c+36,16+112);
+    for(unsigned i=0;i<2;++i){
+        size_t e=48+i*56;memcpy(c+e,b+48+i*32,8);put32(c+e+4,56);
+        put16(c+e+8,24);put32(c+e+12,123);put32(c+e+16,7+i);
+        put32(c+e+20,1);put32(c+e+24,1024);
+        memcpy(c+e+32,b+48+i*32+8,24);
+    }
+    nf_ipfw_dump_rule_view v[4];nf_ipfw_dump d;
+    assert(nf_ipfw_dump_parse_counters(c,n+48,v,4,&d)==NF_IPFW_DUMP_OK);
+    assert(v[0].has_counters&&v[0].packets==((1ull<<32)+7)&&v[0].bytes==1024&&v[0].last_match==123);
+    assert(nf_ipfw_dump_parse(c,n+48,v,4,&d)==NF_IPFW_DUMP_UNSUPPORTED_FLAGS);
+    put16(c+56,16);
+    assert(nf_ipfw_dump_parse_counters(c,n+48,v,4,&d)==NF_IPFW_DUMP_BAD_RULE);
+}
 int main(void){
+    parses_real_counter_layout();
     parses_counts_and_views();
     corruption_fails_closed();
     counters_and_extra_sections_are_rejected();

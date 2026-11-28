@@ -195,6 +195,8 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/ipfw_dump.c tests/test_ipfw_dump.c -o ipfw-dump-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./ipfw-dump-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/ipfw_dump.c src/reject_counters.c tests/test_reject_counters.c -o reject-counter-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./reject-counter-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             src/ipfw_qualification.c tests/test_ipfw_qualification.c \

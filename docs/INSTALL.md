@@ -29,3 +29,5 @@ Read /data/nanofirewall/nanofirewall.log and nanofirewall.prev.log. Confirm sele
 
 ## Updates and removal
 A future qualified runtime checks GitHub only after the local policy is verified; the native HTTPS gate is currently locked. Failure retains the local database. Never assume protection before exploit/payload startup. Stop the resident cleanly before removal or upgrading. Do not remove a running payload's recovery context; follow the hardware gate documentation if restoration fails. No DNS payload, configuration or launch order is required.
+
+Retrieve network-rejected.log as well. In OBSERVE it only records the diagnostic session; no rejection is expected. Future qualified enforcement logs rule-counter deltas, not individual packet endpoints. See STATUS_CONTRACT.md.

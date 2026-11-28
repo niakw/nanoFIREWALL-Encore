@@ -27,6 +27,9 @@
 #include "native_https_ps5.h"
 #include <stdlib.h>
 #include <pthread.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 #define printf nf_log_printf
 #define puts nf_log_puts
@@ -253,6 +256,27 @@ static void *update_worker(void *opaque) {
     pthread_mutex_unlock(&job->mutex);
     return NULL;
 }
+static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t packets,uint64_t bytes) {
+    (void)ctx;
+    char destination[INET6_ADDRSTRLEN+8]="any",source[INET6_ADDRSTRLEN+8]="any",port[32]="any";
+    unsigned direction=0,protocol=0;
+    for(size_t i=0;i<r->op_count;++i){
+        const nf_ipfw_plan_op *op=&r->ops[i];
+        if(op->opcode==NF_IPFW_OP_DIRECTION)direction=op->value.direction;
+        if(op->opcode==NF_IPFW_OP_PROTOCOL)protocol=op->value.protocol;
+        if(op->opcode==NF_IPFW_OP_DESTINATION_PORT&&!op->value.ports.any)
+            snprintf(port,sizeof(port),"%u-%u",(unsigned)op->value.ports.first,(unsigned)op->value.ports.last);
+        if(op->opcode==NF_IPFW_OP_DESTINATION||op->opcode==NF_IPFW_OP_SOURCE){
+            const nf_cidr *ip=&op->value.cidr;
+            char a[INET6_ADDRSTRLEN];
+            if(!ip->any&&inet_ntop(ip->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6,ip->address,a,sizeof(a)))
+                snprintf(op->opcode==NF_IPFW_OP_DESTINATION?destination:source,sizeof(destination),"%s/%u",a,(unsigned)ip->prefix_length);
+        }
+    }
+    nf_reject_log_printf("DENY_COUNTER rule=%u direction=%s protocol_rule=%u src_rule=%s dst_rule=%s dst_port_rule=%s packets_delta=%llu bytes_delta=%llu",
+        (unsigned)r->rule_number,direction==NF_DIR_OUT?"OUT":direction==NF_DIR_IN?"IN":"ANY",protocol,source,destination,port,
+        (unsigned long long)packets,(unsigned long long)bytes);
+}
 static int run_packet_runtime(
     app_context *app,
     nf_firewall_policy *policy,
@@ -315,6 +339,10 @@ static int run_packet_runtime(
     update.https=(nf_https_context){firmware->major,firmware->minor};
     int update_ready=policy->domain_database_loaded&&nf_https_ready(&update.https)&&pthread_mutex_init(&update.mutex,NULL)==0;
     int update_attempted=0;
+    static nf_reject_tracker tracker;
+    memset(&tracker,0,sizeof(tracker));
+    uint64_t next_sample=0;
+    int counters_available=-1;
     uint64_t sequence = 1;
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
@@ -352,6 +380,21 @@ static int run_packet_runtime(
         (void)publish_packet_status(
             app, result, &runtime, sequence++);
 
+        if(result==NF_PACKET_RUNTIME_OK && monotonic_ms()>=next_sample) {
+            nf_reject_summary stats;
+            int rc=nf_ipfw_backend_ps5_reject_sample(&backend,&runtime.active_plan,runtime.tx_session.generation,&tracker,emit_rejected_rule,NULL,&stats);
+            if(rc==0) {
+                if(stats.baseline_reset)nf_reject_log_printf("COUNTER_BASELINE generation=%llu; interval coverage begins now",(unsigned long long)runtime.tx_session.generation);
+                nf_reject_log_printf("STATS generation=%llu blocked_packets_delta=%llu blocked_bytes_delta=%llu matched_rules=%zu active_rules=%zu baseline_reset=%d",
+                    (unsigned long long)runtime.tx_session.generation,(unsigned long long)stats.packets,(unsigned long long)stats.bytes,stats.matched,runtime.active_plan.count,stats.baseline_reset);
+            } else {
+                tracker.valid=0;
+                if(counters_available!=0)puts("[nanofirewall] reject-counters=unavailable; no rejection events inferred");
+            }
+            counters_available=rc==0;
+            next_sample=monotonic_ms()+5000u;
+        }
+        if(result!=NF_PACKET_RUNTIME_OK)tracker.valid=0;
         if(result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
             if(update_ready&&!update_attempted) {
                 update_attempted=1;
@@ -588,6 +631,10 @@ int main(void) {
         return 5;
     }
 
+    if(nf_reject_log_open(NF_PS5_RUNTIME_DIR "/network-rejected.log",NF_PS5_RUNTIME_DIR "/network-rejected.prev.log")!=0)
+        puts("[nanofirewall] reject-log=unavailable");
+    else nf_reject_log_printf("SESSION mode=%s; counter intervals only; no individual packet capture",
+        policy.runtime.mode==NF_MODE_OBSERVE?"OBSERVE_NO_FILTER":"ACTIVE_CANDIDATE");
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
@@ -621,6 +668,7 @@ int main(void) {
     }
 
     nf_ps5_status_remove(&app.status);
+    nf_reject_log_close();
     printf("[nanofirewall] exit=%d\n", exit_code);
     nf_log_close();
     nf_ps5_lock_release(&lock_fd);

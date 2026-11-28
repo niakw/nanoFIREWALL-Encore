@@ -38,6 +38,9 @@ static uint32_t get32(const uint8_t *p) {
            ((uint32_t)p[3] << 24);
 }
 
+static uint64_t get64(const uint8_t *p) {
+    return (uint64_t)get32(p)|((uint64_t)get32(p+4)<<32);
+}
 static size_t align8(size_t value) {
     if (value > SIZE_MAX - 7u)
         return 0;
@@ -57,12 +60,12 @@ static int valid_tlv(const uint8_t *buffer,size_t total,
     return 1;
 }
 
-nf_ipfw_dump_result nf_ipfw_dump_parse(
+static nf_ipfw_dump_result parse_dump(
     const uint8_t *buffer,
     size_t length,
     nf_ipfw_dump_rule_view *storage,
     size_t capacity,
-    nf_ipfw_dump *dump) {
+    nf_ipfw_dump *dump, int counters) {
     if (!buffer || !dump || (!storage && capacity))
         return NF_IPFW_DUMP_BAD_INPUT;
     memset(dump,0,sizeof(*dump));
@@ -75,8 +78,7 @@ nf_ipfw_dump_result nf_ipfw_dump_parse(
         return NF_IPFW_DUMP_BAD_HEADER;
 
     uint32_t flags=get32(buffer+CFG_FLAGS);
-    if ((flags&NF_IPFW_DUMP_CFG_STATIC)==0 ||
-        (flags&~NF_IPFW_DUMP_CFG_STATIC)!=0)
+    if (flags!=(NF_IPFW_DUMP_CFG_STATIC|(counters?NF_IPFW_DUMP_CFG_COUNTERS:0u)))
         return NF_IPFW_DUMP_UNSUPPORTED_FLAGS;
 
     size_t offset=CFG_HEADER_SIZE;
@@ -115,8 +117,13 @@ nf_ipfw_dump_result nf_ipfw_dump_parse(
             get16(buffer+cursor+TLV_TYPE)!=IPFW_TLV_RULE_ENT_WIRE)
             return NF_IPFW_DUMP_BAD_RULE;
 
-        const uint8_t *rule=buffer+cursor+TLV_HEADER_SIZE;
+        const uint8_t *counter=buffer+cursor+TLV_HEADER_SIZE;
+        size_t prefix=counters?24u:0u;
         size_t payload=entry_length-TLV_HEADER_SIZE;
+        if(payload<prefix+RULE_HEADER_SIZE+4u)return NF_IPFW_DUMP_BAD_RULE;
+        if(counters&&(get16(counter)!=24u||counter[2]!=0u))return NF_IPFW_DUMP_BAD_RULE;
+        const uint8_t *rule=counter+prefix;
+        payload-=prefix;
         uint16_t act_ofs=get16(rule+RULE_ACT_OFS);
         uint16_t cmd_len=get16(rule+RULE_CMD_LEN);
         if (cmd_len==0 || act_ofs>=cmd_len)
@@ -138,6 +145,11 @@ nf_ipfw_dump_result nf_ipfw_dump_parse(
             .set=rule[RULE_SET],
             .flags=rule[RULE_FLAGS],
             .rule_number=get32(rule+RULE_NUMBER),
+            .rule_id=get32(rule+12),
+            .has_counters=(uint8_t)counters,
+            .packets=counters?get64(counter+8):0,
+            .bytes=counters?get64(counter+16):0,
+            .last_match=counters?get32(counter+4):0,
             .commands=rule+RULE_COMMANDS,
             .command_bytes=(size_t)cmd_len*4u
         };
@@ -157,6 +169,14 @@ nf_ipfw_dump_result nf_ipfw_dump_parse(
     return NF_IPFW_DUMP_OK;
 }
 
+nf_ipfw_dump_result nf_ipfw_dump_parse(const uint8_t *b,size_t n,
+    nf_ipfw_dump_rule_view *v,size_t cap,nf_ipfw_dump *d) {
+    return parse_dump(b,n,v,cap,d,0);
+}
+nf_ipfw_dump_result nf_ipfw_dump_parse_counters(const uint8_t *b,size_t n,
+    nf_ipfw_dump_rule_view *v,size_t cap,nf_ipfw_dump *d) {
+    return parse_dump(b,n,v,cap,d,1);
+}
 size_t nf_ipfw_dump_count_set(const nf_ipfw_dump *dump,uint8_t set) {
     if (!dump)
         return 0;

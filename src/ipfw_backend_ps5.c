@@ -43,8 +43,8 @@ static int ctl3_get(int fd, void *buffer, size_t *length) {
     return rc;
 }
 
-static int get_static_dump(nf_ipfw_backend_ps5 *backend,
-                           dump_owner *owner) {
+static int get_dump(nf_ipfw_backend_ps5 *backend,
+                           dump_owner *owner,int counters) {
     if (!backend || backend->fd < 0 || !owner)
         return -1;
     memset(owner, 0, sizeof(*owner));
@@ -61,7 +61,7 @@ static int get_static_dump(nf_ipfw_backend_ps5 *backend,
         ipfw_cfg_lheader *cfg = (ipfw_cfg_lheader *)buffer;
         cfg->opheader.opcode = IP_FW_XGET;
         cfg->opheader.version = 0;
-        cfg->flags = IPFW_CFG_GET_STATIC;
+        cfg->flags = IPFW_CFG_GET_STATIC|(counters?IPFW_CFG_GET_COUNTERS:0u);
         cfg->start_rule = 0;
         cfg->end_rule = 0;
 
@@ -72,7 +72,7 @@ static int get_static_dump(nf_ipfw_backend_ps5 *backend,
         size_t required = cfg->size;
 
         if (rc == 0) {
-            if (actual < sizeof(*cfg) || required < sizeof(*cfg) ||
+            if (actual > capacity || actual < sizeof(*cfg) || required < sizeof(*cfg) ||
                 required > actual || required > capacity) {
                 memset(buffer, 0, capacity);
                 free(buffer);
@@ -88,8 +88,7 @@ static int get_static_dump(nf_ipfw_backend_ps5 *backend,
             }
 
             nf_ipfw_dump parsed;
-            nf_ipfw_dump_result pr = nf_ipfw_dump_parse(
-                buffer, required, views, NF_IPFW_DUMP_RULE_MAX, &parsed);
+            nf_ipfw_dump_result pr = counters?nf_ipfw_dump_parse_counters(buffer,required,views,NF_IPFW_DUMP_RULE_MAX,&parsed):nf_ipfw_dump_parse(buffer,required,views,NF_IPFW_DUMP_RULE_MAX,&parsed);
             if (pr != NF_IPFW_DUMP_OK) {
                 memset(buffer, 0, capacity);
                 free(buffer);
@@ -125,7 +124,7 @@ static int tx_snapshot(void *opaque, nf_ipfw_tx_snapshot *snapshot) {
         return -1;
 
     dump_owner owner;
-    if (get_static_dump(backend, &owner) != 0)
+    if (get_dump(backend, &owner,0) != 0)
         return -1;
 
     snapshot->enabled_mask = owner.dump.enabled_set_mask;
@@ -233,7 +232,7 @@ static int tx_verify_plan(void *opaque,
                           const nf_ipfw_plan *plan) {
     nf_ipfw_backend_ps5 *backend = opaque;
     dump_owner owner;
-    if (!backend || !plan || get_static_dump(backend, &owner) != 0)
+    if (!backend || !plan || get_dump(backend, &owner,0) != 0)
         return -1;
 
     nf_ipfw_verify_result verified =
@@ -242,6 +241,16 @@ static int tx_verify_plan(void *opaque,
     return verified == NF_IPFW_VERIFY_OK ? 1 : 0;
 }
 
+int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan *plan,
+    uint64_t generation,nf_reject_tracker *tracker,nf_reject_emit emit,void *ctx,nf_reject_summary *summary) {
+    dump_owner o;
+    if(get_dump(b,&o,1)!=0)return -1;
+    int rc=-1;
+    if((o.dump.enabled_set_mask&((uint32_t)1u<<NF_IPFW_ACTIVE_SET))&&
+       nf_ipfw_verify_plan_dump_ps5(&o.dump,NF_IPFW_ACTIVE_SET,plan)==NF_IPFW_VERIFY_OK)
+        rc=nf_reject_collect(tracker,generation,plan,&o.dump,NF_IPFW_ACTIVE_SET,emit,ctx,summary);
+    dump_owner_free(&o);return rc;
+}
 nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     nf_ipfw_backend_ps5 *backend,
     const nf_ipfw_qualification_profile *qualification,

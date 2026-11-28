@@ -6,6 +6,7 @@
 
 #define NF_IPFW_DUMP_RULE_MAX 8192u
 #define NF_IPFW_DUMP_CFG_STATIC 0x01u
+#define NF_IPFW_DUMP_CFG_COUNTERS 0x04u
 
 typedef struct {
     uint16_t act_ofs;
@@ -13,6 +14,10 @@ typedef struct {
     uint8_t set;
     uint8_t flags;
     uint32_t rule_number;
+    uint32_t rule_id;
+    uint64_t packets, bytes;
+    uint32_t last_match;
+    uint8_t has_counters;
     const uint8_t *commands;
     size_t command_bytes;
 } nf_ipfw_dump_rule_view;
@@ -47,6 +52,10 @@ nf_ipfw_dump_result nf_ipfw_dump_parse(
     size_t rule_capacity,
     nf_ipfw_dump *dump);
 
+/* Separate strict counter-bearing XGET parser; never used to accept a
+ * counter response in the static verification path. */
+nf_ipfw_dump_result nf_ipfw_dump_parse_counters(const uint8_t *,size_t,
+    nf_ipfw_dump_rule_view *,size_t,nf_ipfw_dump *);
 size_t nf_ipfw_dump_count_set(const nf_ipfw_dump *dump,uint8_t set);
 
 const nf_ipfw_dump_rule_view *nf_ipfw_dump_find(

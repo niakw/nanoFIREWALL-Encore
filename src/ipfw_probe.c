@@ -107,25 +107,25 @@ static void probe_ipfw3_soptcodes(int fd) {
     memset(buffer, 0, sizeof(buffer));
 }
 
-static void probe_xget(int fd) {
+static void probe_xget(int fd,int counters) {
     size_t cap=4096u;
     for(unsigned attempt=0;attempt<8;++attempt){
         if(cap>4u*1024u*1024u)return;
         uint8_t *buf=calloc(1,cap);if(!buf)return;
         ipfw_cfg_lheader *h=(ipfw_cfg_lheader *)buf;
         h->opheader.opcode=IP_FW_XGET;h->opheader.version=0;
-        h->flags=IPFW_CFG_GET_STATIC;
+        h->flags=IPFW_CFG_GET_STATIC|(counters?IPFW_CFG_GET_COUNTERS:0u);
         socklen_t n=(socklen_t)cap;errno=0;
         int rc=getsockopt(fd,IPPROTO_IP,IP_FW3,buf,&n),e=errno;
         size_t required=h->size;
-        printf("ipfw_xget rc=%d errno=%d bytes=%u required=%zu flags=0x%x\n",rc,e,(unsigned)n,required,(unsigned)h->flags);
+        printf("ipfw_xget counters=%d rc=%d errno=%d bytes=%u required=%zu flags=0x%x\n",counters,rc,e,(unsigned)n,required,(unsigned)h->flags);
         if(rc==0){
             if(n>=sizeof(*h)&&n<=cap&&required>=sizeof(*h)&&required<=n){
                 nf_ipfw_dump_rule_view *views=calloc(NF_IPFW_DUMP_RULE_MAX,sizeof(*views));
                 if(views){
                     nf_ipfw_dump dump;
-                    nf_ipfw_dump_result r=nf_ipfw_dump_parse(buf,required,views,NF_IPFW_DUMP_RULE_MAX,&dump);
-                    printf("ipfw_xget_parse=%s\n",nf_ipfw_dump_result_name(r));
+                    nf_ipfw_dump_result r=counters?nf_ipfw_dump_parse_counters(buf,required,views,NF_IPFW_DUMP_RULE_MAX,&dump):nf_ipfw_dump_parse(buf,required,views,NF_IPFW_DUMP_RULE_MAX,&dump);
+                    printf("ipfw_xget_parse counters=%d result=%s\n",counters,nf_ipfw_dump_result_name(r));
                     if(r==NF_IPFW_DUMP_OK)printf("ipfw_static_rules=%zu enabled_mask=0x%08x set29=%zu set30=%zu\n",dump.rule_count,dump.enabled_set_mask,nf_ipfw_dump_count_set(&dump,29),nf_ipfw_dump_count_set(&dump,30));
                     free(views);
                 }
@@ -172,7 +172,8 @@ void nf_ipfw_probe_readonly(void) {
            rc, errno, (unsigned)length);
 
     probe_ipfw3_soptcodes(fd);
-    probe_xget(fd);
+    probe_xget(fd,0);
+    probe_xget(fd,1);
 
     memset(buffer, 0, sizeof(buffer));
     (void)close(fd);

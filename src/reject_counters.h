@@ -1,0 +1,11 @@
+#ifndef NF_REJECT_COUNTERS_H
+#define NF_REJECT_COUNTERS_H
+#include "ipfw_dump.h"
+#include "ipfw_plan.h"
+typedef struct {uint32_t id;uint64_t packets,bytes;} nf_reject_sample;
+typedef struct {uint64_t generation;size_t count;int valid;nf_reject_sample samples[4098];} nf_reject_tracker;
+typedef void (*nf_reject_emit)(void *,const nf_ipfw_plan_rule *,uint64_t,uint64_t);
+typedef struct {uint64_t packets,bytes;size_t matched;int baseline_reset;} nf_reject_summary;
+/* Caller must independently verify dump matches active plan. */
+int nf_reject_collect(nf_reject_tracker *,uint64_t,const nf_ipfw_plan *,const nf_ipfw_dump *,uint8_t,nf_reject_emit,void *,nf_reject_summary *);
+#endif
