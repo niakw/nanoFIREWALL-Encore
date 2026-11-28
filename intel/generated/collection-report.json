@@ -2,11 +2,10 @@
   "allow_deferred": false,
   "allow_missing_consensus": [
     "githubusercontent.com",
-    "google.com",
-    "www.bing.com"
+    "google.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 830,
+  "deny_fresh": 886,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -105,5 +104,5 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [],
-  "generated_at": "2026-11-28T11:55:47+00:00"
+  "generated_at": "2026-11-28T17:03:12+00:00"
 }
