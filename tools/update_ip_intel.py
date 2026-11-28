@@ -98,31 +98,44 @@ def collect_asn(source: dict) -> dict:
         "selectors": source.get("selectors", ["*playstation*", "*sony*"])
     }
 
-def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict]]:
+def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict], dict]:
     domain, nameserver, timeout = task
     try:
         import dns.resolver
     except ImportError as exc:
         raise RuntimeError("dnspython is required for DNS observations") from exc
 
-    resolver = dns.resolver.Resolver(configure=False)
+    try:
+        resolver = dns.resolver.Resolver(configure=nameserver=="system")
+    except dns.exception.DNSException as exc:
+        return domain, nameserver, [], {q:type(exc).__name__ for q in ("A","AAAA")}
     if nameserver.startswith("https://"):
         from dns.nameserver import DoHNameserver
         bootstrap = {"https://cloudflare-dns.com/dns-query": "1.1.1.1", "https://dns.google/dns-query": "8.8.8.8"}
         resolver.nameservers = [DoHNameserver(nameserver, bootstrap_address=bootstrap[nameserver])]
-    else:
+    elif nameserver!="system":
         resolver.nameservers = [nameserver]
     resolver.timeout = timeout
     resolver.lifetime = timeout
     found: list[dict] = []
+    outcomes = {}
     for qtype in ("A", "AAAA"):
         try:
             answer = resolver.resolve(domain, qtype, raise_on_no_answer=False)
-        except Exception:
-            continue
+        except dns.resolver.NXDOMAIN:
+            outcomes[qtype]="NXDOMAIN";continue
+        except dns.resolver.NoAnswer:
+            outcomes[qtype]="NOERROR_NODATA";continue
+        except dns.resolver.NoNameservers:
+            outcomes[qtype]="NO_NAMESERVERS";continue
+        except dns.exception.Timeout:
+            outcomes[qtype]="TIMEOUT";continue
+        except Exception as exc:
+            outcomes[qtype]=type(exc).__name__;continue
         if answer.rrset is None:
-            continue
+            outcomes[qtype]="NOERROR_NODATA";continue
         ttl = int(answer.rrset.ttl)
+        before=len(found)
         for rr in answer:
             try:
                 addr = ipaddress.ip_address(rr.to_text())
@@ -131,9 +144,10 @@ def _dns_one(task: tuple[str, str, float]) -> tuple[str, str, list[dict]]:
             if not addr.is_global:
                 continue
             found.append({"address": str(addr), "ttl": ttl, "type": qtype})
-    return domain, nameserver, found
+        outcomes[qtype]="PUBLIC_ANSWER" if len(found)>before else "NO_PUBLIC_ADDRESS"
+    return domain, nameserver, found, outcomes
 
-def collect_dns(domains: list[str], config: dict) -> list[dict]:
+def collect_dns(domains: list[str], config: dict, audit=None, deny=False) -> list[dict]:
     nameservers = [str(x) for x in config["nameservers"]]
     timeout = float(config.get("timeout_seconds", 2.5))
     tasks = [(d, ns, timeout) for d in domains for ns in nameservers]
@@ -142,7 +156,9 @@ def collect_dns(domains: list[str], config: dict) -> list[dict]:
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=int(config.get("workers", 32))) as pool:
         def incorporate(results):
-            for domain, nameserver, records in results:
+            for domain, nameserver, records, outcomes in results:
+                if audit is not None:
+                    audit.setdefault(domain,{})[nameserver]=outcomes
                 for record in records:
                     address = record["address"]
                     current = merged[domain].setdefault(address, {"address":address,"type":record["type"],"ttl_min":record["ttl"],"ttl_max":record["ttl"],"resolvers":[]})
@@ -156,6 +172,10 @@ def collect_dns(domains: list[str], config: dict) -> list[dict]:
         fallback = [str(x) for x in config.get("doh_fallback", [])]
         missing = [d for d in domains if {a["type"] for a in merged[d].values()} != {"A", "AAAA"} or not any(resolver_count(a["resolvers"]) >= 2 for a in merged[d].values())]
         incorporate(pool.map(_dns_one, [(d, ns, max(timeout,5.0)) for d in missing for ns in fallback]))
+        if deny:
+            # The runner system resolver is a final independent transport,
+            # not an independent vote for the allowlist.
+            incorporate(pool.map(_dns_one, [(d, "system", max(timeout,5.0)) for d in domains if not merged[d]]))
 
     out = []
     for domain in domains:
@@ -328,9 +348,21 @@ def main() -> None:
     old_asn_path = generated / "asn-prefixes.json"
     previous_asns = {x["asn"]: x for x in json.loads(old_asn_path.read_text()).get("sources", [])} if old_asn_path.exists() else {}
     asn_results = []
+    asn_deferred = []
     for source in cfg["asn_prefix_sources"]:
-        result = collect_asn(source)
-        previous_source = previous_asns.get(result["asn"])
+        previous_source = previous_asns.get(int(source["asn"]))
+        try:
+            result = collect_asn(source)
+            if not result["prefixes"]:
+                raise ValueError("no announced prefixes")
+        except (ValueError,OSError) as exc:
+            if source.get("required",True):
+                raise
+            asn_deferred.append({"asn":source["asn"],"reason":str(exc),"retained":bool(previous_source)})
+            print(f"Optional AS{source['asn']} deferred: {exc}")
+            if previous_source:
+                asn_results.append(previous_source)
+            continue
         if previous_source and churn_ratio(set(previous_source["prefixes"]), set(result["prefixes"])) > float(cfg["safety"]["max_authoritative_churn_ratio"]):
             raise ValueError(f"AS{result['asn']} individual prefix churn too large")
         asn_results.append(result)
@@ -356,11 +388,12 @@ def main() -> None:
     now_dt = datetime.now(timezone.utc).replace(microsecond=0)
     previous_path = generated / "dns-observations.json"
     previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}
-    fresh_deny = collect_dns(domains, dns_cfg)
+    deny_audit = {}
+    fresh_deny = collect_dns(domains, dns_cfg, audit=deny_audit, deny=True)
     if len(fresh_deny) < int(dns_cfg.get("min_successful_domains", 1)):
         raise ValueError("too few exact domains produced DNS observations")
     extras = deny_extra_hosts(profile, set(domains), dns_cfg.get("deny_seed_hostnames", []), set(domains)-{x["domain"] for x in fresh_deny})
-    fresh_deny += collect_dns(extras, dns_cfg)
+    fresh_deny += collect_dns(extras, dns_cfg, audit=deny_audit, deny=True)
     all_names = set(domains)|set(extras)
     import fnmatch
     masks = [line.split("=",1)[1].strip() for line in profile.splitlines() if line.startswith("domain=")]
@@ -418,7 +451,8 @@ def main() -> None:
         write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results,"missing_consensus":missing,"domains_considered":len(allow_domains)})
     else:
         print("Allow refresh deferred: retaining previous validated allow dataset without changing its timestamp")
-    write_json(generated / "collection-report.json", {"generated_at":now,"deny_fresh":len(fresh_deny),"deny_retained":sorted(x["domain"] for x in dns_results if x.get("retained")),"deny_missing":sorted(set(domains)-{x["domain"] for x in dns_results}),"allow_deferred":allow_deferred,"allow_missing_consensus":missing})
+    write_json(generated / "unresolved-dns-evidence.json", {"generated_at":now,"domains":{name:deny_audit.get(name,{}) for name in sorted(set(domains)-{x["domain"] for x in fresh_deny})}})
+    write_json(generated / "collection-report.json", {"generated_at":now,"deny_fresh":len(fresh_deny),"deny_retained":sorted(x["domain"] for x in dns_results if x.get("retained")),"deny_missing":sorted(set(domains)-{x["domain"] for x in dns_results}),"allow_deferred":allow_deferred,"allow_missing_consensus":missing,"asn_deferred":asn_deferred})
 
     prefix_text = (
         "# AUTO-GENERATED. Enforceable only because each prefix is originated "

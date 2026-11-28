@@ -79,6 +79,73 @@
         "*.blizzard.com",
         "*.battle.net"
       ]
+    },
+    {
+      "asn": 11278,
+      "holder_any": [
+        "Nintendo"
+      ],
+      "required": false,
+      "selectors": [
+        "*nintendo*",
+        "*nintendowifi*"
+      ]
+    },
+    {
+      "asn": 7060,
+      "holder_any": [
+        "Electronic Arts"
+      ],
+      "required": false,
+      "selectors": [
+        "*.ea.com",
+        "*.easports.com",
+        "*.origin.com"
+      ]
+    },
+    {
+      "asn": 47791,
+      "holder_any": [
+        "Electronic Arts"
+      ],
+      "required": false,
+      "selectors": [
+        "*.ea.com",
+        "*.easports.com"
+      ]
+    },
+    {
+      "asn": 206071,
+      "holder_any": [
+        "Electronic Arts"
+      ],
+      "required": false,
+      "selectors": [
+        "*.ea.com",
+        "*.easports.com"
+      ]
+    },
+    {
+      "asn": 4356,
+      "holder_any": [
+        "Epic Games"
+      ],
+      "required": false,
+      "selectors": [
+        "*.epicgames.com",
+        "*.epicgames.dev"
+      ]
+    },
+    {
+      "asn": 397645,
+      "holder_any": [
+        "Epic Games"
+      ],
+      "required": false,
+      "selectors": [
+        "*.epicgames.com",
+        "*.epicgames.dev"
+      ]
     }
   ],
   "dns_observation": {
