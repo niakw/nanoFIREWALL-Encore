@@ -7,9 +7,21 @@ SOURCE=(ROOT/"src"/"ipfw_control_probe.c").read_text(encoding="utf-8")
 PROFILE=(ROOT/"src"/"ipfw_control_probe_profile.c").read_text(encoding="utf-8")
 
 class IpfwControlProbeSafetyTests(unittest.TestCase):
-    def test_checked_in_profile_is_locked(self):
-        self.assertRegex(PROFILE,r"\.enabled\s*=\s*0")
-        self.assertRegex(PROFILE,r"\.evidence_id\s*=\s*0")
+    def test_manual_probe_has_reviewed_evidence_but_resident_stays_locked(self):
+        self.assertRegex(PROFILE,r"\.enabled\s*=\s*1")
+        self.assertRegex(PROFILE,r"\.evidence_id\s*=\s*20261128u")
+        resident=(ROOT/"src"/"ipfw_qualification.c").read_text(encoding="utf-8")
+        self.assertRegex(resident,r"\.evidence_id\s*=\s*0")
+        self.assertRegex(resident,r"\.capabilities\s*=\s*0")
+
+    def test_global_disabled_and_default_only_before_arm(self):
+        arm=SOURCE.index("arm_file_valid_and_consume()")
+        self.assertLess(SOURCE.index("global-ipfw-not-disabled-or-unreadable"),arm)
+        self.assertLess(SOURCE.index("unexpected-baseline-rules"),arm)
+        self.assertIn("global-enable=0 unchanged",SOURCE)
+        self.assertNotIn("nf_ipfw_build_delete_request_ps5",SOURCE)
+        self.assertIn("delete_owned_set(fd,NF_IPFW_STAGING_SET)",SOURCE)
+        self.assertIn("delete_owned_set(fd,NF_IPFW_ACTIVE_SET)",SOURCE)
 
     def test_exact_firmware_and_one_shot_arm_are_required(self):
         self.assertIn("ALLOW_IPFW_CONTROL_PROBE_1360",SOURCE)
@@ -38,14 +50,15 @@ class IpfwControlProbeSafetyTests(unittest.TestCase):
         self.assertIn("restore_original_mask",SOURCE)
         self.assertIn("enable_mask_restored=1",SOURCE)
 
-    def test_probe_is_not_packaged_or_uploaded(self):
+    def test_probe_is_separate_and_never_packaged(self):
         suite=(ROOT/"tools"/"assemble_suite.py").read_text(encoding="utf-8")
         fw=(ROOT/"tools"/"package_firewall.py").read_text(encoding="utf-8")
         workflow=(ROOT/".github"/"workflows"/"diagnostic.yml").read_text(encoding="utf-8")
         self.assertNotIn("ipfw-control-probe",suite)
         self.assertNotIn("ipfw_control_probe",suite)
         self.assertNotIn("ipfw-control-probe",fw)
-        self.assertNotRegex(workflow,r"path:\s*[^\n]*nanofirewall-ipfw-control-probe-locked\.elf")
+        self.assertEqual(len(re.findall(r"path:\s*[^\n]*nanofirewall-ipfw-control-probe-locked\.elf",workflow)),1)
+        self.assertIn("name: manual-disabled-set-control-probe-never-autoload\n          path: nanofirewall-ipfw-control-probe-locked.elf",workflow)
 
     def test_probe_never_claims_packet_effects(self):
         self.assertIn("packet_effects=NOT_TESTED",SOURCE)
