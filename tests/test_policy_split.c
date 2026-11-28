@@ -25,10 +25,10 @@ static void check_installed_lists(const char *global_path,const char *allow_path
     assert(p.deny_domains.count>1000 && p.filters.rule_count==0);
     size_t dbn;char *db=read_file(deny_db,&dbn);
     assert(nf_domain_ip_apply(&p,db,dbn)==0);
-    assert(p.filters.rule_count>100);
+    assert(p.filters.rule_count==0&&p.base_cidr_count>100);
     assert(nf_policy_custom_count(&p)==0);
     free(db);
-    printf("installed denylist: %zu domains, %zu IP rules\n",p.deny_domains.count,p.filters.rule_count);
+    printf("installed denylist: %zu domains, %zu compact IP entries\n",p.deny_domains.count,p.base_cidr_count);
     nf_firewall_policy_free(&p);
     const char *block="[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\ncompanion_dns_profile=nanodns4096\n";
     assert(nf_policy_parse_split(block,strlen(block),a,an,&p)==NF_POLICY_FILE_OK);
@@ -37,7 +37,8 @@ static void check_installed_lists(const char *global_path,const char *allow_path
     db=read_file(allow_db,&dbn);
     assert(nf_domain_ip_apply(&p,db,dbn)==0);
     free(db);
-    printf("installed allowlist: %zu domains, %zu IP rules\n",p.allow_domains.count,p.filters.rule_count);
+    assert(p.filters.rule_count==0&&p.base_cidr_count>0);
+    printf("installed allowlist: %zu domains, %zu compact IP entries\n",p.allow_domains.count,p.base_cidr_count);
     nf_firewall_policy_free(&p); free(g);free(a);free(d);
 }
 static void removed_official_domain_stays_excluded(void) {
@@ -48,7 +49,7 @@ static void removed_official_domain_stays_excluded(void) {
     assert(parse(global,local,&p)==NF_POLICY_FILE_OK);
     assert(!nf_policy_base_domain_selected(&p,"playstation.com"));
     assert(nf_policy_base_domain_selected(&p,"www.playstation.com"));
-    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==1);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==0&&p.base_cidr_count==1);
     assert(!nf_domain_list_match(&p.base_dns_names,"playstation.com",NULL));
     assert(nf_policy_custom_count(&p)==0);
     nf_firewall_policy_free(&p);
@@ -56,7 +57,7 @@ static void removed_official_domain_stays_excluded(void) {
     local="[allowlist]\ndomain=*.github.com\n";
     db="# nanoFirewall domain-ip v1\ndns\tgithub.com\t140.82.112.3/32\ndns\tapi.github.com\t140.82.112.5/32\n";
     assert(parse(global,local,&p)==NF_POLICY_FILE_OK);
-    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==1);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==0&&p.base_cidr_count==1);
     assert(nf_policy_custom_count(&p)==0);
     nf_firewall_policy_free(&p);
 }
@@ -72,16 +73,16 @@ static void compact_only_selected_exact_union(void) {
         "dns\tc.example.net\t9.9.9.9/32\n";
     nf_firewall_policy p;nf_firewall_policy_init(&p);
     assert(parse(g,"[denylist]\ndomain=a.example.com\ndomain=b.example.com\ndomain=*.example.net\n",&p)==NF_POLICY_FILE_OK);
-    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==4);
-    assert(p.filters.rules[0].destination.prefix_length==31);
-    assert(p.filters.rules[1].destination.prefix_length==32);
-    assert(p.filters.rules[2].destination.prefix_length==24);
-    assert(p.filters.rules[3].destination.prefix_length==127);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==0&&p.base_cidr_count==4);
+    assert(p.base_cidrs[0].prefix_length==31);
+    assert(p.base_cidrs[1].prefix_length==32);
+    assert(p.base_cidrs[2].prefix_length==24);
+    assert(p.base_cidrs[3].prefix_length==127);
     nf_firewall_policy_free(&p);
     assert(parse(g,"[denylist]\ndomain=a.example.com\n",&p)==NF_POLICY_FILE_OK);
-    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==3);
-    assert(p.filters.rules[0].destination.prefix_length==32);
-    assert(p.filters.rules[2].destination.prefix_length==128);
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0&&p.filters.rule_count==0&&p.base_cidr_count==3);
+    assert(p.base_cidrs[0].prefix_length==32);
+    assert(p.base_cidrs[2].prefix_length==128);
     nf_firewall_policy_free(&p);
 }
 static void commented_domains_match_deleted_domains(void) {
@@ -103,8 +104,9 @@ static void commented_domains_match_deleted_domains(void) {
         assert(parse(globals[i],commented[i],&b)==NF_POLICY_FILE_OK);
         assert(nf_domain_ip_apply(&a,dbs[i],strlen(dbs[i]))==0);
         assert(nf_domain_ip_apply(&b,dbs[i],strlen(dbs[i]))==0);
-        assert(a.filters.rule_count==1&&b.filters.rule_count==1);
-        assert(!memcmp(a.filters.rules,b.filters.rules,sizeof(*a.filters.rules)));
+        assert(a.filters.rule_count==0&&b.filters.rule_count==0);
+        assert(a.base_cidr_count==1&&b.base_cidr_count==1);
+        assert(!memcmp(a.base_cidrs,b.base_cidrs,sizeof(*a.base_cidrs)));
         assert(nf_policy_custom_count(&a)==nf_policy_custom_count(&b));
         nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);
     }
@@ -120,7 +122,7 @@ int main(int argc,char **argv) {
     assert(parse(g,"[denylist]\ndomain=example.com\n",&p)==NF_POLICY_FILE_OK);
     assert(p.qualification_observe && p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT && p.denylist_count==1);
     assert(nf_domain_ip_apply(&p,"# nanoFirewall domain-ip v1\ndns\texample.com\t203.0.113.9/32\ndns\tother.example\t203.0.113.10/32\n",strlen("# nanoFirewall domain-ip v1\ndns\texample.com\t203.0.113.9/32\ndns\tother.example\t203.0.113.10/32\n"))==0);
-    assert(p.filters.rule_count==1);
+    assert(p.filters.rule_count==0&&p.base_cidr_count==1);
     nf_firewall_policy_free(&p);
     assert(parse(g,"[denylist]\ncidr=203.0.113.9/32\n",&p)!=NF_POLICY_FILE_OK);
     assert(parse(g,NULL,&p)!=NF_POLICY_FILE_OK);

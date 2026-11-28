@@ -104,6 +104,26 @@ static nf_materialize_result add_policy_rules(
     return NF_MATERIALIZE_OK;
 }
 
+static nf_materialize_result add_base_cidrs(
+    nf_rule_set *set,const nf_firewall_policy *policy) {
+    if(!policy->domain_database_loaded)return NF_MATERIALIZE_OK;
+    if(policy->base_rule_start!=policy->filters.rule_count||
+       (policy->base_cidr_count&&!policy->base_cidrs))
+        return NF_MATERIALIZE_BAD_INPUT;
+    nf_action action=policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT?
+                     NF_ACTION_ALLOW:NF_ACTION_DENY;
+    for(size_t i=0;i<policy->base_cidr_count;++i){
+        const nf_cidr *cidr=&policy->base_cidrs[i];
+        nf_filter_rule rule={0};
+        rule.action=action;rule.direction=NF_DIR_OUT;rule.family=cidr->family;
+        rule.protocol=NF_PROTO_ANY;rule.source.any=1;rule.source.family=NF_RULE_AF_ANY;
+        rule.source_ports.any=1;rule.destination=*cidr;rule.destination_ports.any=1;rule.any_interface=1;
+        nf_materialize_result result=add(set,&rule);
+        if(result!=NF_MATERIALIZE_OK)return result;
+    }
+    return NF_MATERIALIZE_OK;
+}
+
 static nf_materialize_result add_dynamic_ips(
     nf_rule_set *set,
     const nf_dynamic_ipset *dynamic_ips,
@@ -187,8 +207,7 @@ nf_materialize_result nf_materialize_policy_table(
        !policy->domain_database_loaded||
        (policy->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT&&
         policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)||
-       policy->base_rule_start>policy->filters.rule_count||
-       policy->base_cidr_count!=policy->filters.rule_count-policy->base_rule_start||
+       policy->base_rule_start!=policy->filters.rule_count||
        (policy->base_cidr_count&&!policy->base_cidrs)||
        (dynamic_ips&&dynamic_ips->count&&(!dynamic_ips->items||dynamic_ips->count>NF_DYNAMIC_IP_MAX)))
         return NF_MATERIALIZE_BAD_INPUT;
@@ -325,6 +344,13 @@ nf_materialize_result nf_materialize_policy_split(
     }
 
     if(static_count)*static_count=policy->domain_database_loaded?prefix+policy->base_rule_start:candidate.rule_count;
+    if(policy->domain_database_loaded){
+        result=add_base_cidrs(&candidate,policy);
+        if(result!=NF_MATERIALIZE_OK){
+            nf_rule_set_free(&candidate);
+            return result;
+        }
+    }
     if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
         policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT) {
         nf_action dynamic_action =

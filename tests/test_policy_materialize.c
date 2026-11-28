@@ -188,7 +188,7 @@ static void database_table_materialization_keeps_ips_out_of_fixed_rules(void) {
         "dns\tofficial.example\t8.8.8.8/32\n";
     assert(nf_domain_ip_apply(&p,db,strlen(db))==0);
     p.domain_database_loaded=1;
-    assert(p.base_rule_start==0&&p.base_cidr_count==1&&p.filters.rule_count==1);
+    assert(p.base_rule_start==0&&p.base_cidr_count==1&&p.filters.rule_count==0);
 
     nf_dynamic_ipset ips;nf_dynamic_ipset_init(&ips);
     nf_rule_family family=NF_RULE_AF_IPV4;
@@ -201,7 +201,24 @@ static void database_table_materialization_keeps_ips_out_of_fixed_rules(void) {
     assert(entries[0].address[0]==8&&entries[1].address[0]==9);
     free(entries);nf_rule_set_free(&fixed);nf_dynamic_ipset_free(&ips);nf_firewall_policy_free(&p);
 }
+static void database_legacy_materialization_rehydrates_compact_base_only_on_demand(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=official.example\n");
+    static const char db[]=
+        "# nanoFirewall domain-ip v1\n"
+        "dns\tofficial.example\t8.8.8.8/32\n";
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0);
+    p.domain_database_loaded=1;
+    assert(p.filters.rule_count==0&&p.base_cidr_count==1);
+    nf_rule_set out={0};size_t static_count=99;
+    assert(nf_materialize_policy_split(&p,NULL,NULL,0,NULL,0,&out,&static_count)==NF_MATERIALIZE_OK);
+    assert(static_count==0&&out.rule_count==1);
+    assert(out.rules[0].action==NF_ACTION_DENY&&out.rules[0].destination.address[0]==8);
+    nf_rule_set_free(&out);nf_firewall_policy_free(&p);
+}
 int main(void) {
+    database_legacy_materialization_rehydrates_compact_base_only_on_demand();
     database_table_materialization_keeps_ips_out_of_fixed_rules();
     custom_shared_addresses_keep_first_live_occurrence();
     trusted_lan_precedes_default_deny();

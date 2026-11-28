@@ -72,7 +72,7 @@ int nf_db_fetch_update(nf_mode mode,const char *local,size_t local_size,nf_db_fe
 nf_packet_runtime_result nf_db_validate_next(nf_packet_runtime *runtime,const nf_firewall_policy *p,
         const char *data,size_t size,uint64_t now) {
     if(!runtime||!p||runtime->policy!=p||!p->domain_database_loaded||!nf_db_mode_supported(p->runtime.mode)||
-       p->base_rule_start>p->filters.rule_count||
+       p->base_rule_start!=p->filters.rule_count||
        runtime->tx_session.state!=NF_IPFW_TX_VERIFIED||!runtime->tx_session.generation||
        runtime->tx_session.recovery_compromised)
         return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;

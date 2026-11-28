@@ -21,9 +21,8 @@ int main(void){
     sha_vectors();
     nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);
     assert(nf_policy_parse_split(g,strlen(g),list,strlen(list),&a)==NF_POLICY_FILE_OK);
-    assert(nf_domain_ip_apply(&a,db,strlen(db))==0&&a.filters.rule_count==1);
-    assert(a.base_cidr_count==1&&a.base_cidrs&&
-           !memcmp(&a.base_cidrs[0],&a.filters.rules[0].destination,sizeof(nf_cidr)));
+    assert(nf_domain_ip_apply(&a,db,strlen(db))==0&&a.filters.rule_count==0);
+    assert(a.base_rule_start==0&&a.base_cidr_count==1&&a.base_cidrs);
     char *bytes=NULL,*again=NULL;size_t n=0,m=0;
     assert(!nf_active_base_encode(&a,list,strlen(list),db,strlen(db),&bytes,&n));
     assert(!nf_active_base_encode(&a,list,strlen(list),db,strlen(db),&again,&m));
@@ -39,10 +38,8 @@ int main(void){
     bytes[n-1]^=1;
     assert(nf_active_base_decode(&b,list,strlen(list),db,strlen(db),bytes,n-1)!=0&&b.filters.rule_count==0);
     assert(!nf_active_base_decode(&b,list,strlen(list),db,strlen(db),bytes,n));
-    assert(b.domain_database_loaded&&b.filters.rule_count==1&&b.base_dns_names.count==2);
-    assert(b.base_cidr_count==1&&b.base_cidrs&&
-           !memcmp(&b.base_cidrs[0],&b.filters.rules[0].destination,sizeof(nf_cidr)));
-    assert(!memcmp(a.filters.rules,b.filters.rules,sizeof(*a.filters.rules)));
+    assert(b.domain_database_loaded&&b.filters.rule_count==0&&b.base_dns_names.count==2);
+    assert(b.base_rule_start==0&&b.base_cidr_count==1&&b.base_cidrs);
     assert(!memcmp(a.base_cidrs,b.base_cidrs,sizeof(nf_cidr)));
     nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);free(bytes);return 0;
 }

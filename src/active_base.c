@@ -26,7 +26,7 @@ static int listmode(nf_mode m){return m==NF_MODE_ALLOW_INTERNET_EXCEPT||m==NF_MO
 static int valid_key(const unsigned char *k){
     unsigned bits=k[0]==4?32u:k[0]==6?128u:0u;
     if(!bits||!k[1]||k[1]>bits)return 0;
-    for(unsigned i=k[1];i<128;++i)if(k[2+i/8]&(1u<<(7-i%8)))return 0;
+    for(unsigned i=k[1];i<128u;++i)if(k[2+i/8u]&(1u<<(7u-i%8u)))return 0;
     return 1;
 }
 static int order(const unsigned char *a,const unsigned char *b){
@@ -44,33 +44,33 @@ int nf_active_base_matches(nf_mode mode,const char *list,size_t ln,const char *d
     hash(db,dn,digest);if(memcmp(digest,p+48,32))return 0;
     content_hash(p,n,digest);return !memcmp(digest,p+80,32);
 }
-static int encode_rule(const nf_filter_rule *r,nf_action action,unsigned char *k){
-    if(r->action!=action||r->direction!=NF_DIR_OUT||r->family!=r->destination.family||
-       r->protocol!=NF_PROTO_ANY||!r->source.any||!r->source_ports.any||!r->destination_ports.any||
-       !r->any_interface||r->destination.any)return 0;
-    k[0]=(unsigned char)r->family;k[1]=r->destination.prefix_length;
-    memcpy(k+2,r->destination.address,16);return valid_key(k);
+static int encode_cidr(const nf_cidr *c,unsigned char *k){
+    if(!c||c->any)return 0;
+    k[0]=(unsigned char)c->family;k[1]=c->prefix_length;
+    memcpy(k+2,c->address,16);return valid_key(k);
 }
 int nf_active_base_encode(const nf_firewall_policy *p,const char *list,size_t ln,const char *db,size_t dn,char **out,size_t *size){
     if(!p||!out||!size||!listmode(p->runtime.mode)||!list||!ln||!db||!dn||
-       p->base_rule_start>p->filters.rule_count||p->filters.rule_count>NF_RULE_MAX_ENTRIES||
+       p->base_rule_start!=p->filters.rule_count||
+       p->base_cidr_count>NF_RULE_MAX_ENTRIES||
+       (p->base_cidr_count&&!p->base_cidrs)||
        p->base_dns_names.count>NF_DOMAIN_MAX_ENTRIES)return -1;
-    size_t count=p->filters.rule_count-p->base_rule_start;
+    size_t count=p->base_cidr_count;
     size_t n=HEADER+count*KEY;
     for(size_t i=0;i<p->base_dns_names.count;++i){
         size_t len=strlen(p->base_dns_names.items[i]);
-        if(!len||len>NF_DOMAIN_PATTERN_MAX||strchr(p->base_dns_names.items[i],'*')||n+1+len>NF_ACTIVE_BASE_MAX)return -1;
-        n+=1+len;
+        if(!len||len>NF_DOMAIN_PATTERN_MAX||strchr(p->base_dns_names.items[i],'*')||
+           n+1u+len>NF_ACTIVE_BASE_MAX)return -1;
+        n+=1u+len;
     }
     if(n>NF_ACTIVE_BASE_MAX)return -1;
     unsigned char *b=calloc(1,n);if(!b)return -1;
     memcpy(b,"NFA1",4);b[4]=(unsigned char)p->runtime.mode;
     put32(b+8,(uint32_t)count);put32(b+12,(uint32_t)p->base_dns_names.count);
     hash(list,ln,b+16);hash(db,dn,b+48);
-    nf_action action=p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_ACTION_DENY:NF_ACTION_ALLOW;
     size_t pos=HEADER;
     for(size_t i=0;i<count;++i,pos+=KEY)
-        if(!encode_rule(&p->filters.rules[p->base_rule_start+i],action,b+pos)||
+        if(!encode_cidr(&p->base_cidrs[i],b+pos)||
            (i&&order(b+pos-KEY,b+pos)>=0)){free(b);return -1;}
     for(size_t i=0;i<p->base_dns_names.count;++i){
         size_t len=strlen(p->base_dns_names.items[i]);b[pos++]=(unsigned char)len;
@@ -81,38 +81,29 @@ int nf_active_base_encode(const nf_firewall_policy *p,const char *list,size_t ln
 int nf_active_base_decode(nf_firewall_policy *p,const char *list,size_t ln,const char *db,size_t dn,const void *data,size_t n){
     if(!p||!nf_active_base_matches(p->runtime.mode,list,ln,db,dn,data,n))return -1;
     const unsigned char *b=data;size_t count=get32(b+8),names=get32(b+12),pos=HEADER;
-    if(count>NF_RULE_MAX_ENTRIES-p->filters.rule_count)return -1;
-    nf_rule_set candidate;nf_rule_set_init(&candidate,p->filters.default_in,p->filters.default_out);
     nf_domain_list seeded={0};
     nf_cidr *cidrs=count?calloc(count,sizeof(*cidrs)):NULL;
     if(count&&!cidrs)return -1;
-    for(size_t i=0;i<p->filters.rule_count;++i)
-        if(nf_rule_set_add(&candidate,&p->filters.rules[i])!=NF_RULE_OK)goto fail;
     for(size_t i=0;i<count;++i,pos+=KEY){
         const unsigned char *k=b+pos;
         if(!valid_key(k)||(i&&order(k-KEY,k)>=0))goto fail;
-        nf_filter_rule r={0};
-        r.action=p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_ACTION_DENY:NF_ACTION_ALLOW;
-        r.direction=NF_DIR_OUT;r.family=(nf_rule_family)k[0];r.destination.family=r.family;
-        r.destination.prefix_length=k[1];memcpy(r.destination.address,k+2,16);
-        r.source.any=1;r.source_ports.any=1;r.destination_ports.any=1;r.any_interface=1;
-        if(nf_rule_set_add(&candidate,&r)!=NF_RULE_OK)goto fail;
-        cidrs[i]=r.destination;
+        cidrs[i].family=(nf_rule_family)k[0];
+        cidrs[i].prefix_length=k[1];
+        memcpy(cidrs[i].address,k+2,16);
     }
     for(size_t i=0;i<names;++i){
         if(pos==n)goto fail;
         size_t len=b[pos++];
         if(!len||len>NF_DOMAIN_PATTERN_MAX||len>n-pos||memchr(b+pos,0,len)||memchr(b+pos,'*',len))goto fail;
         char name[NF_DOMAIN_PATTERN_MAX+1u];memcpy(name,b+pos,len);name[len]=0;pos+=len;
-        if(nf_domain_list_add(&seeded,name)!=NF_DOMAIN_OK||strcmp(seeded.items[seeded.count-1],name))goto fail;
+        if(nf_domain_list_add(&seeded,name)!=NF_DOMAIN_OK||strcmp(seeded.items[seeded.count-1u],name))goto fail;
     }
     if(pos!=n)goto fail;
     p->base_rule_start=p->filters.rule_count;
-    nf_rule_set_free(&p->filters);p->filters=candidate;
     free(p->base_cidrs);p->base_cidrs=cidrs;
     p->base_cidr_count=count;p->base_cidr_capacity=count;
     nf_domain_list_free(&p->base_dns_names);p->base_dns_names=seeded;
     p->domain_database_loaded=1;return 0;
 fail:
-    free(cidrs);nf_rule_set_free(&candidate);nf_domain_list_free(&seeded);return -1;
+    free(cidrs);nf_domain_list_free(&seeded);return -1;
 }

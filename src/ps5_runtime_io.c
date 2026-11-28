@@ -144,7 +144,7 @@ static int load_or_prepare_official(nf_firewall_policy *p,const char *list,size_
     char *prepared=NULL;size_t n=0;
     if(read_policy_bytes(path,&prepared,&n)==0&&nf_active_base_decode(p,list,ln,db,dn,prepared,n)==0){
         free(prepared);
-        nf_log_printf("[nanofirewall] official-active=HIT entries=%zu; no matching or compaction\n",p->filters.rule_count-p->base_rule_start);
+        nf_log_printf("[nanofirewall] official-active=HIT entries=%zu; no matching or compaction\n",p->base_cidr_count);
         return 0;
     }
     free(prepared);prepared=NULL;
@@ -200,7 +200,7 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
             nf_firewall_policy_free(policy);free(list);return -1;
         }
         policy->domain_database_loaded=1;
-        nf_log_printf("[nanofirewall] local official snapshot entries=%zu; no network lookup performed\n",policy->filters.rule_count);
+        nf_log_printf("[nanofirewall] local official snapshot entries=%zu static-rules=%zu; no network lookup performed\n",policy->base_cidr_count,policy->filters.rule_count);
     }
     free(list);return 0;
 }
