@@ -1,0 +1,1 @@
+Brad Conte, public-domain SHA-256 implementation, unchanged source at https://github.com/B-Con/crypto-algorithms/tree/cfbde48414baacf51fc7c74f275190881f037d32 . Used only for hashing public database bytes; not a TLS or secret-key implementation. Standard test vectors are exercised in host CI.

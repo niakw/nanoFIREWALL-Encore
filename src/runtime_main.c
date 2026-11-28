@@ -24,6 +24,9 @@
 #include "runtime_log.h"
 #include "custom_ip_cache.h"
 #include "local_dns_ps5.h"
+#include "database_update.h"
+#include "native_https_ps5.h"
+#include <stdlib.h>
 #include <pthread.h>
 
 #define printf nf_log_printf
@@ -274,9 +277,30 @@ static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,
     }
 }
 
+typedef struct {
+    pthread_t thread;
+    pthread_mutex_t mutex;
+    int running,done,result;
+    nf_mode mode;
+    nf_https_context https;
+    char *bytes;
+    size_t size;
+} update_job;
+static void *update_worker(void *opaque) {
+    update_job *job=opaque;
+    char *local=NULL,*fresh=NULL;size_t len=0,bytes=0;
+    int rc=-1;
+    if(nf_ps5_read_base(job->mode,&local,&len)==0)
+        rc=nf_db_fetch_update(job->mode,local,len,nf_https_fetch,&job->https,&fresh,&bytes);
+    free(local);
+    pthread_mutex_lock(&job->mutex);
+    job->bytes=fresh;job->size=bytes;job->result=rc;job->done=1;
+    pthread_mutex_unlock(&job->mutex);
+    return NULL;
+}
 static int run_packet_runtime(
     app_context *app,
-    const nf_firewall_policy *policy,
+    nf_firewall_policy *policy,
     const nf_firmware_version *firmware) {
     const nf_ipfw_qualification_profile *qualification =
         nf_ipfw_qualification_current();
@@ -344,6 +368,11 @@ static int run_packet_runtime(
     size_t discovery_cursor=0;
     uint64_t next_discovery=0;
     int cache_dirty=0;
+    update_job update={0};
+    update.mode=policy->runtime.mode;
+    update.https=(nf_https_context){firmware->major,firmware->minor};
+    int update_ready=policy->domain_database_loaded&&nf_https_ready(&update.https)&&pthread_mutex_init(&update.mutex,NULL)==0;
+    int update_attempted=0;
     uint64_t sequence = 1;
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
@@ -359,21 +388,15 @@ static int run_packet_runtime(
         if (!runtime.tx_session.owns_sets &&
             !runtime.tx_session.recovery_compromised) {
             if(worker_ready)pthread_mutex_destroy(&job.mutex);
+            if(update_ready)pthread_mutex_destroy(&update.mutex);
             nf_packet_runtime_fini(&runtime);
             nf_ipfw_backend_ps5_close(&backend);
             return 15;
         }
     }
 
-    /* Optional companion starts only after the first verified IP policy.
-     * Failure cannot prevent or revoke the installed local base. */
-    if (result == NF_PACKET_RUNTIME_OK && policy->domain_database_loaded &&
-        policy_needs_dns_bridge(policy)) {
-        if (nf_ps5_nanodns_bridge_init(&app->dns_bridge,NF_PS5_DNS_FEED_PATH)==0)
-            app->dns_bridge_open=1;
-        else
-            puts("[nanofirewall] optional DNS feed unavailable; local base retained");
-    }
+    if(policy->domain_database_loaded && !update_ready)
+        puts("[nanofirewall] github-update=locked-until-native-HTTPS-qualified; local base retained");
     while (g_running) {
         sleep_ms(policy->runtime.reconcile_ms);
         if (!g_running)
@@ -389,10 +412,32 @@ static int run_packet_runtime(
             app, result, &runtime, sequence++);
 
         if(result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
+            if(update_ready&&!update_attempted) {
+                update_attempted=1;
+                if(pthread_create(&update.thread,NULL,update_worker,&update)==0)
+                    update.running=1;
+            }
+            if(update.running) {
+                pthread_mutex_lock(&update.mutex);
+                int done=update.done;
+                pthread_mutex_unlock(&update.mutex);
+                if(done) {
+                    pthread_join(update.thread,NULL);update.running=0;
+                    if(update.result==1) {
+                        nf_packet_runtime_result changed=nf_db_replace_active(&runtime,policy,
+                            update.bytes,update.size,monotonic_ms(),nf_ps5_save_base,&update.mode);
+                        printf("[nanofirewall] github-update=%s\n",nf_packet_runtime_result_name(changed));
+                        if(changed!=NF_PACKET_RUNTIME_OK)
+                            (void)publish_packet_status(app,changed,&runtime,sequence++);
+                        result=changed;
+                    } else printf("[nanofirewall] github-update=%s\n",update.result==0?"unchanged":"failed-local-retained");
+                    free(update.bytes);update.bytes=NULL;
+                }
+            }
             if(cache_dirty && custom_ok &&
                nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
                 cache_dirty=0;
-            if(worker_ready && monotonic_ms()>=next_discovery) {
+            if(result==NF_PACKET_RUNTIME_OK && worker_ready && monotonic_ms()>=next_discovery) {
                 discovery_start(&job,&runtime,&discovery_cursor);
                 next_discovery=monotonic_ms()+2000u;
             }
@@ -406,6 +451,10 @@ static int run_packet_runtime(
         }
     }
 
+    if(update_ready) {
+        if(update.running)pthread_join(update.thread,NULL);
+        free(update.bytes);pthread_mutex_destroy(&update.mutex);
+    }
     if(worker_ready) {
         if(job.running)pthread_join(job.thread,NULL);
         pthread_mutex_destroy(&job.mutex);

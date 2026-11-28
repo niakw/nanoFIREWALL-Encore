@@ -49,6 +49,8 @@ def main():
         (GENERATED/name).write_bytes(data)
         manifest["files"][name] = {"size":len(data),"sha256":hashlib.sha256(data).hexdigest()}
     (GENERATED/"domain-ip-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
+    wire = "# nanoFirewall domain-ip manifest v1\n" + "".join(f"{name}\t{entry['size']}\t{entry['sha256']}\n" for name,entry in sorted(manifest["files"].items()))
+    (GENERATED/"domain-ip-manifest.tsv").write_bytes(wire.encode("ascii"))
 
 if __name__ == "__main__":
     main()

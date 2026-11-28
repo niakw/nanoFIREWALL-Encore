@@ -160,6 +160,30 @@ static const char *custom_path(nf_mode mode) {
     return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-custom-ip.db":
            mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-custom-ip.db":NULL;
 }
+static const char *base_path(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-ip.db":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-ip.db":NULL;
+}
+int nf_ps5_read_base(nf_mode mode,char **out,size_t *size) {
+    const char *path=base_path(mode);
+    return path&&runtime_dir_is_safe()==0?read_policy_bytes(path,out,size):-1;
+}
+int nf_ps5_save_base(void *opaque,const char *data,size_t size) {
+    if(!opaque||!data||!size||size>NF_CONFIG_MAX_BYTES)return -1;
+    const char *path=base_path(*(const nf_mode *)opaque);
+    struct stat st;
+    if(!path||runtime_dir_is_safe()!=0||lstat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+    char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.update.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp))return -1;
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    int rc=write_all(fd,(const uint8_t *)data,size);
+    if(rc==0)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(rc==0)rc=rename(tmp,path);
+    if(rc!=0)unlink(tmp);
+    return rc;
+}
 int nf_ps5_prepare_custom_caches(void) {
     if(runtime_dir_is_safe()!=0)return -1;
     const nf_mode modes[]={NF_MODE_ALLOW_INTERNET_EXCEPT,NF_MODE_BLOCK_INTERNET_EXCEPT};
