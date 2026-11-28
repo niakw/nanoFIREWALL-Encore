@@ -159,7 +159,7 @@ static nf_ipfw_plan synthetic_plan(void){
         op=&r->ops[r->op_count++];op->opcode=NF_IPFW_OP_ACTION;
         op->value.action=NF_ACTION_DENY;
     }
-    return (nf_ipfw_plan){rules,2,2};
+    return (nf_ipfw_plan){.rules=rules,.count=2,.capacity=2};
 }
 static int exec_req(int fd,uint8_t *b,size_t size){
     const ip_fw3_opheader *op=(const ip_fw3_opheader *)b;

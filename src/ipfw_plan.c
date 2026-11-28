@@ -12,6 +12,7 @@ void nf_ipfw_plan_free(nf_ipfw_plan *plan) {
     if (!plan)
         return;
     free(plan->rules);
+    free(plan->table_entries);
     memset(plan,0,sizeof(*plan));
 }
 
@@ -27,6 +28,47 @@ static nf_ipfw_plan_result reserve(nf_ipfw_plan *plan,size_t count) {
     plan->rules=next;
     plan->capacity=count;
     return NF_IPFW_PLAN_OK;
+}
+
+static int table_cidr_valid(const nf_cidr *c) {
+    if(!c||c->any)return 0;
+    unsigned bits=c->family==NF_RULE_AF_IPV4?32u:c->family==NF_RULE_AF_IPV6?128u:0u;
+    if(!bits||!c->prefix_length||c->prefix_length>bits)return 0;
+    for(unsigned i=c->prefix_length;i<128u;++i)
+        if(c->address[i/8u]&(1u<<(7u-i%8u)))return 0;
+    return 1;
+}
+static int table_cidr_order(const void *a,const void *b) {
+    const nf_cidr *x=a,*y=b;
+    if(x->family!=y->family)return x->family<y->family?-1:1;
+    int r=memcmp(x->address,y->address,16);
+    if(r)return r;
+    return (x->prefix_length>y->prefix_length)-(x->prefix_length<y->prefix_length);
+}
+int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
+                           uint16_t lookup_number,nf_action action) {
+    if(!plan||(count&&!entries)||
+       lookup_number<NF_IPFW_DYNAMIC_BASE||lookup_number>NF_IPFW_DYNAMIC_END||
+       (action!=NF_ACTION_DENY&&action!=NF_ACTION_ALLOW))return -1;
+    nf_cidr *copy=count?calloc(count,sizeof(*copy)):NULL;
+    if(count&&!copy)return -1;
+    for(size_t i=0;i<count;++i){
+        if(!table_cidr_valid(&entries[i])){free(copy);return -1;}
+        copy[i]=entries[i];
+    }
+    if(count)qsort(copy,count,sizeof(*copy),table_cidr_order);
+    size_t unique=0;
+    for(size_t i=0;i<count;++i)
+        if(!unique||table_cidr_order(&copy[unique-1u],&copy[i]))
+            copy[unique++]=copy[i];
+    if(unique>NF_RULE_MAX_ENTRIES){free(copy);return -1;}
+    free(plan->table_entries);
+    plan->table_entries=copy;
+    plan->table_count=unique;
+    plan->table_capacity=count;
+    plan->table_lookup_number=lookup_number;
+    plan->table_action=action;
+    return 0;
 }
 
 static nf_ipfw_plan_result push(nf_ipfw_plan_rule *rule,
@@ -178,8 +220,14 @@ static int op_equal(const nf_ipfw_plan_op *a,
 
 int nf_ipfw_plan_equal(const nf_ipfw_plan *a,
                        const nf_ipfw_plan *b) {
-    if (!a || !b || a->count != b->count)
+    if (!a || !b || a->count != b->count ||
+        a->table_count!=b->table_count ||
+        a->table_lookup_number!=b->table_lookup_number ||
+        a->table_action!=b->table_action)
         return 0;
+    for(size_t i=0;i<a->table_count;++i)
+        if(memcmp(&a->table_entries[i],&b->table_entries[i],sizeof(nf_cidr)))
+            return 0;
     for (size_t i = 0; i < a->count; ++i) {
         const nf_ipfw_plan_rule *ra = &a->rules[i];
         const nf_ipfw_plan_rule *rb = &b->rules[i];
@@ -269,7 +317,8 @@ static int pin_startup(nf_ipfw_plan *p,size_t n,nf_ipfw_plan_rule in,nf_ipfw_pla
     return 0;
 }
 int nf_ipfw_plan_pin_dynamic(nf_ipfw_plan *p,size_t n,const nf_ipfw_plan *old) {
-    if(!p||!p->rules||p->count<2||p->count>NF_RULE_MAX_ENTRIES+2u||n>p->count-2)return -1;
+    if(!p||!p->rules||p->table_count||(old&&old->table_count)||
+       p->count<2||p->count>NF_RULE_MAX_ENTRIES+2u||n>p->count-2)return -1;
     nf_ipfw_plan_rule in=p->rules[p->count-2],out=p->rules[p->count-1];
     in.rule_number=NF_IPFW_RULE_MAX-1;out.rule_number=NF_IPFW_RULE_MAX;
     if(!old)return pin_startup(p,n,in,out);
@@ -304,7 +353,8 @@ int nf_ipfw_plan_pin_dynamic(nf_ipfw_plan *p,size_t n,const nf_ipfw_plan *old) {
 /* Limit one reconciliation batch, keep the rest pending. For DENY add first;
  * for ALLOW revoke first. Never reuse a live number within a batch. */
 int nf_ipfw_plan_delta_batch(const nf_ipfw_plan *old,const nf_ipfw_plan *desired,nf_action action,nf_ipfw_plan *next) {
-    if(!old||!desired||!next||old->count<2||desired->count<2)return -1;
+    if(!old||!desired||!next||old->table_count||desired->table_count||
+       old->count<2||desired->count<2)return -1;
     nf_ipfw_plan p={0};
     if(reserve(&p,NF_RULE_MAX_ENTRIES+2u)!=NF_IPFW_PLAN_OK)return -1;
     size_t budget=NF_IPFW_DELTA_MAX,adds=0,removes=0;

@@ -97,7 +97,26 @@ static void startup_dedup_distinguishes_action_and_prefix(void) {
     assert(p.rules[2].ops[2].value.cidr.prefix_length==32);
     nf_ipfw_plan_free(&p);nf_rule_set_free(&set);
 }
+static void compact_table_sidecar_is_canonical_and_compared(void) {
+    nf_rule_set set;nf_rule_set_init(&set,NF_ACTION_ALLOW,NF_ACTION_ALLOW);
+    nf_ipfw_plan a={0},b={0};
+    assert(nf_ipfw_plan_build(&set,&a)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_build(&set,&b)==NF_IPFW_PLAN_OK);
+    assert(nf_ipfw_plan_pin_dynamic(&a,0,NULL)==0);
+    assert(nf_ipfw_plan_pin_dynamic(&b,0,NULL)==0);
+    nf_cidr entries[3];
+    assert(nf_parse_cidr("2606:4700::/32",&entries[0])==NF_RULE_OK);
+    assert(nf_parse_cidr("8.8.8.0/24",&entries[1])==NF_RULE_OK);
+    entries[2]=entries[1];
+    assert(nf_ipfw_plan_set_table(&a,entries,3,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
+    assert(a.table_count==2&&a.table_entries[0].family==NF_RULE_AF_IPV4);
+    assert(nf_ipfw_plan_set_table(&b,a.table_entries,a.table_count,NF_IPFW_DYNAMIC_BASE,NF_ACTION_DENY)==0);
+    assert(nf_ipfw_plan_equal(&a,&b));
+    b.table_action=NF_ACTION_ALLOW;assert(!nf_ipfw_plan_equal(&a,&b));
+    nf_ipfw_plan_free(&a);nf_ipfw_plan_free(&b);nf_rule_set_free(&set);
+}
 int main(void) {
+    compact_table_sidecar_is_canonical_and_compared();
     startup_dedup_preserves_first_occurrence();
     startup_dedup_distinguishes_action_and_prefix();
     preserves_order_and_appends_defaults();

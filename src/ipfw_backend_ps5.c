@@ -290,8 +290,8 @@ static int tx_add_plan(void *opaque,
     /* Native writes are permitted only before activation or after deactivation. */
     if(backend->live||set!=NF_IPFW_STAGING_SET)return -1;
     /* The generated suffix must be represented by a table; no per-IP fallback. */
-    nf_action action=NF_ACTION_DENY;
-    for(size_t i=0;i<plan->count;++i)
+    nf_action action=plan->table_count?plan->table_action:NF_ACTION_DENY;
+    if(!plan->table_count)for(size_t i=0;i<plan->count;++i)
         if(plan->rules[i].rule_number>=NF_IPFW_DYNAMIC_BASE&&plan->rules[i].rule_number<=NF_IPFW_DYNAMIC_END){
             const nf_ipfw_plan_rule *r=&plan->rules[i];
             if(!r->op_count||r->op_count>NF_IPFW_OPS_PER_RULE_MAX)return -1;
@@ -306,7 +306,7 @@ static int tx_add_plan(void *opaque,
      * remains disabled until full verification and atomic swap. */
     uint8_t request[sizeof(ip_fw3_opheader)+sizeof(ipfw_obj_ctlv)+NF_IPFW_ENCODE_MAX_BYTES];
     for(size_t i=0;i<plan->count;++i){
-        nf_ipfw_plan one={plan->rules+i,1,1};size_t n=0;
+        nf_ipfw_plan one={.rules=plan->rules+i,.count=1,.capacity=1};size_t n=0;
         nf_ipfw_request_result built=nf_ipfw_build_add_plan_request_ps5(&one,set,request,sizeof(request),&n);
         if(built!=NF_IPFW_REQUEST_OK){
             nf_log_printf("[nanofirewall] xadd-encode rule=%u result=%s\n",plan->rules[i].rule_number,nf_ipfw_request_result_name(built));return -1;

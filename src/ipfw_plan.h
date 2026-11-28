@@ -49,6 +49,13 @@ typedef struct {
     nf_ipfw_plan_rule *rules;
     size_t count;
     size_t capacity;
+    /* Optional compact table projection. Fixed rules remain in rules[];
+     * generated address matches live here instead of as one pseudo-rule/IP. */
+    nf_cidr *table_entries;
+    size_t table_count;
+    size_t table_capacity;
+    uint16_t table_lookup_number;
+    nf_action table_action;
 } nf_ipfw_plan;
 
 typedef enum {
@@ -65,6 +72,11 @@ void nf_ipfw_plan_free(nf_ipfw_plan *plan);
 
 nf_ipfw_plan_result nf_ipfw_plan_build(const nf_rule_set *policy,
                                        nf_ipfw_plan *plan);
+
+/* Replaces the optional compact table projection. Input may contain exact
+ * duplicates; output is canonical sorted unique CIDRs. */
+int nf_ipfw_plan_set_table(nf_ipfw_plan *plan,const nf_cidr *entries,size_t count,
+                           uint16_t lookup_number,nf_action action);
 
 /* Pin the static prefix and defaults; reuse dynamic IDs by semantic equality.
  * Initial installation passes NULL for old. Later batches never change the
