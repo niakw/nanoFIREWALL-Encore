@@ -57,8 +57,10 @@ class IpfwControlProbeSafetyTests(unittest.TestCase):
         self.assertNotIn("ipfw-control-probe",suite)
         self.assertNotIn("ipfw_control_probe",suite)
         self.assertNotIn("ipfw-control-probe",fw)
-        self.assertEqual(len(re.findall(r"path:\s*[^\n]*nanofirewall-ipfw-control-probe-locked\.elf",workflow)),1)
-        self.assertIn("name: manual-disabled-set-control-probe-never-autoload\n          path: nanofirewall-ipfw-control-probe-locked.elf",workflow)
+        self.assertEqual(len(re.findall(r"path:\s*[^\n]*nanofirewall-ipfw-control-probe-locked\.elf",workflow)),0)
+        self.assertNotIn("manual-disabled-set-control-probe-never-autoload",workflow)
+        self.assertEqual(workflow.count("uses: actions/upload-artifact@"),1)
+        self.assertIn("path: install-tree/",workflow)
 
     def test_probe_never_claims_packet_effects(self):
         self.assertIn("packet_effects=NOT_TESTED",SOURCE)
