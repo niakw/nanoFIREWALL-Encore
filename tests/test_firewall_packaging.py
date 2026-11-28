@@ -19,16 +19,19 @@ class FirewallPackageTests(unittest.TestCase):
             out = root / "candidate.zip"
             elf.write_bytes(b"\x7fELF" + b"x" * 32)
             ini.write_text("[firewall]\nmode=observe\n", encoding="utf-8")
-            report = mod.package(str(elf), str(ini), "test", str(out))
+            report = mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
             self.assertTrue(report["candidate_only"])
             self.assertFalse(report["hardware_qualified"])
             with zipfile.ZipFile(out) as z:
-                self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH})
+                self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH})
                 self.assertEqual(z.read(mod.ELF_PATH), elf.read_bytes())
                 self.assertEqual(z.read(mod.INI_PATH), ini.read_bytes())
+                self.assertIn(b"[allowlist]", z.read(mod.ALLOW_PATH))
+                self.assertIn(b"[denylist]", z.read(mod.DENY_PATH))
+                self.assertNotIn(b"[firewall]", z.read(mod.DENY_PATH))
             self.assertTrue(out.with_suffix(".zip.json").exists())
             with self.assertRaises(FileExistsError):
-                mod.package(str(elf), str(ini), "test", str(out))
+                mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
 
     def test_rejects_non_elf_or_bad_ini(self):
         with tempfile.TemporaryDirectory() as td:
@@ -38,11 +41,11 @@ class FirewallPackageTests(unittest.TestCase):
             elf.write_bytes(b"not-elf")
             ini.write_text("[firewall]\nmode=observe\n", encoding="utf-8")
             with self.assertRaises(ValueError):
-                mod.package(str(elf), str(ini), "x", str(root/"x.zip"))
+                mod.package(str(elf), str(ini), "x", str(root/"x.zip"), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
             elf.write_bytes(b"\x7fELFtest")
             ini.write_text("wrong=1\n", encoding="utf-8")
             with self.assertRaises(ValueError):
-                mod.package(str(elf), str(ini), "x", str(root/"y.zip"))
+                mod.package(str(elf), str(ini), "x", str(root/"y.zip"), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
 
 if __name__ == "__main__":
     unittest.main()

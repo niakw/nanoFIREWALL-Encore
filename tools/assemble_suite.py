@@ -9,7 +9,9 @@ import zipfile
 
 FILES = {
     "firewall": {"data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf",
-                 "data/nanofirewall/nanofirewall.ini"},
+                 "data/nanofirewall/nanofirewall.ini",
+                 "data/nanofirewall/allowlist.ini",
+                 "data/nanofirewall/denylist.ini"},
     "dns": {"data/pldmgr/payloads/local/nanodns/nanodns.elf",
             "data/nanodns/nanodns.ini"},
 }

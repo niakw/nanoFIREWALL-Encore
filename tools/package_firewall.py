@@ -10,7 +10,9 @@ import zipfile
 ELF_PATH = "data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"
 INI_PATH = "data/nanofirewall/nanofirewall.ini"
 MAX_ELF = 32 * 1024 * 1024
-MAX_INI = 16 * 1024
+MAX_INI = 256 * 1024
+ALLOW_PATH = "data/nanofirewall/allowlist.ini"
+DENY_PATH = "data/nanofirewall/denylist.ini"
 FIXED_DATE = (2026, 1, 1, 0, 0, 0)
 
 def sha256(data: bytes) -> str:
@@ -32,7 +34,28 @@ def entry(name: str) -> zipfile.ZipInfo:
     z.compress_type = zipfile.ZIP_DEFLATED
     return z
 
-def package(elf_path: str, ini_path: str, version: str, output: str):
+def list_bytes(path: str, section: str) -> bytes:
+    text = regular_bytes(path, MAX_INI).decode("utf-8")
+    marker = "[" + section + "]"
+    lines = text.splitlines()
+    if lines.count(marker) != 1:
+        raise ValueError("missing or repeated list section")
+    start = lines.index(marker)
+    selected = []
+    for line in lines[start+1:]:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            raise ValueError("unexpected section after list")
+        if stripped and not stripped.startswith(("#", ";")) and not stripped.startswith(("domain=", "cidr=")):
+            raise ValueError("unexpected list entry")
+        selected.append(line)
+    if not any(line.startswith(("domain=", "cidr=")) for line in selected):
+        raise ValueError("empty list")
+    header = [line for line in lines[:start] if line.startswith("#")]
+    return ("\n".join(header + [marker] + selected) + "\n").encode("utf-8")
+
+def package(elf_path: str, ini_path: str, version: str, output: str,
+            allowlist: str, denylist: str):
     if not version or not version.strip():
         raise ValueError("explicit version required")
     elf = regular_bytes(elf_path, MAX_ELF)
@@ -51,7 +74,9 @@ def package(elf_path: str, ini_path: str, version: str, output: str):
     if out.exists() or manifest.exists():
         raise FileExistsError("refusing to overwrite candidate output")
 
-    files = {ELF_PATH: elf, INI_PATH: ini}
+    files = {ELF_PATH: elf, INI_PATH: ini,
+             ALLOW_PATH: list_bytes(allowlist, "allowlist"),
+             DENY_PATH: list_bytes(denylist, "denylist")}
     with zipfile.ZipFile(out, "x") as z:
         for name, data in sorted(files.items()):
             z.writestr(entry(name), data)
@@ -83,10 +108,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--elf", required=True)
     parser.add_argument("--ini", required=True)
+    parser.add_argument("--allowlist", required=True)
+    parser.add_argument("--denylist", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    package(args.elf, args.ini, args.version, args.output)
+    package(args.elf, args.ini, args.version, args.output, args.allowlist, args.denylist)
 
 if __name__ == "__main__":
     main()

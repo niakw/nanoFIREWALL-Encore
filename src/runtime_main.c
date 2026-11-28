@@ -461,6 +461,13 @@ int main(void) {
         nf_ps5_lock_release(&lock_fd);
         return 2;
     }
+    printf("[nanofirewall] configured_mode=%d qualification_observe=%u domains_allow=%zu domains_deny=%zu static_rules=%zu\n",
+           (int)policy.runtime.mode, (unsigned)policy.qualification_observe,
+           policy.allow_domains.count, policy.deny_domains.count, policy.filters.rule_count);
+    if (policy.qualification_observe) {
+        puts("[nanofirewall] explicit qualification override: OBSERVE ONLY; no filtering applied");
+        policy.runtime.mode = NF_MODE_OBSERVE;
+    }
     uint32_t raw_firmware = kernel_get_fw_version();
     nf_firmware_version firmware;
     if (nf_firmware_decode(raw_firmware, &firmware) != 0) {

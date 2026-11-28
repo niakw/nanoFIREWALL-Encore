@@ -5,9 +5,11 @@
 Final installation paths:
 
 - `data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf`
-- `data/nanofirewall/nanofirewall.ini`
+- `data/nanofirewall/nanofirewall.ini` (global)
+- `data/nanofirewall/allowlist.ini` (from basic-web profile)
+- `data/nanofirewall/denylist.ini` (from weekly-preseed profile)
 
-`tools/package_firewall.py` creates a deterministic **candidate** ZIP from an exact ELF + INI. It verifies regular files, ELF magic, INI shape, size bounds, exact ZIP byte round-trip and emits a SHA-256 manifest.
+`tools/package_firewall.py` creates a deterministic **candidate** ZIP from an exact ELF + three INIs. It verifies regular files, ELF magic, INI shape, size bounds, exact ZIP byte round-trip and emits a SHA-256 manifest.
 
 The packager deliberately writes:
 

@@ -181,7 +181,7 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
     nf_firewall_policy_init(&p);
     int section = SECTION_NONE;
     int seen_fw = 0, seen_rules = 0, seen_allow = 0, seen_deny = 0;
-    int seen_mode = 0, seen_reconcile = 0;
+    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0;
 
     char *cur = buf;
     while (*cur) {
@@ -329,6 +329,14 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
             }
             if (result == NF_POLICY_FILE_OK)
                 seen_mode = 1;
+        } else if (strcmp(key, "qualification_observe") == 0) {
+            if (seen_qualification)
+                result = NF_POLICY_FILE_DUPLICATE_KEY;
+            else if (strcmp(value, "0") == 0 || strcmp(value, "1") == 0) {
+                p.qualification_observe = value[0] == '1';
+                seen_qualification = 1;
+            } else
+                result = NF_POLICY_FILE_SYNTAX;
         } else if (strcmp(key, "trusted_interface") == 0) {
             result = add_interface(&p, value);
         } else if (strcmp(key, "reconcile_ms") == 0) {

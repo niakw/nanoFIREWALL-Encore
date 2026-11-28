@@ -19,6 +19,7 @@ typedef struct {
     unsigned default_in_explicit:1;
     unsigned default_out_explicit:1;
     unsigned dns_profile_explicit:1;
+    unsigned qualification_observe:1;
 } nf_firewall_policy;
 
 typedef enum {

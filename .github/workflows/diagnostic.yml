@@ -228,6 +228,8 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./packet-runtime-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/runtime_log.c tests/test_runtime_log.c -o runtime-log-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./runtime-log-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c src/policy_split.c tests/test_policy_split.c -o policy-split-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-split-tests
 
   ps5:
     runs-on: ubuntu-24.04
@@ -294,6 +296,8 @@ jobs:
           python3 tools/package_firewall.py \
             --elf nanofirewall-runtime-candidate.elf \
             --ini nanofirewall.ini \
+            --allowlist profiles/block-internet-except-basic-web.ini \
+            --denylist profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini \
             --version "ci-$GITHUB_SHA" \
             --output "nanofirewall-hw-qualification-$GITHUB_SHA.zip"
           grep -Fq '"candidate_only": true' "nanofirewall-hw-qualification-$GITHUB_SHA.zip.json"

@@ -81,3 +81,7 @@ Domain patterns are normalized to lowercase, deduplicated and bounded to 4,096 e
 The policy model, parser, rule engine, backend capability compiler, TTL-backed DNS address set and materializer are implemented. **Current `main` still refuses selective modes in the resident payload until a selective PS5 backend is hardware-qualified.** They can never silently fall through to `NO_INTERNET`.
 
 `nanofirewall-ipfw-probe.elf` is a read-only console capability probe for that backend decision. It does not install or remove rules.
+
+## Installed split configuration
+
+The package contains nanofirewall.ini (global mode, companion and timing), allowlist.ini (only [allowlist]) and denylist.ini (only [denylist]). The runtime opens only the list for the selected selective mode; missing, empty, mismatched or malformed selected lists are rejected. no_internet and observe do not load a sidecar. Advanced rules stay inline in the global file. The shipped candidate selects allow_internet_except with qualification_observe=1: it parses the selected policy, reports its counts and then performs explicitly read-only diagnostics. This is NOT enforcement. Setting qualification_observe=0 does not bypass the existing hardware qualification gate. The denylist source includes weekly consensus IP observations with possible shared CDN collateral blocking. The allowlist source is the existing basic web/search profile; users must customize it and configure their actual trusted interface before default-deny operation.

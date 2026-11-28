@@ -1,6 +1,8 @@
 #include "ps5_runtime_io.h"
 
 #include "status_wire.h"
+#include "policy_split.h"
+#include "runtime_log.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -80,57 +82,58 @@ int nf_ps5_load_config(const char *path, nf_config *config) {
 }
 
 
-int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
-    if (!path || !policy || runtime_dir_is_safe() != 0)
-        return -1;
-
-    int fd = open(path, O_RDONLY | O_NOFOLLOW);
-    if (fd < 0)
-        return -1;
-
+static int read_policy_bytes(const char *path, char **out, size_t *length) {
+    int fd = open(path,O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd<0) return -1;
     struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_size <= 0 || (uint64_t)st.st_size > NF_CONFIG_MAX_BYTES) {
-        close(fd);
-        return -1;
+    if (fstat(fd,&st)!=0 || !S_ISREG(st.st_mode) || st.st_size<=0 ||
+        (uint64_t)st.st_size>NF_CONFIG_MAX_BYTES) {
+        close(fd); return -1;
     }
-
-    size_t length = (size_t)st.st_size;
-    char *buffer = malloc(length);
-    if (!buffer) {
-        close(fd);
-        return -1;
+    size_t size=(size_t)st.st_size, offset=0;
+    char *buffer=malloc(size);
+    if (!buffer) { close(fd); return -1; }
+    while (offset<size) {
+        ssize_t n=read(fd,buffer+offset,size-offset);
+        if (n<0 && errno==EINTR) continue;
+        if (n<=0) { free(buffer); close(fd); return -1; }
+        offset+=(size_t)n;
     }
-
-    size_t offset = 0;
-    while (offset < length) {
-        ssize_t n = read(fd, buffer + offset, length - offset);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0) {
-            memset(buffer, 0, length);
-            free(buffer);
-            close(fd);
-            return -1;
-        }
-        offset += (size_t)n;
-    }
+    char extra;
+    ssize_t tail;
+    do { tail=read(fd,&extra,1); } while (tail<0 && errno==EINTR);
     close(fd);
+    if (tail!=0) { free(buffer); return -1; }
+    *out=buffer; *length=size; return 0;
+}
 
-    nf_firewall_policy candidate;
-    nf_firewall_policy_init(&candidate);
-    nf_policy_file_result result =
-        nf_firewall_policy_parse(buffer, length, &candidate);
-    memset(buffer, 0, length);
-    free(buffer);
-
-    if (result != NF_POLICY_FILE_OK) {
-        nf_firewall_policy_free(&candidate);
-        return -1;
+int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
+    if (!path || !policy || runtime_dir_is_safe()!=0) return -1;
+    char *global=NULL,*list=NULL;
+    size_t global_size=0,list_size=0;
+    if (read_policy_bytes(path,&global,&global_size)!=0) return -1;
+    nf_firewall_policy initial;
+    nf_firewall_policy_init(&initial);
+    nf_policy_file_result result=nf_firewall_policy_parse(global,global_size,&initial);
+    if (result!=NF_POLICY_FILE_OK) {
+        nf_log_printf("[nanofirewall] global-config=%s\n",nf_policy_file_result_name(result));
+        nf_firewall_policy_free(&initial); free(global); return -1;
     }
-
-    *policy = candidate;
-    return 0;
+    const char *filename=nf_policy_list_filename(initial.runtime.mode);
+    nf_firewall_policy_free(&initial);
+    if (filename) {
+        char full[256];
+        int n=snprintf(full,sizeof(full),"%s/%s",NF_PS5_RUNTIME_DIR,filename);
+        if (n<0 || (size_t)n>=sizeof(full) || read_policy_bytes(full,&list,&list_size)!=0) {
+            nf_log_printf("[nanofirewall] selected-list=%s unavailable\n",filename);
+            free(global); return -1;
+        }
+    }
+    result=nf_policy_parse_split(global,global_size,list,list_size,policy);
+    free(global); free(list);
+    nf_log_printf("[nanofirewall] selected-list=%s parse=%s\n",
+        filename?filename:"none",nf_policy_file_result_name(result));
+    return result==NF_POLICY_FILE_OK ? 0 : -1;
 }
 
 int nf_ps5_lock_acquire(const char *path, int *fd_out) {

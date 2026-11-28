@@ -1,0 +1,76 @@
+#include "policy_split.h"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+const char *nf_policy_list_filename(nf_mode mode) {
+    if (mode == NF_MODE_ALLOW_INTERNET_EXCEPT) return "denylist.ini";
+    if (mode == NF_MODE_BLOCK_INTERNET_EXCEPT) return "allowlist.ini";
+    return NULL;
+}
+static int list_shape(const char *data, size_t size, const char *section) {
+    if (!data || !size || memchr(data, 0, size)) return 0;
+    int seen = 0;
+    size_t pos = 0;
+    while (pos < size) {
+        size_t a = pos;
+        while (pos < size && data[pos] != '\n') ++pos;
+        size_t b = pos;
+        if (pos < size) ++pos;
+        for (size_t i=a;i<b;++i)
+            if (data[i]=='#' || data[i]==';') { b=i; break; }
+        while (a<b && isspace((unsigned char)data[a])) ++a;
+        while (b>a && isspace((unsigned char)data[b-1])) --b;
+        if (a==b) continue;
+        if (data[a]=='[') {
+            if (seen || b-a!=strlen(section) || memcmp(data+a,section,b-a))
+                return 0;
+            seen=1;
+        } else {
+            if (!seen) return 0;
+            size_t eq=a;
+            while (eq<b && data[eq]!='=') ++eq;
+            if (eq==b) return 0;
+            size_t end=eq;
+            while (end>a && isspace((unsigned char)data[end-1])) --end;
+            if (!((end-a==4 && !memcmp(data+a,"cidr",4)) ||
+                  (end-a==6 && !memcmp(data+a,"domain",6)))) return 0;
+        }
+    }
+    return seen;
+}
+nf_policy_file_result nf_policy_parse_split(const char *global, size_t global_size,
+    const char *list, size_t list_size, nf_firewall_policy *out) {
+    if (!out) return NF_POLICY_FILE_SYNTAX;
+    nf_firewall_policy p;
+    nf_firewall_policy_init(&p);
+    nf_policy_file_result r=nf_firewall_policy_parse(global,global_size,&p);
+    if (r!=NF_POLICY_FILE_OK) { nf_firewall_policy_free(&p); return r; }
+    const char *filename=nf_policy_list_filename(p.runtime.mode);
+    if (!filename) {
+        if (list || list_size) { nf_firewall_policy_free(&p); return NF_POLICY_FILE_MODE_LIST_MISMATCH; }
+        *out=p; return NF_POLICY_FILE_OK;
+    }
+    const char *section=p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT ? "[denylist]" : "[allowlist]";
+    if (p.allowlist_count || p.denylist_count || p.filters.rule_count || !list || !list_size) {
+        nf_firewall_policy_free(&p); return NF_POLICY_FILE_MODE_LIST_MISMATCH;
+    }
+    nf_firewall_policy_free(&p);
+    if (global_size >= NF_CONFIG_MAX_BYTES || list_size > NF_CONFIG_MAX_BYTES-global_size-1u)
+        return NF_POLICY_FILE_TOO_LARGE;
+    if (!list_shape(list,list_size,section)) return NF_POLICY_FILE_MODE_LIST_MISMATCH;
+    size_t total=global_size+1u+list_size;
+    char *combined=malloc(total);
+    if (!combined) return NF_POLICY_FILE_OOM;
+    memcpy(combined,global,global_size);
+    combined[global_size]='\n';
+    memcpy(combined+global_size+1u,list,list_size);
+    nf_firewall_policy_init(&p);
+    r=nf_firewall_policy_parse(combined,total,&p);
+    free(combined);
+    if (r==NF_POLICY_FILE_OK && !p.allowlist_count && !p.denylist_count)
+        r=NF_POLICY_FILE_MODE_LIST_MISMATCH;
+    if (r!=NF_POLICY_FILE_OK) { nf_firewall_policy_free(&p); return r; }
+    *out=p;
+    return NF_POLICY_FILE_OK;
+}
