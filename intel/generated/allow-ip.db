@@ -1,4 +1,6 @@
 # nanoFirewall domain-ip v1
+dns	accounts.google.com	108.177.98.84/32
+dns	api.github.com	20.29.134.17/32
 dns	avatars.githubusercontent.com	185.199.108.133/32
 dns	avatars.githubusercontent.com	185.199.109.133/32
 dns	avatars.githubusercontent.com	185.199.110.133/32
@@ -12,11 +14,9 @@ dns	bing.com	150.171.28.10/32
 dns	bing.com	2620:1ec:33:1::10/128
 dns	bing.com	2620:1ec:33::10/128
 dns	duckduckgo.com	52.250.42.157/32
-dns	en.wikipedia.org	198.35.26.224/32
-dns	en.wikipedia.org	2620:0:860:ed1a::1/128
-dns	fr.wikipedia.org	208.80.153.224/32
-dns	fr.wikipedia.org	2620:0:863:ed1a::1/128
-dns	github.com	172.139.64.112/32
+dns	en.wikipedia.org	208.80.153.224/32
+dns	fr.wikipedia.org	2620:0:860:ed1a::1/128
+dns	github.com	20.64.190.225/32
 dns	raw.githubusercontent.com	185.199.108.133/32
 dns	raw.githubusercontent.com	185.199.109.133/32
 dns	raw.githubusercontent.com	185.199.110.133/32
@@ -60,5 +60,5 @@ dns	www.gstatic.com	2001:4860:482a:7800::/128
 dns	www.gstatic.com	2001:4860:482b:7800::/128
 dns	www.gstatic.com	2001:4860:482c:7800::/128
 dns	www.gstatic.com	2001:4860:482d:7800::/128
-dns	www.wikipedia.org	198.35.26.224/32
-dns	www.wikipedia.org	2620:0:863:ed1a::1/128
+dns	www.wikipedia.org	208.80.153.224/32
+dns	www.wikipedia.org	2620:0:860:ed1a::1/128

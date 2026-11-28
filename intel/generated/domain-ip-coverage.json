@@ -1,23 +1,20 @@
 {
   "allow": {
-    "exact_total": 7,
-    "exact_with_ip": 4,
     "exact_missing": [
       "githubusercontent.com",
       "google.com",
       "gstatic.com"
     ],
+    "exact_total": 7,
+    "exact_with_ip": 4,
+    "unique_cidrs": 50,
     "wildcard_total": 7,
-    "wildcard_with_concrete_or_provider_evidence": 5,
+    "wildcard_with_concrete_or_provider_evidence": 6,
     "wildcard_without_evidence": [
-      "*.bing.com",
-      "*.github.com"
-    ],
-    "unique_cidrs": 50
+      "*.bing.com"
+    ]
   },
   "deny": {
-    "exact_total": 859,
-    "exact_with_ip": 762,
     "exact_missing": [
       "1cpublishing.eu",
       "2kcoretech.online",
@@ -70,7 +67,6 @@
       "playbattlegrounds.com",
       "playdemic.com",
       "playfabapi.com",
-      "playstation.com",
       "pmstudios.com",
       "polyphony.co.jp",
       "postal.game",
@@ -104,7 +100,6 @@
       "unitedgames-entertainment.com",
       "unitygamingservices.com",
       "wbagora.com",
-      "www.playstation.com",
       "xboxlive.com-c.edgekey.net",
       "xboxlive.com.akadns.net",
       "xboxlive.com.akamaized.net",
@@ -117,6 +112,9 @@
       "xboxservices.com.akadns.net",
       "xsvc.microsoft.com"
     ],
+    "exact_total": 859,
+    "exact_with_ip": 764,
+    "unique_cidrs": 3010,
     "wildcard_total": 862,
     "wildcard_with_concrete_or_provider_evidence": 2,
     "wildcard_without_evidence": [
@@ -980,7 +978,6 @@
       "*scei*",
       "*sie-rd*",
       "*siedev*"
-    ],
-    "unique_cidrs": 2580
+    ]
   }
 }

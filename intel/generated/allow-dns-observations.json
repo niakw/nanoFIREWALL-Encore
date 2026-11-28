@@ -1,9 +1,7 @@
 {
   "domains_considered": 18,
-  "generated_at": "2026-11-28T02:26:53+00:00",
+  "generated_at": "2026-11-28T11:30:52+00:00",
   "missing_consensus": [
-    "accounts.google.com",
-    "api.github.com",
     "githubusercontent.com",
     "google.com",
     "gstatic.com",
@@ -13,30 +11,40 @@
     {
       "addresses": [
         {
-          "address": "142.250.99.84",
+          "address": "74.125.137.84",
           "resolvers": [
-            "76.76.2.0"
+            "94.140.14.140"
           ],
-          "ttl_max": 143,
-          "ttl_min": 143,
+          "ttl_max": 93,
+          "ttl_min": 93,
+          "type": "A"
+        },
+        {
+          "address": "108.177.98.84",
+          "resolvers": [
+            "1.1.1.1",
+            "https://dns.google/dns-query"
+          ],
+          "ttl_max": 259,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.250.107.84",
           "resolvers": [
-            "1.1.1.1"
+            "https://cloudflare-dns.com/dns-query"
           ],
-          "ttl_max": 218,
-          "ttl_min": 218,
+          "ttl_max": 57,
+          "ttl_min": 57,
           "type": "A"
         },
         {
-          "address": "142.251.167.84",
+          "address": "173.194.206.84",
           "resolvers": [
-            "94.140.14.140"
+            "76.76.2.0"
           ],
-          "ttl_max": 61,
-          "ttl_min": 61,
+          "ttl_max": 203,
+          "ttl_min": 203,
           "type": "A"
         },
         {
@@ -44,62 +52,66 @@
           "resolvers": [
             "94.140.14.140"
           ],
-          "ttl_max": 300,
-          "ttl_min": 300,
+          "ttl_max": 215,
+          "ttl_min": 215,
           "type": "AAAA"
         },
         {
-          "address": "2607:f8b0:400e:c0a::54",
+          "address": "2607:f8b0:400e:c06::54",
+          "resolvers": [
+            "https://dns.google/dns-query"
+          ],
+          "ttl_max": 160,
+          "ttl_min": 160,
+          "type": "AAAA"
+        },
+        {
+          "address": "2607:f8b0:400e:c1e::54",
           "resolvers": [
             "1.1.1.1"
           ],
-          "ttl_max": 31,
-          "ttl_min": 31,
+          "ttl_max": 88,
+          "ttl_min": 88,
           "type": "AAAA"
         },
         {
-          "address": "2607:f8b0:400e:c0c::54",
+          "address": "2607:f8b0:400e:c20::54",
           "resolvers": [
-            "76.76.2.0"
+            "https://cloudflare-dns.com/dns-query"
           ],
-          "ttl_max": 163,
-          "ttl_min": 163,
+          "ttl_max": 297,
+          "ttl_min": 297,
           "type": "AAAA"
         }
       ],
-      "domain": "accounts.google.com"
+      "domain": "accounts.google.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
         {
           "address": "20.29.134.17",
           "resolvers": [
-            "1.1.1.1"
+            "1.1.1.1",
+            "https://cloudflare-dns.com/dns-query",
+            "https://dns.google/dns-query"
           ],
-          "ttl_max": 58,
-          "ttl_min": 58,
+          "ttl_max": 60,
+          "ttl_min": 5,
           "type": "A"
         },
         {
-          "address": "140.82.112.5",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 44,
-          "ttl_min": 44,
-          "type": "A"
-        },
-        {
-          "address": "140.82.114.6",
+          "address": "140.82.114.5",
           "resolvers": [
             "94.140.14.140"
           ],
-          "ttl_max": 33,
-          "ttl_min": 33,
+          "ttl_max": 60,
+          "ttl_min": 60,
           "type": "A"
         }
       ],
-      "domain": "api.github.com"
+      "domain": "api.github.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
@@ -110,8 +122,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2634,
-          "ttl_min": 2135,
+          "ttl_max": 3510,
+          "ttl_min": 2315,
           "type": "A"
         },
         {
@@ -121,8 +133,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2634,
-          "ttl_min": 2135,
+          "ttl_max": 3510,
+          "ttl_min": 2315,
           "type": "A"
         },
         {
@@ -132,8 +144,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2634,
-          "ttl_min": 2135,
+          "ttl_max": 3510,
+          "ttl_min": 2315,
           "type": "A"
         },
         {
@@ -143,8 +155,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2634,
-          "ttl_min": 2135,
+          "ttl_max": 3510,
+          "ttl_min": 2315,
           "type": "A"
         },
         {
@@ -154,8 +166,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2801,
-          "ttl_min": 1404,
+          "ttl_max": 3600,
+          "ttl_min": 430,
           "type": "AAAA"
         },
         {
@@ -165,8 +177,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2801,
-          "ttl_min": 1404,
+          "ttl_max": 3600,
+          "ttl_min": 430,
           "type": "AAAA"
         },
         {
@@ -176,8 +188,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2801,
-          "ttl_min": 1404,
+          "ttl_max": 3600,
+          "ttl_min": 430,
           "type": "AAAA"
         },
         {
@@ -187,12 +199,13 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2801,
-          "ttl_min": 1404,
+          "ttl_max": 3600,
+          "ttl_min": 430,
           "type": "AAAA"
         }
       ],
-      "domain": "avatars.githubusercontent.com"
+      "domain": "avatars.githubusercontent.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
@@ -203,8 +216,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3227,
-          "ttl_min": 457,
+          "ttl_max": 2024,
+          "ttl_min": 496,
           "type": "A"
         },
         {
@@ -214,34 +227,33 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3227,
-          "ttl_min": 457,
+          "ttl_max": 2024,
+          "ttl_min": 496,
           "type": "A"
         },
         {
           "address": "2620:1ec:33::10",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3600,
-          "ttl_min": 905,
+          "ttl_max": 2565,
+          "ttl_min": 23,
           "type": "AAAA"
         },
         {
           "address": "2620:1ec:33:1::10",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3600,
-          "ttl_min": 905,
+          "ttl_max": 2565,
+          "ttl_min": 23,
           "type": "AAAA"
         }
       ],
-      "domain": "bing.com"
+      "domain": "bing.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
@@ -250,33 +262,78 @@
           "resolvers": [
             "76.76.2.0"
           ],
-          "ttl_max": 197,
-          "ttl_min": 197,
+          "ttl_max": 126,
+          "ttl_min": 126,
           "type": "A"
         },
         {
           "address": "52.250.42.157",
           "resolvers": [
             "94.140.14.140",
-            "1.1.1.1"
+            "1.1.1.1",
+            "https://cloudflare-dns.com/dns-query",
+            "https://dns.google/dns-query"
           ],
-          "ttl_max": 148,
-          "ttl_min": 104,
+          "ttl_max": 78,
+          "ttl_min": 30,
           "type": "A"
         }
       ],
-      "domain": "duckduckgo.com"
+      "domain": "duckduckgo.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
         {
           "address": "198.35.26.224",
           "resolvers": [
-            "76.76.2.0",
             "1.1.1.1"
           ],
-          "ttl_max": 103,
-          "ttl_min": 26,
+          "ttl_max": 51,
+          "ttl_min": 51,
+          "type": "A"
+        },
+        {
+          "address": "208.80.153.224",
+          "resolvers": [
+            "76.76.2.0",
+            "94.140.14.140"
+          ],
+          "ttl_max": 180,
+          "ttl_min": 68,
+          "type": "A"
+        },
+        {
+          "address": "2620:0:860:ed1a::1",
+          "resolvers": [
+            "94.140.14.140"
+          ],
+          "ttl_max": 180,
+          "ttl_min": 180,
+          "type": "AAAA"
+        },
+        {
+          "address": "2620:0:863:ed1a::1",
+          "resolvers": [
+            "1.1.1.1"
+          ],
+          "ttl_max": 162,
+          "ttl_min": 162,
+          "type": "AAAA"
+        }
+      ],
+      "domain": "en.wikipedia.org",
+      "observed_at": "2026-11-28T11:30:52+00:00"
+    },
+    {
+      "addresses": [
+        {
+          "address": "198.35.26.224",
+          "resolvers": [
+            "1.1.1.1"
+          ],
+          "ttl_max": 21,
+          "ttl_min": 21,
           "type": "A"
         },
         {
@@ -295,7 +352,7 @@
             "94.140.14.140"
           ],
           "ttl_max": 180,
-          "ttl_min": 180,
+          "ttl_min": 178,
           "type": "AAAA"
         },
         {
@@ -303,458 +360,48 @@
           "resolvers": [
             "1.1.1.1"
           ],
-          "ttl_max": 26,
-          "ttl_min": 26,
+          "ttl_max": 113,
+          "ttl_min": 113,
           "type": "AAAA"
         }
       ],
-      "domain": "en.wikipedia.org"
+      "domain": "fr.wikipedia.org",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
         {
-          "address": "198.35.26.224",
+          "address": "20.64.190.225",
           "resolvers": [
-            "1.1.1.1"
+            "1.1.1.1",
+            "https://cloudflare-dns.com/dns-query",
+            "https://dns.google/dns-query"
           ],
-          "ttl_max": 180,
-          "ttl_min": 180,
+          "ttl_max": 6,
+          "ttl_min": 3,
           "type": "A"
         },
         {
-          "address": "208.80.153.224",
+          "address": "140.82.113.3",
           "resolvers": [
-            "76.76.2.0",
-            "94.140.14.140"
+            "76.76.2.0"
           ],
-          "ttl_max": 180,
-          "ttl_min": 70,
+          "ttl_max": 57,
+          "ttl_min": 57,
           "type": "A"
         },
         {
-          "address": "2620:0:860:ed1a::1",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 180,
-          "ttl_min": 180,
-          "type": "AAAA"
-        },
-        {
-          "address": "2620:0:863:ed1a::1",
-          "resolvers": [
-            "76.76.2.0",
-            "1.1.1.1"
-          ],
-          "ttl_max": 13,
-          "ttl_min": 8,
-          "type": "AAAA"
-        }
-      ],
-      "domain": "fr.wikipedia.org"
-    },
-    {
-      "addresses": [
-        {
-          "address": "140.82.114.4",
+          "address": "140.82.114.3",
           "resolvers": [
             "94.140.14.140"
           ],
           "ttl_max": 60,
           "ttl_min": 60,
           "type": "A"
-        },
-        {
-          "address": "172.139.64.112",
-          "resolvers": [
-            "76.76.2.0",
-            "1.1.1.1"
-          ],
-          "ttl_max": 46,
-          "ttl_min": 7,
-          "type": "A"
         }
       ],
-      "domain": "github.com"
-    },
-    {
-      "addresses": [
-        {
-          "address": "74.125.20.100",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 144,
-          "ttl_min": 144,
-          "type": "A"
-        },
-        {
-          "address": "74.125.20.101",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 144,
-          "ttl_min": 144,
-          "type": "A"
-        },
-        {
-          "address": "74.125.20.102",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 144,
-          "ttl_min": 144,
-          "type": "A"
-        },
-        {
-          "address": "74.125.20.113",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 144,
-          "ttl_min": 144,
-          "type": "A"
-        },
-        {
-          "address": "74.125.20.138",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 144,
-          "ttl_min": 144,
-          "type": "A"
-        },
-        {
-          "address": "74.125.20.139",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 144,
-          "ttl_min": 144,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.100",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 234,
-          "ttl_min": 234,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.101",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 234,
-          "ttl_min": 234,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.102",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 234,
-          "ttl_min": 234,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.113",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 234,
-          "ttl_min": 234,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.138",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 234,
-          "ttl_min": 234,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.139",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 234,
-          "ttl_min": 234,
-          "type": "A"
-        },
-        {
-          "address": "142.251.167.100",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 239,
-          "ttl_min": 239,
-          "type": "A"
-        },
-        {
-          "address": "142.251.167.101",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 239,
-          "ttl_min": 239,
-          "type": "A"
-        },
-        {
-          "address": "142.251.167.102",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 239,
-          "ttl_min": 239,
-          "type": "A"
-        },
-        {
-          "address": "142.251.167.113",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 239,
-          "ttl_min": 239,
-          "type": "A"
-        },
-        {
-          "address": "142.251.167.138",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 239,
-          "ttl_min": 239,
-          "type": "A"
-        },
-        {
-          "address": "142.251.167.139",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 239,
-          "ttl_min": 239,
-          "type": "A"
-        },
-        {
-          "address": "2607:f8b0:4004:c1d::64",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 278,
-          "ttl_min": 278,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4004:c1d::65",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 278,
-          "ttl_min": 278,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4004:c1d::66",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 278,
-          "ttl_min": 278,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4004:c1d::8a",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 278,
-          "ttl_min": 278,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:400e:c20::64",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 252,
-          "ttl_min": 252,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:400e:c20::65",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 252,
-          "ttl_min": 252,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:400e:c20::66",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 252,
-          "ttl_min": 252,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:400e:c20::8b",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 252,
-          "ttl_min": 252,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4023:101b::64",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 97,
-          "ttl_min": 97,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4023:101b::66",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 97,
-          "ttl_min": 97,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4023:101b::71",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 97,
-          "ttl_min": 97,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4023:101b::8a",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 97,
-          "ttl_min": 97,
-          "type": "AAAA"
-        }
-      ],
-      "domain": "google.com"
-    },
-    {
-      "addresses": [
-        {
-          "address": "142.250.73.131",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 212,
-          "ttl_min": 212,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.94",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 12,
-          "ttl_min": 12,
-          "type": "A"
-        },
-        {
-          "address": "142.250.107.120",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 12,
-          "ttl_min": 12,
-          "type": "A"
-        },
-        {
-          "address": "173.194.45.94",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 300,
-          "ttl_min": 300,
-          "type": "A"
-        },
-        {
-          "address": "173.194.45.120",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 300,
-          "ttl_min": 300,
-          "type": "A"
-        },
-        {
-          "address": "2607:f8b0:4004:c29::5e",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 300,
-          "ttl_min": 300,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4004:c29::78",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 300,
-          "ttl_min": 300,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:400e:c05::5e",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 266,
-          "ttl_min": 266,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:400e:c05::78",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 266,
-          "ttl_min": 266,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4023:142f::5e",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 300,
-          "ttl_min": 300,
-          "type": "AAAA"
-        },
-        {
-          "address": "2607:f8b0:4023:142f::78",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 300,
-          "ttl_min": 300,
-          "type": "AAAA"
-        }
-      ],
-      "domain": "gstatic.com"
+      "domain": "github.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
@@ -765,8 +412,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3430,
-          "ttl_min": 2112,
+          "ttl_max": 2832,
+          "ttl_min": 870,
           "type": "A"
         },
         {
@@ -776,8 +423,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3430,
-          "ttl_min": 2112,
+          "ttl_max": 2832,
+          "ttl_min": 870,
           "type": "A"
         },
         {
@@ -787,8 +434,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3430,
-          "ttl_min": 2112,
+          "ttl_max": 2832,
+          "ttl_min": 870,
           "type": "A"
         },
         {
@@ -798,56 +445,53 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 3430,
-          "ttl_min": 2112,
+          "ttl_max": 2832,
+          "ttl_min": 870,
           "type": "A"
         },
         {
           "address": "2606:50c0:8000::154",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2643,
-          "ttl_min": 2282,
+          "ttl_max": 1990,
+          "ttl_min": 582,
           "type": "AAAA"
         },
         {
           "address": "2606:50c0:8001::154",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2643,
-          "ttl_min": 2282,
+          "ttl_max": 1990,
+          "ttl_min": 582,
           "type": "AAAA"
         },
         {
           "address": "2606:50c0:8002::154",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2643,
-          "ttl_min": 2282,
+          "ttl_max": 1990,
+          "ttl_min": 582,
           "type": "AAAA"
         },
         {
           "address": "2606:50c0:8003::154",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 2643,
-          "ttl_min": 2282,
+          "ttl_max": 1990,
+          "ttl_min": 582,
           "type": "AAAA"
         }
       ],
-      "domain": "raw.githubusercontent.com"
+      "domain": "raw.githubusercontent.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
@@ -856,8 +500,8 @@
           "resolvers": [
             "1.1.1.1"
           ],
-          "ttl_max": 50,
-          "ttl_min": 50,
+          "ttl_max": 144,
+          "ttl_min": 144,
           "type": "A"
         },
         {
@@ -867,7 +511,7 @@
             "94.140.14.140"
           ],
           "ttl_max": 180,
-          "ttl_min": 180,
+          "ttl_min": 134,
           "type": "A"
         },
         {
@@ -885,427 +529,112 @@
           "resolvers": [
             "1.1.1.1"
           ],
-          "ttl_max": 69,
-          "ttl_min": 69,
+          "ttl_max": 146,
+          "ttl_min": 146,
           "type": "AAAA"
         }
       ],
-      "domain": "wikipedia.org"
+      "domain": "wikipedia.org",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
-        {
-          "address": "23.200.88.172",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.177",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.179",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.182",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.192",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.196",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.203",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.204",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.200.88.210",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.72",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.74",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.76",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.78",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.79",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.80",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.81",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.83",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.213.34.85",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.214.22.232",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.214.22.233",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "23.214.22.235",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 16,
-          "ttl_min": 16,
-          "type": "A"
-        },
-        {
-          "address": "2600:1405:1000:9::17d6:16e4",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 13,
-          "ttl_min": 13,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1405:1000:9::17d6:16e6",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 13,
-          "ttl_min": 13,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1405:1000:9::17d6:16ed",
-          "resolvers": [
-            "1.1.1.1"
-          ],
-          "ttl_max": 13,
-          "ttl_min": 13,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1409:9800:1d::17d8:9104",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 20,
-          "ttl_min": 20,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1409:9800:1d::17d8:9106",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 20,
-          "ttl_min": 20,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1409:9800:1d::17d8:9111",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 20,
-          "ttl_min": 20,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1409:9800:1d::17d8:9113",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 20,
-          "ttl_min": 20,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:1409:9800:1d::17d8:9116",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 20,
-          "ttl_min": 20,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:141b:1c00:27::17ce:ac13",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:141b:1c00:27::17ce:ac15",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:141b:1c00:27::17ce:ac18",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "AAAA"
-        },
-        {
-          "address": "2600:141b:1c00:27::17ce:ac25",
-          "resolvers": [
-            "94.140.14.140"
-          ],
-          "ttl_max": 60,
-          "ttl_min": 60,
-          "type": "AAAA"
-        }
-      ],
-      "domain": "www.bing.com"
-    },
-    {
-      "addresses": [
-        {
-          "address": "40.89.244.232",
-          "resolvers": [
-            "76.76.2.0"
-          ],
-          "ttl_max": 197,
-          "ttl_min": 197,
-          "type": "A"
-        },
         {
           "address": "52.250.42.157",
           "resolvers": [
             "94.140.14.140",
-            "1.1.1.1"
+            "1.1.1.1",
+            "https://cloudflare-dns.com/dns-query",
+            "https://dns.google/dns-query"
           ],
           "ttl_max": 200,
-          "ttl_min": 200,
+          "ttl_min": 19,
           "type": "A"
         }
       ],
-      "domain": "www.duckduckgo.com"
+      "domain": "www.duckduckgo.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
         {
           "address": "142.251.150.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.151.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.152.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.153.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.154.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.155.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.156.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
           "address": "142.251.157.119",
           "resolvers": [
-            "76.76.2.0",
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 249,
-          "ttl_min": 142,
+          "ttl_max": 89,
+          "ttl_min": 31,
           "type": "A"
         },
         {
@@ -1315,8 +644,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1326,8 +655,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1337,8 +666,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1348,8 +677,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1359,8 +688,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1370,8 +699,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1381,8 +710,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         },
         {
@@ -1392,12 +721,13 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 295,
-          "ttl_min": 50,
+          "ttl_max": 217,
+          "ttl_min": 123,
           "type": "AAAA"
         }
       ],
-      "domain": "www.google.com"
+      "domain": "www.google.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
@@ -1408,8 +738,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1419,8 +749,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1430,8 +760,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1441,8 +771,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1452,8 +782,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1463,8 +793,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1474,8 +804,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1485,8 +815,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 154,
-          "ttl_min": 47,
+          "ttl_max": 292,
+          "ttl_min": 272,
           "type": "A"
         },
         {
@@ -1496,8 +826,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1507,8 +837,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1518,8 +848,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1529,8 +859,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1540,8 +870,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1551,8 +881,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1562,8 +892,8 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         },
         {
@@ -1573,37 +903,39 @@
             "94.140.14.140",
             "1.1.1.1"
           ],
-          "ttl_max": 283,
-          "ttl_min": 132,
+          "ttl_max": 300,
+          "ttl_min": 18,
           "type": "AAAA"
         }
       ],
-      "domain": "www.gstatic.com"
+      "domain": "www.gstatic.com",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     },
     {
       "addresses": [
         {
           "address": "198.35.26.224",
           "resolvers": [
-            "76.76.2.0",
             "1.1.1.1"
           ],
-          "ttl_max": 137,
-          "ttl_min": 26,
+          "ttl_max": 84,
+          "ttl_min": 84,
           "type": "A"
         },
         {
           "address": "208.80.153.224",
           "resolvers": [
+            "76.76.2.0",
             "94.140.14.140"
           ],
           "ttl_max": 180,
-          "ttl_min": 180,
+          "ttl_min": 67,
           "type": "A"
         },
         {
           "address": "2620:0:860:ed1a::1",
           "resolvers": [
+            "76.76.2.0",
             "94.140.14.140"
           ],
           "ttl_max": 180,
@@ -1613,15 +945,15 @@
         {
           "address": "2620:0:863:ed1a::1",
           "resolvers": [
-            "76.76.2.0",
             "1.1.1.1"
           ],
-          "ttl_max": 145,
-          "ttl_min": 8,
+          "ttl_max": 133,
+          "ttl_min": 133,
           "type": "AAAA"
         }
       ],
-      "domain": "www.wikipedia.org"
+      "domain": "www.wikipedia.org",
+      "observed_at": "2026-11-28T11:30:52+00:00"
     }
   ],
   "schema": 1
