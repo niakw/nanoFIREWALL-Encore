@@ -85,16 +85,17 @@ domain=api.playstation.com
         with self.assertRaises(ValueError):
             intel.consensus_observed_cidrs(observed, [], 2, 1)
 
-    def test_combined_profile_appends_cidrs_to_denylist(self):
-        profile = "[firewall]\nmode=allow_internet_except\n[denylist]\ndomain=sony.com\n"
+    def test_combined_profile_keeps_ip_intelligence_out_of_ordered_rules(self):
+        profile = "[firewall]\\nmode=allow_internet_except\\n[denylist]\\ndomain=sony.com\\n"
         out = intel.render_combined_profile(
             profile, ["160.33.55.0/24", "2620:106:7080::/48"])
         self.assertIn("domain=sony.com", out)
-        self.assertIn("cidr=160.33.55.0/24", out)
-        self.assertIn("cidr=2620:106:7080::/48", out)
+        self.assertNotIn("cidr=", out)
+        self.assertIn("authoritative_provider_prefixes=2", out)
         preseed = intel.render_combined_profile(
             profile, ["160.33.55.0/24"], ["203.0.113.10/32"])
-        self.assertIn("cidr=203.0.113.10/32", preseed)
+        self.assertNotIn("cidr=", preseed)
+        self.assertIn("consensus_observed_host_prefixes=1", preseed)
         self.assertIn("shared-CDN false positives", preseed)
 
 if __name__ == "__main__":

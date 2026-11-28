@@ -368,19 +368,15 @@ def add_priority_domains(profile: str, domains: list[str]) -> str:
 def render_combined_profile(base_profile: str,
                             prefixes: list[str],
                             observed: list[str] | None = None) -> str:
+    """Keep generated IP intelligence exclusively in the compact *.db table."""
     if "[denylist]" not in base_profile:
         raise ValueError("companion profile has no denylist section")
     text = base_profile.rstrip() + "\n\n"
-    text += "# BEGIN AUTO-GENERATED AUTHORITATIVE SIE CIDRS\n"
-    for prefix in prefixes:
-        text += f"cidr={prefix}\n"
-    text += "# END AUTO-GENERATED AUTHORITATIVE SIE CIDRS\n"
+    text += "# IP intelligence is materialized in deny-ip.db, not duplicated as cidr= ordered rules.\n"
+    text += f"# authoritative_provider_prefixes={len(prefixes)}\n"
     if observed is not None:
-        text += "\n# BEGIN WEEKLY MULTI-RESOLVER DNS PRESEED /32+/128\n"
-        text += "# Observation-derived only; shared-CDN false positives remain possible.\n"
-        for prefix in observed:
-            text += f"cidr={prefix}\n"
-        text += "# END WEEKLY MULTI-RESOLVER DNS PRESEED /32+/128\n"
+        text += f"# consensus_observed_host_prefixes={len(observed)}\n"
+        text += "# Observation-derived addresses remain database evidence; shared-CDN false positives remain possible.\n"
     return text
 
 def sha(data: bytes) -> str:

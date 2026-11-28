@@ -36,3 +36,7 @@ ECS labels are normalized back to the Google resolver identity for consensus:
 four ECS locations are still one Google vote, not four independent resolvers.
 The deny database may retain these exact /32 or /128 observations according to
 the existing deny/history rules; no CDN/provider prefix is inferred from ECS.
+
+## Selector-only generated profiles
+
+The generated `plus-ip-intel` and `plus-weekly-preseed` profiles do not duplicate collected addresses as `cidr=` ordered rules. Authoritative provider prefixes and observed host prefixes are already represented in `deny-ip.db`, selected by `domain=` masks, and compacted into the dedicated IPFW CIDR table. The profiles retain selector policy plus evidence counts. This keeps the 4,096 ordered-rule ceiling independent from the 8,192 compact-table software ceiling.
