@@ -80,3 +80,5 @@ The archive must never:
 - infer that nanoFirewall is healthy because a file was installed.
 
 See [AUTOLOAD.md](AUTOLOAD.md). Production autoload is enabled by the user only after the standalone firewall is hardware-qualified.
+
+Domain-only installed sidecars are packaged with allow-ip.db and deny-ip.db. The base database is generated from the checked-in observations; no network fetch is performed by packaging. Local custom caches must not be overwritten by a future base update.

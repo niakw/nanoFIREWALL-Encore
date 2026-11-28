@@ -47,7 +47,7 @@ def parse_exact_domains(profile: str, limit: int) -> list[str]:
         if line.startswith("[") and line.endswith("]"):
             section = line[1:-1].strip().lower()
             continue
-        if section != "denylist" or not line.startswith("domain="):
+        if section not in ("denylist", "allowlist") or not line.startswith("domain="):
             continue
         domain = line.split("=", 1)[1].strip().lower().rstrip(".")
         if "*" in domain or not domain or domain in seen:
@@ -265,6 +265,11 @@ def main() -> None:
         int(dns_cfg.get("min_resolver_consensus", 2)),
         int(safety["max_consensus_observed_ips"]))
 
+    allow_profile = Path("profiles/block-internet-except-basic-web.ini").read_text(encoding="utf-8")
+    allow_domains = parse_exact_domains(allow_profile, int(dns_cfg["max_exact_domains"]))
+    allow_results = collect_dns(allow_domains, dns_cfg)
+    if len(allow_results) < len(allow_domains):
+        raise ValueError("incomplete allowlist DNS collection; retain previous dataset")
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     generated.mkdir(parents=True, exist_ok=True)
 
@@ -282,6 +287,8 @@ def main() -> None:
         "domains_with_addresses": len(dns_results),
         "observations": dns_results
     })
+
+    write_json(generated / "allow-dns-observations.json", {"schema":1,"generated_at":now,"observations":allow_results})
 
     prefix_text = (
         "# AUTO-GENERATED. Enforceable only because each prefix is originated "

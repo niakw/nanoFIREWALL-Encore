@@ -33,8 +33,7 @@ static int list_shape(const char *data, size_t size, const char *section) {
             if (eq==b) return 0;
             size_t end=eq;
             while (end>a && isspace((unsigned char)data[end-1])) --end;
-            if (!((end-a==4 && !memcmp(data+a,"cidr",4)) ||
-                  (end-a==6 && !memcmp(data+a,"domain",6)))) return 0;
+            if (!(end-a==6 && !memcmp(data+a,"domain",6))) return 0;
         }
     }
     return seen;

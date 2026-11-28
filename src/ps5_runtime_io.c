@@ -2,6 +2,7 @@
 
 #include "status_wire.h"
 #include "policy_split.h"
+#include "domain_ip_database.h"
 #include "runtime_log.h"
 
 #include <errno.h>
@@ -133,7 +134,24 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
     free(global); free(list);
     nf_log_printf("[nanofirewall] selected-list=%s parse=%s\n",
         filename?filename:"none",nf_policy_file_result_name(result));
-    return result==NF_POLICY_FILE_OK ? 0 : -1;
+    if (result!=NF_POLICY_FILE_OK) return -1;
+    if (filename) {
+        int deny=policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
+        const char *db=deny?NF_PS5_RUNTIME_DIR "/deny-ip.db":NF_PS5_RUNTIME_DIR "/allow-ip.db";
+        char *bytes=NULL;size_t size=0;
+        if (read_policy_bytes(db,&bytes,&size)!=0) {
+            nf_log_printf("[nanofirewall] base database missing: %s\n",db);
+            nf_firewall_policy_free(policy);return -1;
+        }
+        int applied=nf_domain_ip_apply(policy,bytes,size);
+        free(bytes);
+        if (applied!=0) {
+            nf_log_printf("[nanofirewall] invalid base database: %s\n",db);
+            nf_firewall_policy_free(policy);return -1;
+        }
+        nf_log_printf("[nanofirewall] local database matched rules=%zu; no network lookup performed\n",policy->filters.rule_count);
+    }
+    return 0;
 }
 
 int nf_ps5_lock_acquire(const char *path, int *fd_out) {

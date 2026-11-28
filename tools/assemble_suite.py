@@ -11,7 +11,9 @@ FILES = {
     "firewall": {"data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf",
                  "data/nanofirewall/nanofirewall.ini",
                  "data/nanofirewall/allowlist.ini",
-                 "data/nanofirewall/denylist.ini"},
+                 "data/nanofirewall/denylist.ini",
+                 "data/nanofirewall/allow-ip.db",
+                 "data/nanofirewall/deny-ip.db"},
     "dns": {"data/pldmgr/payloads/local/nanodns/nanodns.elf",
             "data/nanodns/nanodns.ini"},
 }

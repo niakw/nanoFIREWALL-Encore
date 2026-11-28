@@ -48,7 +48,8 @@ def list_bytes(path: str, section: str) -> bytes:
             raise ValueError("unexpected section after list")
         if stripped and not stripped.startswith(("#", ";")) and not stripped.startswith(("domain=", "cidr=")):
             raise ValueError("unexpected list entry")
-        selected.append(line)
+        if stripped.startswith("domain="):
+            selected.append(stripped)
     if not any(line.startswith(("domain=", "cidr=")) for line in selected):
         raise ValueError("empty list")
     header = [line for line in lines[:start] if line.startswith("#")]
@@ -74,9 +75,16 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     if out.exists() or manifest.exists():
         raise FileExistsError("refusing to overwrite candidate output")
 
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from domain_ip_database import build
+    databases = build()
+    if any(len(data)>MAX_INI for data in databases.values()):
+        raise ValueError("database exceeds runtime byte limit")
     files = {ELF_PATH: elf, INI_PATH: ini,
              ALLOW_PATH: list_bytes(allowlist, "allowlist"),
              DENY_PATH: list_bytes(denylist, "denylist")}
+    files.update({"data/nanofirewall/"+name:data for name,data in databases.items()})
     with zipfile.ZipFile(out, "x") as z:
         for name, data in sorted(files.items()):
             z.writestr(entry(name), data)

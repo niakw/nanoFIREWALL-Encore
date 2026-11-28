@@ -8,6 +8,8 @@ on:
     paths:
       - "intel/sources.json"
       - "tools/update_ip_intel.py"
+      - "tools/domain_ip_database.py"
+      - "profiles/block-internet-except-basic-web.ini"
       - "tools/import_nanodns_profile.py"
       - ".github/workflows/ip-intel-weekly.yml"
       - "tests/test_nanodns_import.py"
@@ -52,7 +54,9 @@ jobs:
           mv /tmp/nanodns4096-profile.ini             profiles/allow-internet-except-nanodns4096.ini
 
       - name: Refresh authoritative prefixes and DNS observations
-        run: python tools/update_ip_intel.py
+        run: |
+          python tools/update_ip_intel.py
+          python tools/domain_ip_database.py
 
       - name: Offline tests
         run: python -m unittest discover -s tests -v
