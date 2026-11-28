@@ -98,20 +98,24 @@ def publisher_coverage(profile,data,groups,discovery=None,asn_sources=None):
     masks={line.split("=",1)[1].strip().lower() for line in profile.splitlines() if line.startswith("domain=")}
     rows=[line.split("\t") for line in data.decode().splitlines()[1:] if line]
     candidates=(discovery or {}).get("candidates",{})
+    def profile_selected(name):
+        return any(fnmatch.fnmatchcase(name,mask) for mask in masks)
     out={}
     for group in groups:
         selectors=[s.lower() for s in group.get("selectors",[])]
-        active=[s for s in selectors if s in masks]
-        domains={name for kind,name,cidr in rows if kind=="dns" and any(fnmatch.fnmatchcase(name,s) for s in active)}
+        def belongs(name):
+            return any(fnmatch.fnmatchcase(name,s) for s in selectors)
+        domains={name for kind,name,cidr in rows if kind=="dns" and profile_selected(name) and belongs(name)}
         host_cidrs={cidr for kind,name,cidr in rows if kind=="dns" and name in domains}
-        provider_cidrs={cidr for kind,name,cidr in rows if kind=="provider" and name in active}
-        discovered={name for name in candidates if any(fnmatch.fnmatchcase(name,s) for s in active)}
+        provider_cidrs={cidr for kind,name,cidr in rows if kind=="provider" and name in masks and name in selectors}
+        discovered={name for name in candidates if profile_selected(name) and belongs(name)}
         discovered_with_ip=discovered & domains
         asns=[]
         for source in asn_sources or []:
-            if set(source.get("selectors",[])) & set(active):
+            if set(source.get("selectors",[])) & set(selectors):
                 asns.append({"asn":source.get("asn"),"holder":source.get("holder"),"prefixes":len(source.get("prefixes",[]))})
-        out[group["id"]]={"label":group.get("label",group["id"]),"configured_selectors":len(active),
+        out[group["id"]]={"label":group.get("label",group["id"]),
+            "configured_selectors":sum(1 for s in selectors if s in masks),
             "observed_domains":len(domains),"observed_host_cidrs":len(host_cidrs),
             "provider_cidrs":len(provider_cidrs),"discovered_candidates":len(discovered),
             "discovered_with_ip":len(discovered_with_ip),

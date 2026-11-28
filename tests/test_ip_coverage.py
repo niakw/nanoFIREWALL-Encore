@@ -69,6 +69,7 @@ class CoverageTests(unittest.TestCase):
         profile="[denylist]\\ndomain=*.a.test\\ndomain=*.b.test\\n"
         report=publisher_coverage(profile,deny,groups,{"candidates":{"three.a.test":{}}},[])
         self.assertEqual(report["a"]["observed_domains"],2)
+        self.assertEqual(report["a"]["discovered_candidates"],1)
         shared=shared_ip_report(deny,allow,groups)
         self.assertEqual(shared["cross_publisher_ip_count"],1)
         self.assertEqual(shared["allow_deny_overlap_count"],1)
