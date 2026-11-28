@@ -69,3 +69,16 @@ hooks are still disabled. A failed native lookup aborts activation even if XADD
 and XLIST succeeded. This distinguishes "entry can be listed" from
 "addr:radix can actually find the key" without local DNS resolution, packet
 capture or live rule mutation.
+
+
+### Firmware 13.60 XFIND behavior
+
+Hardware logs from build `657d353a` show that `IP_FW_TABLE_XFIND` (opcode
+106) returns `EINVAL` on firmware 13.60 even after XCREATE, all XADD batches
+and a complete XLIST readback succeed. The request layout matches the pinned
+SDK and FreeBSD 11.4 userland contract. Therefore XFIND is retained as a
+read-only diagnostic only: `EINVAL` is logged as `UNSUPPORTED` and does not
+veto activation after a successful full XLIST/readback. Any other XFIND error,
+or a successful XFIND whose returned entry does not verify, remains a hard
+failure. Packet-effect qualification continues to rely on the installed lookup
+rule plus kernel counters.

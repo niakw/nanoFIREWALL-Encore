@@ -53,6 +53,8 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("nf_ipfw_table_find_wire",self.source)
         self.assertIn("nf_ipfw_table_find_reply_ok",self.source)
         self.assertIn("table-xfind-selftest=OK",self.source)
+        self.assertIn("table-xfind-selftest=UNSUPPORTED errno=22",self.source)
+        self.assertIn('unsupported=rc!=0&&e==EINVAL',self.source)
         self.assertIn("table_lookup_ok",self.source)
         self.assertIn("static int ctl3_get",self.source)
         self.assertNotIn("IP_FW_FLUSH",self.source)

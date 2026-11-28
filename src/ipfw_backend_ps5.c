@@ -281,10 +281,11 @@ static int table_find_one(nf_ipfw_backend_ps5 *b,const nf_cidr *entry,const char
                   label,(unsigned)entry->family,(unsigned)entry->prefix_length);
     errno=0;int rc=ctl3_get(b->fd,buf,&n);int e=errno;
     int ok=rc==0&&nf_ipfw_table_find_reply_ok(0,entry,buf,n);
+    int unsupported=rc!=0&&e==EINVAL;
     nf_log_printf("[nanofirewall] table-xfind end sample=%s rc=%d errno=%d bytes=%zu verify=%s\n",
-                  label,rc,e,n,ok?"OK":"FAILED");
+                  label,rc,e,n,ok?"OK":unsupported?"UNSUPPORTED":"FAILED");
     memset(buf,0,sizeof(buf));
-    return ok?0:-1;
+    return ok?0:unsupported?1:-1;
 }
 static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
     if(!b||!b->table_owned||!b->table.count)return -1;
@@ -297,10 +298,31 @@ static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
         if(e->family==NF_RULE_AF_IPV4&&e->prefix_length==32&&!memcmp(e->address,target4,4))target=e;
     }
     unsigned tested=0;
-    if(v4){if(table_find_one(b,v4,"ipv4")!=0)return -1;++tested;}
-    if(v6){if(table_find_one(b,v6,"ipv6")!=0)return -1;++tested;}
+    if(v4){
+        int rc=table_find_one(b,v4,"ipv4");
+        if(rc<0)return -1;
+        if(rc>0){
+            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED errno=22; XLIST/readback remain authoritative");
+            return 0;
+        }
+        ++tested;
+    }
+    if(v6){
+        int rc=table_find_one(b,v6,"ipv6");
+        if(rc<0)return -1;
+        if(rc>0){
+            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED errno=22; XLIST/readback remain authoritative");
+            return 0;
+        }
+        ++tested;
+    }
     if(target&&target!=v4){
-        if(table_find_one(b,target,"target-54.215.187.13")!=0)return -1;
+        int rc=table_find_one(b,target,"target-54.215.187.13");
+        if(rc<0)return -1;
+        if(rc>0){
+            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED errno=22; XLIST/readback remain authoritative");
+            return 0;
+        }
         ++tested;
     }
     nf_log_printf("[nanofirewall] table-xfind-selftest=OK samples=%u target-present=%u\n",
