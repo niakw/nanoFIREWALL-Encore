@@ -149,6 +149,7 @@ void nf_firewall_policy_init(nf_firewall_policy *p) {
     nf_rule_set_init(&p->filters, NF_ACTION_DENY, NF_ACTION_DENY);
     nf_domain_list_init(&p->allow_domains);
     nf_domain_list_init(&p->deny_domains);
+    nf_domain_list_init(&p->base_dns_names);
     strcpy(p->companion_dns_profile, "none");
 }
 
@@ -158,6 +159,7 @@ void nf_firewall_policy_free(nf_firewall_policy *p) {
     nf_rule_set_free(&p->filters);
     nf_domain_list_free(&p->allow_domains);
     nf_domain_list_free(&p->deny_domains);
+    nf_domain_list_free(&p->base_dns_names);
     memset(p, 0, sizeof(*p));
 }
 

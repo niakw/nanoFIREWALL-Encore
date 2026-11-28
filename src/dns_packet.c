@@ -195,6 +195,8 @@ nf_dns_packet_result nf_dns_parse_resolution(
     if (id!=transaction_id || (flags&0x8000u)==0 ||
         (flags&0x7800u)!=0 || qd!=1u)
         return NF_DNS_PACKET_UNRELATED;
+    if ((flags&0x0200u)!=0)
+        return NF_DNS_PACKET_MALFORMED;
     if ((flags&0x000fu)!=0)
         return NF_DNS_PACKET_RCODE;
     if (an>NF_DNS_ANSWER_MAX)
@@ -274,9 +276,9 @@ nf_dns_packet_result nf_dns_parse_resolution(
     for(size_t i=0;i<count;++i) {
         nf_rule_family family;
         size_t bytes;
-        if(records[i].type==1u) {
+        if(records[i].type==1u && qtype==1u) {
             family=NF_RULE_AF_IPV4;bytes=4u;
-        } else if(records[i].type==28u) {
+        } else if(records[i].type==28u && qtype==28u) {
             family=NF_RULE_AF_IPV6;bytes=16u;
         } else {
             continue;

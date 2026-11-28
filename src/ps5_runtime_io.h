@@ -5,6 +5,7 @@
 #include "policy_file.h"
 #include "runtime_core.h"
 #include "status_wire.h"
+#include "dynamic_ipset.h"
 #include <stdint.h>
 
 #define NF_PS5_RUNTIME_DIR "/data/nanofirewall"
@@ -21,6 +22,9 @@ typedef struct {
 
 int nf_ps5_load_config(const char *path, nf_config *config);
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy);
+int nf_ps5_prepare_custom_caches(void);
+int nf_ps5_load_custom(const nf_firewall_policy *,uint64_t,uint64_t,nf_dynamic_ipset *);
+int nf_ps5_save_custom(const nf_firewall_policy *,uint64_t,uint64_t,const nf_dynamic_ipset *);
 int nf_ps5_lock_acquire(const char *path, int *fd_out);
 void nf_ps5_lock_release(int *fd);
 

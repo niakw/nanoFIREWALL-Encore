@@ -18,7 +18,7 @@ DIAGNOSTIC_SOURCES := src/diagnostic.c src/firmware.c src/policy.c src/controlle
 	src/verify_snapshot.c src/scope_builder.c src/interface_addresses.c \
 	src/native_abi_gate.c src/environment_builder.c
 
-RUNTIME_SOURCES := src/domain_ip_database.c src/policy_split.c src/runtime_log.c src/ipfw_probe.c src/runtime_main.c src/policy.c src/controller.c \
+RUNTIME_SOURCES := src/custom_ip_cache.c src/local_dns_ps5.c src/domain_ip_database.c src/policy_split.c src/runtime_log.c src/ipfw_probe.c src/runtime_main.c src/policy.c src/controller.c \
 	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
 	src/config.c src/local_scope.c src/status_wire.c src/verify_snapshot.c \
 	src/scope_builder.c src/interface_addresses.c src/environment_builder.c \
@@ -36,7 +36,7 @@ $(CALIBRATION_ELF): src/calibration.c src/firmware.c
 	$(CC) $(CFLAGS) -o $@ src/calibration.c src/firmware.c
 
 $(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES)
-	$(CC) $(CFLAGS) -DNF_IPFW_PROBE_EMBEDDED -o $@ $(RUNTIME_SOURCES)
+	$(CC) $(CFLAGS) -DNF_IPFW_PROBE_EMBEDDED -pthread -o $@ $(RUNTIME_SOURCES)
 
 $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c

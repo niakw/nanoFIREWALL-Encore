@@ -15,6 +15,12 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
     int deny=p->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
     if (!deny && p->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT) return -1;
     const nf_domain_list *names=deny?&p->deny_domains:&p->allow_domains;
+    nf_domain_list seeded;
+    nf_domain_list_init(&seeded);
+    for (size_t i=0;i<p->base_dns_names.count;++i)
+        if (nf_domain_list_add(&seeded,p->base_dns_names.items[i])!=NF_DOMAIN_OK) {
+            nf_domain_list_free(&seeded);return -1;
+        }
     nf_rule_set candidate;
     nf_rule_set_init(&candidate,p->filters.default_in,p->filters.default_out);
     for (size_t i=0;i<p->filters.rule_count;++i)
@@ -49,6 +55,10 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
             !r.destination.prefix_length) goto fail;
         if (!provider && r.destination.prefix_length!=(r.destination.family==NF_RULE_AF_IPV4?32:128)) goto fail;
         if (!(provider?exact_selector(names,name):nf_domain_list_match(names,name,NULL))) continue;
+        if (!provider) {
+            nf_domain_result added=nf_domain_list_add(&seeded,name);
+            if (added!=NF_DOMAIN_OK && added!=NF_DOMAIN_DUPLICATE) goto fail;
+        }
         r.action=deny?NF_ACTION_DENY:NF_ACTION_ALLOW;
         r.direction=NF_DIR_OUT;r.family=r.destination.family;r.protocol=NF_PROTO_ANY;
         r.source.any=1;r.source.family=NF_RULE_AF_ANY;
@@ -63,7 +73,8 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
         }
         if (!duplicate && nf_rule_set_add(&candidate,&r)!=NF_RULE_OK) goto fail;
     }
-    nf_rule_set_free(&p->filters);p->filters=candidate;return 0;
+    nf_rule_set_free(&p->filters);p->filters=candidate;
+    nf_domain_list_free(&p->base_dns_names);p->base_dns_names=seeded;return 0;
 fail:
-    nf_rule_set_free(&candidate);return -1;
+    nf_domain_list_free(&seeded);nf_rule_set_free(&candidate);return -1;
 }

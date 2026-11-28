@@ -22,6 +22,9 @@
 #include <string.h>
 #include <time.h>
 #include "runtime_log.h"
+#include "custom_ip_cache.h"
+#include "local_dns_ps5.h"
+#include <pthread.h>
 
 #define printf nf_log_printf
 #define puts nf_log_puts
@@ -216,6 +219,61 @@ static void drain_dns_feed(app_context *app,
     }
 }
 
+typedef struct {
+    pthread_t thread;
+    pthread_mutex_t mutex;
+    int running,done,result;
+    size_t index;
+    char hostname[NF_DOMAIN_PATTERN_MAX+1u];
+    nf_dns_resolution resolution;
+} discovery_job;
+static void *discover_worker(void *opaque) {
+    discovery_job *job=opaque;
+    nf_dns_resolution resolution;
+    int rc=nf_ps5_local_dns_resolve(job->hostname,&resolution);
+    pthread_mutex_lock(&job->mutex);
+    if(rc==0)job->resolution=resolution;
+    job->result=rc;job->done=1;
+    pthread_mutex_unlock(&job->mutex);
+    return NULL;
+}
+static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime) {
+    if(!job->running)return 0;
+    pthread_mutex_lock(&job->mutex);
+    int done=job->done;
+    pthread_mutex_unlock(&job->mutex);
+    if(!done)return 0;
+    pthread_join(job->thread,NULL);job->running=0;
+    if(job->result!=0) {
+        printf("[nanofirewall] local-discovery=no-consensus hostname=%s\n",job->hostname);
+        return 0;
+    }
+    nf_dns_resolution *r=&job->resolution;
+    int ok=nf_dynamic_ipset_merge(&runtime->dynamic_ips,job->index,monotonic_ms(),
+                                  r->ttl_seconds,r->families,r->addresses,r->count)==NF_DYNAMIC_IP_OK;
+    printf("[nanofirewall] local-discovery=%s hostname=%s addresses=%zu\n",
+           ok?"resolved":"capacity-error",job->hostname,r->count);
+    return ok;
+}
+static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,size_t *cursor) {
+    if(job->running)return;
+    const nf_domain_list *names=nf_custom_domains(runtime->policy);
+    if(!names||!names->count)return;
+    for(size_t n=0;n<names->count;++n) {
+        size_t index=(*cursor)++ % names->count;
+        const char *name=names->items[index];
+        if(strchr(name,'*')||nf_domain_list_match(&runtime->policy->base_dns_names,name,NULL))continue;
+        int cached=0;
+        for(size_t i=0;i<runtime->dynamic_ips.count;++i)
+            if(runtime->dynamic_ips.items[i].domain_index==index&&
+               runtime->dynamic_ips.items[i].expires_at_ms>monotonic_ms()){cached=1;break;}
+        if(cached)continue;
+        job->index=index;job->done=0;strcpy(job->hostname,name);
+        if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
+        return;
+    }
+}
+
 static int run_packet_runtime(
     app_context *app,
     const nf_firewall_policy *policy,
@@ -276,6 +334,16 @@ static int run_packet_runtime(
         return 14;
     }
 
+    int custom_ok=policy->domain_database_loaded &&
+        nf_ps5_load_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0;
+    if(policy->domain_database_loaded)
+        printf("[nanofirewall] custom-cache=%s entries=%zu\n",custom_ok?"loaded":"unavailable",runtime.dynamic_ips.count);
+    discovery_job job;
+    memset(&job,0,sizeof(job));
+    int worker_ready=policy->domain_database_loaded&&pthread_mutex_init(&job.mutex,NULL)==0;
+    size_t discovery_cursor=0;
+    uint64_t next_discovery=0;
+    int cache_dirty=0;
     uint64_t sequence = 1;
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
@@ -290,6 +358,7 @@ static int run_packet_runtime(
          */
         if (!runtime.tx_session.owns_sets &&
             !runtime.tx_session.recovery_compromised) {
+            if(worker_ready)pthread_mutex_destroy(&job.mutex);
             nf_packet_runtime_fini(&runtime);
             nf_ipfw_backend_ps5_close(&backend);
             return 15;
@@ -310,13 +379,24 @@ static int run_packet_runtime(
         if (!g_running)
             break;
 
-        if (result==NF_PACKET_RUNTIME_OK)
-            drain_dns_feed(app, &runtime);
+        if (result==NF_PACKET_RUNTIME_OK) {
+            if(worker_ready && discovery_collect(&job,&runtime))cache_dirty=1;
+            if(!policy->domain_database_loaded)drain_dns_feed(app,&runtime);
+        }
         result = nf_packet_runtime_tick(
             &runtime, monotonic_ms());
         (void)publish_packet_status(
             app, result, &runtime, sequence++);
 
+        if(result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
+            if(cache_dirty && custom_ok &&
+               nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
+                cache_dirty=0;
+            if(worker_ready && monotonic_ms()>=next_discovery) {
+                discovery_start(&job,&runtime,&discovery_cursor);
+                next_discovery=monotonic_ms()+2000u;
+            }
+        }
         if (result == NF_PACKET_RUNTIME_COMPROMISED) {
             /*
              * Stay resident: the kernel state may be ambiguous and the
@@ -326,6 +406,10 @@ static int run_packet_runtime(
         }
     }
 
+    if(worker_ready) {
+        if(job.running)pthread_join(job.thread,NULL);
+        pthread_mutex_destroy(&job.mutex);
+    }
     int exit_code = 0;
     nf_packet_runtime_result restored =
         nf_packet_runtime_restore(&runtime);
@@ -471,6 +555,8 @@ int main(void) {
         nf_ps5_lock_release(&lock_fd);
         return 2;
     }
+    if(policy.domain_database_loaded && nf_ps5_prepare_custom_caches()!=0)
+        puts("[nanofirewall] custom-cache initialization failed; bundled base retained");
     printf("[nanofirewall] configured_mode=%d qualification_observe=%u domains_allow=%zu domains_deny=%zu static_rules=%zu\n",
            (int)policy.runtime.mode, (unsigned)policy.qualification_observe,
            policy.allow_domains.count, policy.deny_domains.count, policy.filters.rule_count);

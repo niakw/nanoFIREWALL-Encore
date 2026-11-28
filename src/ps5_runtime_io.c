@@ -3,6 +3,7 @@
 #include "status_wire.h"
 #include "policy_split.h"
 #include "domain_ip_database.h"
+#include "custom_ip_cache.h"
 #include "runtime_log.h"
 
 #include <errno.h>
@@ -153,6 +154,52 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
         nf_log_printf("[nanofirewall] local database matched rules=%zu; no network lookup performed\n",policy->filters.rule_count);
     }
     return 0;
+}
+
+static const char *custom_path(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-custom-ip.db":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-custom-ip.db":NULL;
+}
+int nf_ps5_prepare_custom_caches(void) {
+    if(runtime_dir_is_safe()!=0)return -1;
+    const nf_mode modes[]={NF_MODE_ALLOW_INTERNET_EXCEPT,NF_MODE_BLOCK_INTERNET_EXCEPT};
+    for(size_t i=0;i<2;++i) {
+        const char *path=custom_path(modes[i]);
+        int fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+        if(fd<0) {
+            struct stat st;
+            if(errno!=EEXIST||lstat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+            continue;
+        }
+        int rc=write_all(fd,(const uint8_t *)NF_CUSTOM_IP_HEADER,sizeof(NF_CUSTOM_IP_HEADER)-1);
+        if(rc==0)rc=fsync(fd);
+        if(close(fd)!=0)rc=-1;
+        if(rc!=0){unlink(path);return -1;}
+    }
+    return 0;
+}
+int nf_ps5_load_custom(const nf_firewall_policy *p,uint64_t wall,uint64_t mono,nf_dynamic_ipset *set) {
+    const char *path=custom_path(p->runtime.mode);
+    char *data=NULL;size_t size=0;
+    if(!path||read_policy_bytes(path,&data,&size)!=0)return -1;
+    int rc=nf_custom_ip_load(p,data,size,wall,mono,set);free(data);return rc;
+}
+int nf_ps5_save_custom(const nf_firewall_policy *p,uint64_t wall,uint64_t mono,const nf_dynamic_ipset *set) {
+    const char *path=custom_path(p->runtime.mode);
+    struct stat st;
+    if(!path||runtime_dir_is_safe()!=0||lstat(path,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+    char *data=NULL;size_t size=0;
+    if(nf_custom_ip_render(p,set,wall,mono,&data,&size)!=0)return -1;
+    char tmp[256];int n=snprintf(tmp,sizeof(tmp),"%s.tmp.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp)){free(data);return -1;}
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0){free(data);return -1;}
+    int rc=write_all(fd,(const uint8_t *)data,size);free(data);
+    if(rc==0)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(rc==0)rc=rename(tmp,path);
+    if(rc!=0)unlink(tmp);
+    return rc;
 }
 
 int nf_ps5_lock_acquire(const char *path, int *fd_out) {
