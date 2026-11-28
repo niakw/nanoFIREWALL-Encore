@@ -21,12 +21,21 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "runtime_log.h"
+
+#define printf nf_log_printf
+#define puts nf_log_puts
+void nf_ipfw_probe_readonly(void);
 
 typedef struct {
     nf_ps5_snapshot_source snapshot;
     nf_ps5_status_context status;
     nf_ps5_nanodns_bridge dns_bridge;
     int dns_bridge_open;
+    int last_snapshot_result;
+    unsigned snapshot_reported;
+    unsigned last_reason;
+    unsigned last_state;
 } app_context;
 
 static volatile sig_atomic_t g_running = 1;
@@ -48,7 +57,20 @@ static uint64_t monotonic_ms(void) {
 static int collect_route_wrapper(void *opaque,
                                  nf_runtime_snapshot *snapshot) {
     app_context *app = opaque;
-    return nf_ps5_collect_snapshot(&app->snapshot, snapshot);
+    int rc = nf_ps5_collect_snapshot(&app->snapshot, snapshot);
+    if (!app->snapshot_reported || rc != app->last_snapshot_result) {
+        if (rc == 0)
+            printf("[nanofirewall] snapshot=OK routes=%zu interfaces=%zu addresses=%zu ipv4=%u ipv6=%u multiple_fibs=%u\n",
+                   snapshot->route_count, app->snapshot.interface_count,
+                   app->snapshot.address_count, (unsigned)snapshot->env.ipv4_active,
+                   (unsigned)snapshot->env.ipv6_active,
+                   (unsigned)snapshot->env.multiple_routing_domains);
+        else
+            printf("[nanofirewall] snapshot=FAILED errno=%d\n", errno);
+        app->snapshot_reported = 1;
+        app->last_snapshot_result = rc;
+    }
+    return rc;
 }
 
 static int collect_packet_wrapper(void *opaque,
@@ -80,12 +102,17 @@ static int publish_route_wrapper(void *opaque,
         &app->status, state, reason, sequence);
     if (rc != 0) {
         nf_ps5_status_remove(&app->status);
+        if (sequence == 1 || sequence % 40 == 0)
+            puts("[nanofirewall] status=publish-failed");
         return rc;
     }
-    printf("[nanofirewall] backend=route state=%s runtime=%s sequence=%llu\n",
+    if (sequence == 1 || sequence % 40 == 0 || app->last_reason != (unsigned)reason || app->last_state != (unsigned)state)
+        printf("[nanofirewall] backend=route state=%s runtime=%s sequence=%llu\n",
            nf_controller_state_name(state),
            nf_runtime_result_name(reason),
            (unsigned long long)sequence);
+    app->last_reason = (unsigned)reason;
+    app->last_state = (unsigned)state;
     return 0;
 }
 
@@ -411,6 +438,17 @@ static int run_route_runtime(
 }
 
 int main(void) {
+    int lock_fd = -1;
+    if (nf_ps5_lock_acquire(NF_PS5_LOCK_PATH, &lock_fd) != 0) {
+        puts("[nanofirewall] singleton=already-running-or-lock-failed");
+        return 3;
+    }
+    if (nf_log_open(NF_PS5_RUNTIME_DIR "/nanofirewall.log",
+                    NF_PS5_RUNTIME_DIR "/nanofirewall.prev.log") != 0) {
+        puts("[nanofirewall] persistent-log=unavailable; refusing diagnostic launch");
+        nf_ps5_lock_release(&lock_fd);
+        return 17;
+    }
     puts("nanoFirewall-Encore resident candidate");
     puts("Current main remains mutation-locked until exact firmware qualification.");
 
@@ -419,20 +457,15 @@ int main(void) {
     if (nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) != 0) {
         puts("[nanofirewall] policy=invalid-or-unavailable");
         nf_firewall_policy_free(&policy);
+        nf_log_close();
+        nf_ps5_lock_release(&lock_fd);
         return 2;
     }
-
-    int lock_fd = -1;
-    if (nf_ps5_lock_acquire(NF_PS5_LOCK_PATH, &lock_fd) != 0) {
-        puts("[nanofirewall] singleton=already-running-or-lock-failed");
-        nf_firewall_policy_free(&policy);
-        return 3;
-    }
-
     uint32_t raw_firmware = kernel_get_fw_version();
     nf_firmware_version firmware;
     if (nf_firmware_decode(raw_firmware, &firmware) != 0) {
         puts("[nanofirewall] firmware=unreadable");
+        nf_log_close();
         nf_ps5_lock_release(&lock_fd);
         nf_firewall_policy_free(&policy);
         return 4;
@@ -443,7 +476,11 @@ int main(void) {
            raw_firmware,
            (int)policy.runtime.mode);
 
-    app_context app;
+    if (policy.runtime.mode == NF_MODE_OBSERVE) {
+        puts("[nanofirewall] IPFW capability inventory: read-only");
+        nf_ipfw_probe_readonly();
+    }
+    static app_context app;
     memset(&app, 0, sizeof(app));
     app.dns_bridge.feed_fd = -1;
     nf_ps5_snapshot_source_init(
@@ -452,6 +489,7 @@ int main(void) {
             &app.status, NF_PS5_STATUS_PATH,
             policy.runtime.reconcile_ms) != 0) {
         puts("[nanofirewall] status=init-failed");
+        nf_log_close();
         nf_ps5_lock_release(&lock_fd);
         nf_firewall_policy_free(&policy);
         return 5;
@@ -492,6 +530,8 @@ int main(void) {
     if (app.dns_bridge_open)
         nf_ps5_nanodns_bridge_fini(&app.dns_bridge);
     nf_ps5_status_remove(&app.status);
+    printf("[nanofirewall] exit=%d\n", exit_code);
+    nf_log_close();
     nf_ps5_lock_release(&lock_fd);
     nf_firewall_policy_free(&policy);
     return exit_code;

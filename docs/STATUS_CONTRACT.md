@@ -44,3 +44,7 @@ The read-only diagnostic does not publish status. A consumer must still validate
 Standalone nanoDNS stays independent. A future opt-in suite mode may read this contract only to **report** firewall state or refuse to call the overall suite “strict”. It must not reinterpret ABSENT/DEGRADED as permission to bypass its own mandatory DNS rules.
 
 No nanoDNS runtime change is made by this draft. `ROUTE_ISOLATION_V1` means the route-level contract documented by nanoFirewall: complete supported routing evidence with no remaining routed-WAN path. It is deliberately **not** a claim that every possible packet to every public/on-link destination is blocked.
+
+## Persistent diagnostic journal
+
+The resident candidate writes UTC-stamped messages to /data/nanofirewall/nanofirewall.log after acquiring its singleton lock. Previous session or size rotation is retained in nanofirewall.prev.log (1 MiB limit per file for new logs). The observer reports read-only IPFW capability discovery, route collection stage errors and periodic status. No address/gateway bytes are printed by these diagnostics. Clean exit preserves logs and removes status.bin. The observer does not enforce rules. Collect both log files before restarting the payload.

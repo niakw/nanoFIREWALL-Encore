@@ -13,6 +13,19 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
+#include <errno.h>
+#include "runtime_log.h"
+
+/* Suppress identical failures until a new collection stage or recovery. */
+static const char *last_error_stage;
+static int last_error_code;
+static int snapshot_error(const char *stage, int code) {
+    if (last_error_stage != stage || last_error_code != code)
+        nf_log_printf("[nanofirewall] snapshot-stage=%s code=%d\n", stage, code);
+    last_error_stage = stage;
+    last_error_code = code;
+    return -1;
+}
 
 static nf_route_wire_layout native_layout(void) {
     nf_route_wire_layout layout = {
@@ -179,7 +192,7 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
 
     uint32_t fibs = 0;
     if (routing_domain_count(&fibs) != 0)
-        return -1;
+        return snapshot_error("net.fibs", errno);
 
     memset(source->routes, 0, sizeof(source->routes));
     memset(source->details, 0, sizeof(source->details));
@@ -191,21 +204,23 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
     source->trusted_count = 0;
 
     if (fibs == 1) {
-        if (collect_family(source, AF_INET, 0, &source->route_count) != 0 ||
-            collect_family(source, AF_INET6, 0, &source->route_count) != 0)
-            return -1;
+        if (collect_family(source, AF_INET, 0, &source->route_count) != 0)
+            return snapshot_error("PF_ROUTE IPv4", errno);
+        if (collect_family(source, AF_INET6, 0, &source->route_count) != 0)
+            return snapshot_error("PF_ROUTE IPv6", errno);
     }
 
-    if (collect_interface_meta(source) != 0 ||
-        resolve_trusted_interfaces(source) != 0)
-        return -1;
+    if (collect_interface_meta(source) != 0)
+        return snapshot_error("interface-metadata", errno);
+    if (resolve_trusted_interfaces(source) != 0)
+        return snapshot_error("trusted-interface", errno);
 
-    if (nf_collect_interface_address_records(
-            source->addresses, NF_PS5_MAX_ADDRESSES,
-            &source->address_count) != NF_ADDR_OK)
-        return -1;
+    int addr_result = nf_collect_interface_address_records(
+            source->addresses, NF_PS5_MAX_ADDRESSES, &source->address_count);
+    if (addr_result != NF_ADDR_OK)
+        return snapshot_error("interface-addresses", (int)addr_result);
 
-    if (nf_prepare_snapshot(
+    int prepared = nf_prepare_snapshot(
             source->routes,
             source->details,
             source->route_count,
@@ -216,8 +231,10 @@ int nf_ps5_collect_snapshot(void *opaque, nf_runtime_snapshot *snapshot) {
             source->addresses,
             source->address_count,
             fibs,
-            &source->environment) != NF_PREPARE_OK)
-        return -1;
+            &source->environment);
+    if (prepared != NF_PREPARE_OK)
+        return snapshot_error("snapshot-prepare", prepared);
+    last_error_stage = NULL;
 
     snapshot->env = source->environment;
     snapshot->routes = source->routes;

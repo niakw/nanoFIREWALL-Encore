@@ -18,7 +18,7 @@ DIAGNOSTIC_SOURCES := src/diagnostic.c src/firmware.c src/policy.c src/controlle
 	src/verify_snapshot.c src/scope_builder.c src/interface_addresses.c \
 	src/native_abi_gate.c src/environment_builder.c
 
-RUNTIME_SOURCES := src/runtime_main.c src/policy.c src/controller.c \
+RUNTIME_SOURCES := src/runtime_log.c src/ipfw_probe.c src/runtime_main.c src/policy.c src/controller.c \
 	src/route_snapshot.c src/default_route_backend.c src/interface_trust.c \
 	src/config.c src/local_scope.c src/status_wire.c src/verify_snapshot.c \
 	src/scope_builder.c src/interface_addresses.c src/environment_builder.c \
@@ -27,7 +27,7 @@ RUNTIME_SOURCES := src/runtime_main.c src/policy.c src/controller.c \
 	src/ps5_snapshot_source.c src/ps5_runtime_io.c src/rule_engine.c src/domain_list.c src/dynamic_ipset.c src/policy_file.c src/policy_materialize.c src/ipfw_plan.c src/ipfw_transaction.c src/ipfw_dump.c src/ipfw_encode_ps5.c src/ipfw_request_ps5.c src/ipfw_verify_ps5.c src/ipfw_qualification.c src/ipfw_backend_ps5.c src/packet_runtime.c src/dns_packet.c src/dns_feed_wire.c src/dns_observation.c src/ps5_nanodns_bridge.c src/filter_caps.c src/policy_requirements.c src/filter_runtime.c
 
 all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF) \
-		$(IPFW_CONTROL_PROBE_ELF) $(IPFW_CONTROL_PROBE_ELF)
+		$(IPFW_CONTROL_PROBE_ELF)
 
 $(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(DIAGNOSTIC_SOURCES)
@@ -36,7 +36,7 @@ $(CALIBRATION_ELF): src/calibration.c src/firmware.c
 	$(CC) $(CFLAGS) -o $@ src/calibration.c src/firmware.c
 
 $(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES)
-	$(CC) $(CFLAGS) -o $@ $(RUNTIME_SOURCES)
+	$(CC) $(CFLAGS) -DNF_IPFW_PROBE_EMBEDDED -o $@ $(RUNTIME_SOURCES)
 
 $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c

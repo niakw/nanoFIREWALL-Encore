@@ -16,6 +16,12 @@
 #include <string.h>
 #include <unistd.h>
 
+#ifdef NF_IPFW_PROBE_EMBEDDED
+#include "runtime_log.h"
+#define printf nf_log_printf
+#define puts nf_log_puts
+#endif
+
 static void probe_sysctl(const char *name) {
     int value = 0;
     size_t size = sizeof(value);
@@ -61,6 +67,7 @@ static void probe_ipfw3_soptcodes(int fd) {
     int rc = getsockopt(fd, IPPROTO_IP, IP_FW3, buffer, &length);
     int saved_errno = errno;
     if (rc != 0 || length < sizeof(*request) ||
+        length > sizeof(buffer) || request->size < sizeof(*request) ||
         request->size > length ||
         request->objsize != sizeof(ipfw_sopt_info) ||
         request->count >
@@ -95,7 +102,7 @@ static void probe_ipfw3_soptcodes(int fd) {
     memset(buffer, 0, sizeof(buffer));
 }
 
-int main(void) {
+void nf_ipfw_probe_readonly(void) {
     puts("nanoFirewall-Encore IPFW probe: READ ONLY / MANUAL ONLY");
     puts("No firewall mutation calls are made.");
 
@@ -113,7 +120,7 @@ int main(void) {
     int fd = socket(AF_INET, SOCK_RAW, IPPROTO_RAW);
     if (fd < 0) {
         printf("ipfw_control_socket=unavailable errno=%d\n", errno);
-        return 0;
+        return;
     }
 
     /*
@@ -134,5 +141,11 @@ int main(void) {
     memset(buffer, 0, sizeof(buffer));
     (void)close(fd);
     puts("IPFW probe finished; no rules changed.");
+}
+
+#ifndef NF_IPFW_PROBE_EMBEDDED
+int main(void) {
+    nf_ipfw_probe_readonly();
     return 0;
 }
+#endif

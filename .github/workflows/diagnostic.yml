@@ -226,6 +226,8 @@ jobs:
             src/ipfw_transaction.c src/packet_runtime.c \
             tests/test_packet_runtime.c -o packet-runtime-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./packet-runtime-tests
+          cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/runtime_log.c tests/test_runtime_log.c -o runtime-log-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./runtime-log-tests
 
   ps5:
     runs-on: ubuntu-24.04
