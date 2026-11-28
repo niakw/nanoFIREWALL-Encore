@@ -141,7 +141,9 @@ int main(int argc,char **argv) {
     assert(nf_domain_ip_apply(&p,"# nanoFirewall domain-ip v1\ndns\texample.com\t203.0.113.9/32\ndns\tother.example\t203.0.113.10/32\n",strlen("# nanoFirewall domain-ip v1\ndns\texample.com\t203.0.113.9/32\ndns\tother.example\t203.0.113.10/32\n"))==0);
     assert(p.filters.rule_count==0&&p.base_cidr_count==1);
     nf_firewall_policy_free(&p);
-    assert(parse(g,"[denylist]\ncidr=203.0.113.9/32\n",&p)!=NF_POLICY_FILE_OK);
+    assert(parse(g,"[denylist]\ncidr=203.0.113.9/32\n",&p)==NF_POLICY_FILE_OK);
+    assert(p.filters.rule_count==2&&p.filters.rules[0].action==NF_ACTION_DENY&&p.filters.rules[1].action==NF_ACTION_DENY);
+    nf_firewall_policy_free(&p);
     assert(parse(g,NULL,&p)!=NF_POLICY_FILE_OK);
     assert(parse(g,"[allowlist]\ndomain=example.com\n",&p)!=NF_POLICY_FILE_OK);
     assert(parse(g,"[denylist]\n[firewall]\nmode=observe\n",&p)!=NF_POLICY_FILE_OK);

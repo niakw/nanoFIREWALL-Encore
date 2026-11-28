@@ -34,7 +34,7 @@ static int list_shape(const char *data, size_t size, const char *section) {
             size_t end=eq;
             while (end>a && isspace((unsigned char)data[end-1])) --end;
             int domain=end-a==6&&!memcmp(data+a,"domain",6);
-            int cidr=end-a==4&&!memcmp(data+a,"cidr",4)&&!strcmp(section,"[allowlist]");
+            int cidr=end-a==4&&!memcmp(data+a,"cidr",4);
             if(!domain&&!cidr)return 0;
         }
     }

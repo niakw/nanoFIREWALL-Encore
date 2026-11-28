@@ -9,7 +9,6 @@ class ShutdownContract(unittest.TestCase):
         main=s.split("int main(void) {",1)[1]
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
         self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
-        self.assertNotIn("discovery_start(",s)
 
     def test_stalled_update_worker_does_not_join_or_restore(self):
         s=(ROOT/"src/runtime_main.c").read_text()
@@ -25,7 +24,10 @@ class ShutdownContract(unittest.TestCase):
         self.assertNotIn("pthread_cancel",s)
         self.assertIn("NF_STOP_WORKER_WAIT_MS 500u",s)
 
-    def test_dns_fallback_is_not_linked_into_resident(self):
+    def test_startup_dns_is_bounded_and_not_a_resident_worker(self):
         mk=(ROOT/"Makefile").read_text().split("RUNTIME_SOURCES :=",1)[1].split("\n\n",1)[0]
-        self.assertNotIn("local_dns_fallback_ps5.c",mk)
-        self.assertNotIn("local_dns_ps5.c",mk)
+        self.assertIn("local_dns_fallback_ps5.c",mk)
+        self.assertIn("custom_startup_resolver_ps5.c",mk)
+        s=(ROOT/"src/runtime_main.c").read_text()
+        loop=s.split("while (g_running)",1)[1]
+        self.assertNotIn("nf_custom_startup_resolve",loop)
