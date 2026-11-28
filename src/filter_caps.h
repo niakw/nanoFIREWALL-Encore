@@ -41,6 +41,10 @@ nf_filter_compile_result nf_filter_policy_supported(
     const nf_rule_set *rules,
     const nf_filter_backend_caps *backend);
 
+nf_filter_compile_result nf_filter_table_supported(
+    const nf_cidr *entries,size_t count,
+    const nf_filter_backend_caps *backend);
+
 const char *nf_filter_compile_result_name(nf_filter_compile_result result);
 
 #endif

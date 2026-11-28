@@ -32,6 +32,13 @@ nf_materialize_result nf_materialize_policy(
 
 nf_materialize_result nf_materialize_policy_split(const nf_firewall_policy *,const nf_route *,const nf_route_network_detail *,size_t,const nf_dynamic_ipset *,uint64_t,nf_rule_set *,size_t *static_count);
 
+/* Database-backed fast path: materialize only true fixed rules and return
+ * the official+custom destination set as compact CIDRs for native table use. */
+nf_materialize_result nf_materialize_policy_table(
+    const nf_firewall_policy *,const nf_route *,const nf_route_network_detail *,
+    size_t,const nf_dynamic_ipset *,uint64_t,nf_rule_set *,
+    nf_cidr **,size_t *,nf_action *);
+
 const char *nf_materialize_result_name(nf_materialize_result result);
 
 #endif

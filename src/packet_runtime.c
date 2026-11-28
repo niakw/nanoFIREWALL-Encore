@@ -1,6 +1,7 @@
 #include "packet_runtime.h"
 
 #include <string.h>
+#include <stdlib.h>
 
 static int companion_available(const nf_packet_runtime *runtime) {
     if (!runtime->ops.dns_companion_available)
@@ -19,6 +20,40 @@ static nf_packet_runtime_result build_effective(
         (!snapshot.routes && snapshot.route_count) ||
         (!snapshot.details && snapshot.route_count))
         return NF_PACKET_RUNTIME_SNAPSHOT_FAILED;
+
+    int compact=runtime->policy->domain_database_loaded&&
+        (runtime->policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT||
+         runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
+    if(compact){
+        nf_rule_set fixed;
+        nf_rule_set_init(&fixed,runtime->policy->filters.default_in,
+                         runtime->policy->filters.default_out);
+        nf_cidr *entries=NULL;size_t count=0;nf_action action=NF_ACTION_DENY;
+        nf_materialize_result materialized=nf_materialize_policy_table(
+            runtime->policy,snapshot.routes,snapshot.details,snapshot.route_count,
+            &runtime->dynamic_ips,now_ms,&fixed,&entries,&count,&action);
+        if(materialized!=NF_MATERIALIZE_OK){
+            nf_rule_set_free(&fixed);free(entries);
+            return NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
+        }
+        nf_filter_compile_result supported=nf_filter_policy_supported(&fixed,&runtime->effective_caps);
+        if(supported==NF_FILTER_COMPILE_OK)
+            supported=nf_filter_table_supported(entries,count,&runtime->effective_caps);
+        if(supported!=NF_FILTER_COMPILE_OK){
+            nf_rule_set_free(&fixed);free(entries);
+            return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
+        }
+        size_t static_count=fixed.rule_count;
+        nf_ipfw_plan_result built=nf_ipfw_plan_build(&fixed,plan);
+        nf_rule_set_free(&fixed);
+        if(built!=NF_IPFW_PLAN_OK){free(entries);return NF_PACKET_RUNTIME_PLAN_FAILED;}
+        if(nf_ipfw_plan_pin_dynamic(plan,static_count,NULL)!=0){
+            free(entries);return NF_PACKET_RUNTIME_PLAN_FAILED;
+        }
+        int table_rc=count?nf_ipfw_plan_set_table(plan,entries,count,NF_IPFW_DYNAMIC_BASE,action):0;
+        free(entries);
+        return table_rc==0?NF_PACKET_RUNTIME_OK:NF_PACKET_RUNTIME_PLAN_FAILED;
+    }
 
     nf_rule_set effective;
     nf_rule_set_init(&effective,

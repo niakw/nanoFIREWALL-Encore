@@ -1,7 +1,9 @@
 #include "../src/policy_materialize.h"
+#include "../src/domain_ip_database.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 static nf_firewall_policy parse(const char *text) {
     nf_firewall_policy p; nf_firewall_policy_init(&p);
@@ -177,7 +179,30 @@ static void custom_shared_addresses_keep_first_live_occurrence(void) {
     assert(out.rules[2].destination.prefix_length==128);
     nf_rule_set_free(&out);nf_firewall_policy_free(&p);
 }
+static void database_table_materialization_keeps_ips_out_of_fixed_rules(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=official.example\ndomain=custom.example\n");
+    static const char db[]=
+        "# nanoFirewall domain-ip v1\n"
+        "dns\tofficial.example\t8.8.8.8/32\n";
+    assert(nf_domain_ip_apply(&p,db,strlen(db))==0);
+    p.domain_database_loaded=1;
+    assert(p.base_rule_start==0&&p.base_cidr_count==1&&p.filters.rule_count==1);
+
+    nf_dynamic_ipset ips;nf_dynamic_ipset_init(&ips);
+    nf_rule_family family=NF_RULE_AF_IPV4;
+    uint8_t address[1][16]={{9,9,9,9}};
+    assert(nf_dynamic_ipset_replace(&ips,1,1000,60,&family,address,1)==NF_DYNAMIC_IP_OK);
+
+    nf_rule_set fixed={0};nf_cidr *entries=NULL;size_t count=0;nf_action action=0;
+    assert(nf_materialize_policy_table(&p,NULL,NULL,0,&ips,2000,&fixed,&entries,&count,&action)==NF_MATERIALIZE_OK);
+    assert(fixed.rule_count==0&&count==2&&action==NF_ACTION_DENY);
+    assert(entries[0].address[0]==8&&entries[1].address[0]==9);
+    free(entries);nf_rule_set_free(&fixed);nf_dynamic_ipset_free(&ips);nf_firewall_policy_free(&p);
+}
 int main(void) {
+    database_table_materialization_keeps_ips_out_of_fixed_rules();
     custom_shared_addresses_keep_first_live_occurrence();
     trusted_lan_precedes_default_deny();
     dynamic_domain_ips_are_allowed_only_while_live();

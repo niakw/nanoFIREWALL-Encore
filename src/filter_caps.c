@@ -48,6 +48,28 @@ nf_filter_compile_result nf_filter_policy_supported(const nf_rule_set *set,const
     }
     return NF_FILTER_COMPILE_OK;
 }
+nf_filter_compile_result nf_filter_table_supported(
+    const nf_cidr *entries,size_t count,const nf_filter_backend_caps *backend){
+    if(!backend||(count&&!entries))return NF_FILTER_COMPILE_BAD_POLICY;
+    uint32_t caps=backend->capabilities;
+    if(count&&!has(caps,NF_FILTER_CAP_OUTBOUND))
+        return NF_FILTER_COMPILE_DIRECTION_UNSUPPORTED;
+    if(count&&!has(caps,NF_FILTER_CAP_ORDERED_RULES))
+        return NF_FILTER_COMPILE_ORDER_UNSUPPORTED;
+    for(size_t i=0;i<count;++i){
+        const nf_cidr *c=&entries[i];
+        if(c->any||!c->prefix_length)return NF_FILTER_COMPILE_BAD_POLICY;
+        nf_filter_compile_result fr=family_supported(c->family,caps);
+        if(fr!=NF_FILTER_COMPILE_OK)return fr;
+        unsigned bits=c->family==NF_RULE_AF_IPV4?32u:c->family==NF_RULE_AF_IPV6?128u:0u;
+        if(!bits||c->prefix_length>bits)return NF_FILTER_COMPILE_BAD_POLICY;
+        for(unsigned bit=c->prefix_length;bit<128u;++bit)
+            if(c->address[bit/8u]&(1u<<(7u-bit%8u)))return NF_FILTER_COMPILE_BAD_POLICY;
+        if(!full_prefix(c)&&!has(caps,NF_FILTER_CAP_PREFIX))
+            return NF_FILTER_COMPILE_PREFIX_UNSUPPORTED;
+    }
+    return NF_FILTER_COMPILE_OK;
+}
 const char *nf_filter_compile_result_name(nf_filter_compile_result r){
     switch(r){
     case NF_FILTER_COMPILE_OK:return"OK";case NF_FILTER_COMPILE_BAD_POLICY:return"BAD_POLICY";

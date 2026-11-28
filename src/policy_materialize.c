@@ -162,6 +162,98 @@ static nf_materialize_result add_dynamic_ips(
     return result;
 }
 
+static int compact_cidr_valid(const nf_cidr *c) {
+    if(!c||c->any)return 0;
+    unsigned bits=c->family==NF_RULE_AF_IPV4?32u:c->family==NF_RULE_AF_IPV6?128u:0u;
+    if(!bits||!c->prefix_length||c->prefix_length>bits)return 0;
+    for(unsigned i=c->prefix_length;i<128u;++i)
+        if(c->address[i/8u]&(1u<<(7u-i%8u)))return 0;
+    return 1;
+}
+
+nf_materialize_result nf_materialize_policy_table(
+    const nf_firewall_policy *policy,
+    const nf_route *routes,
+    const nf_route_network_detail *details,
+    size_t route_count,
+    const nf_dynamic_ipset *dynamic_ips,
+    uint64_t now_ms,
+    nf_rule_set *fixed,
+    nf_cidr **entries,
+    size_t *entry_count,
+    nf_action *table_action) {
+    if(!policy||!fixed||!entries||!entry_count||!table_action||
+       (!routes&&route_count)||(!details&&route_count)||
+       !policy->domain_database_loaded||
+       (policy->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT&&
+        policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)||
+       policy->base_rule_start>policy->filters.rule_count||
+       policy->base_cidr_count!=policy->filters.rule_count-policy->base_rule_start||
+       (policy->base_cidr_count&&!policy->base_cidrs)||
+       (dynamic_ips&&dynamic_ips->count&&(!dynamic_ips->items||dynamic_ips->count>NF_DYNAMIC_IP_MAX)))
+        return NF_MATERIALIZE_BAD_INPUT;
+
+    nf_rule_set candidate;
+    nf_rule_set_init(&candidate,policy->filters.default_in,policy->filters.default_out);
+    nf_cidr *table=NULL;
+    size_t used=0, dynamic_count=dynamic_ips?dynamic_ips->count:0;
+    if(policy->base_cidr_count>SIZE_MAX-dynamic_count)goto bad;
+    size_t capacity=policy->base_cidr_count+dynamic_count;
+    if(capacity){
+        table=calloc(capacity,sizeof(*table));
+        if(!table)goto oom;
+    }
+
+    for(size_t i=0;i<route_count;++i){
+        const nf_route *route=&routes[i];
+        int local=route->kind==NF_ROUTE_LOOPBACK||
+                  (route->kind==NF_ROUTE_CONNECTED&&route->trusted_lan&&route->local_scope_verified);
+        if(!local)continue;
+        nf_materialize_result result=add_local_pair(&candidate,route,&details[i]);
+        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);free(table);return result;}
+    }
+
+    if(policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT&&policy->allow_domains.count){
+        nf_materialize_result result=add_nanodns_upstream_rules(&candidate);
+        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);free(table);return result;}
+    }
+
+    for(size_t i=0;i<policy->base_rule_start;++i){
+        nf_materialize_result result=add(&candidate,&policy->filters.rules[i]);
+        if(result!=NF_MATERIALIZE_OK){nf_rule_set_free(&candidate);free(table);return result;}
+    }
+
+    for(size_t i=0;i<policy->base_cidr_count;++i){
+        if(!compact_cidr_valid(&policy->base_cidrs[i]))goto bad_candidate;
+        table[used++]=policy->base_cidrs[i];
+    }
+
+    if(dynamic_ips)for(size_t i=0;i<dynamic_ips->count;++i){
+        const nf_dynamic_ip *item=&dynamic_ips->items[i];
+        if(item->expires_at_ms<=now_ms||!nf_policy_custom_eligible(policy,item->domain_index))
+            continue;
+        nf_cidr cidr={0};
+        cidr.family=item->family;
+        cidr.prefix_length=item->family==NF_RULE_AF_IPV4?32u:
+                           item->family==NF_RULE_AF_IPV6?128u:0u;
+        if(!cidr.prefix_length)goto bad_candidate;
+        memcpy(cidr.address,item->address,item->family==NF_RULE_AF_IPV4?4u:16u);
+        if(!compact_cidr_valid(&cidr))goto bad_candidate;
+        table[used++]=cidr;
+    }
+
+    *fixed=candidate;*entries=table;*entry_count=used;
+    *table_action=policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT?
+                  NF_ACTION_ALLOW:NF_ACTION_DENY;
+    return NF_MATERIALIZE_OK;
+bad_candidate:
+    nf_rule_set_free(&candidate);free(table);return NF_MATERIALIZE_BAD_INPUT;
+bad:
+    nf_rule_set_free(&candidate);free(table);return NF_MATERIALIZE_BAD_INPUT;
+oom:
+    nf_rule_set_free(&candidate);return NF_MATERIALIZE_OOM;
+}
+
 nf_materialize_result nf_materialize_policy_split(
     const nf_firewall_policy *policy,
     const nf_route *routes,
