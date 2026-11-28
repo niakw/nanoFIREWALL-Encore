@@ -73,6 +73,7 @@ int nf_domain_ip_apply(nf_firewall_policy *p,const char *data,size_t size) {
         }
         if (!duplicate && nf_rule_set_add(&candidate,&r)!=NF_RULE_OK) goto fail;
     }
+    p->base_rule_start=p->filters.rule_count;
     nf_rule_set_free(&p->filters);p->filters=candidate;
     nf_domain_list_free(&p->base_dns_names);p->base_dns_names=seeded;return 0;
 fail:

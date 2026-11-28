@@ -210,13 +210,14 @@ nf_materialize_result nf_materialize_policy_split(
         }
     }
 
+    size_t prefix=candidate.rule_count;
     result = add_policy_rules(&candidate, &policy->filters);
     if (result != NF_MATERIALIZE_OK) {
         nf_rule_set_free(&candidate);
         return result;
     }
 
-    if(static_count)*static_count=candidate.rule_count;
+    if(static_count)*static_count=policy->domain_database_loaded?prefix+policy->base_rule_start:candidate.rule_count;
     if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
         policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT) {
         nf_action dynamic_action =

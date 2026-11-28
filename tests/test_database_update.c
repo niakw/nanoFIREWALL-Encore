@@ -13,6 +13,15 @@ static int fetch(void *ctx,const char *name,char *buf,size_t cap,size_t *n) {
     *n=strlen(s);assert(*n<=cap);memcpy(buf,s,*n);return 0;
 }
 int main(void) {
+    char *disabled=NULL;size_t disabled_size=0;
+    assert(!nf_db_mode_supported(NF_MODE_NO_INTERNET));
+    assert(!nf_db_mode_supported(NF_MODE_RULES));
+    assert(!nf_db_mode_supported(NF_MODE_OBSERVE));
+    assert(nf_db_mode_supported(NF_MODE_ALLOW_INTERNET_EXCEPT));
+    assert(nf_db_mode_supported(NF_MODE_BLOCK_INTERNET_EXCEPT));
+    assert(nf_db_fetch_update(NF_MODE_NO_INTERNET,"abc",3,fetch,NULL,&disabled,&disabled_size)==-1&&calls==0&&!disabled);
+    assert(nf_db_fetch_update(NF_MODE_RULES,"abc",3,fetch,NULL,&disabled,&disabled_size)==-1&&calls==0);
+    assert(nf_db_fetch_update(NF_MODE_OBSERVE,"abc",3,fetch,NULL,&disabled,&disabled_size)==-1&&calls==0);
     nf_db_entry e;
     assert(nf_db_manifest_entry(manifest,strlen(manifest),NF_MODE_ALLOW_INTERNET_EXCEPT,&e)==0);
     assert(nf_db_verify(&e,"abc",3));assert(!nf_db_verify(&e,"abd",3));

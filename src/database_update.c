@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+int nf_db_mode_supported(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT||mode==NF_MODE_BLOCK_INTERNET_EXCEPT;
+}
 static int hex(char c) {
     if(c>='0'&&c<='9')return c-'0';
     if(c>='a'&&c<='f')return c-'a'+10;
@@ -52,6 +55,7 @@ int nf_db_fetch_update(nf_mode mode,const char *local,size_t local_size,nf_db_fe
                        void *ctx,char **out,size_t *size) {
     if(!local||!fetch||!out||!size)return -1;
     *out=NULL;*size=0;
+    if(!nf_db_mode_supported(mode))return -1;
     char manifest[1024];size_t count=0;
     if(fetch(ctx,"domain-ip-manifest.tsv",manifest,sizeof(manifest),&count)!=0)return -1;
     nf_db_entry entry;
@@ -65,34 +69,27 @@ int nf_db_fetch_update(nf_mode mode,const char *local,size_t local_size,nf_db_fe
     }
     *out=data;*size=count;return 1;
 }
-nf_packet_runtime_result nf_db_replace_active(nf_packet_runtime *runtime,nf_firewall_policy *p,
-        const char *data,size_t size,uint64_t now,nf_db_save_fn save,void *ctx) {
-    if(!runtime||!p||runtime->policy!=p||!p->domain_database_loaded||!save||
+nf_packet_runtime_result nf_db_stage_active(nf_packet_runtime *runtime,nf_firewall_policy *p,
+        const char *data,size_t size,uint64_t now) {
+    if(!runtime||!p||runtime->policy!=p||!p->domain_database_loaded||!nf_db_mode_supported(p->runtime.mode)||
+       p->base_rule_start>p->filters.rule_count||
        runtime->tx_session.state!=NF_IPFW_TX_VERIFIED||!runtime->tx_session.generation||
        runtime->tx_session.recovery_compromised)
         return NF_PACKET_RUNTIME_REQUIREMENTS_FAILED;
     nf_firewall_policy candidate=*p;
     nf_rule_set_init(&candidate.filters,p->filters.default_in,p->filters.default_out);
     nf_domain_list_init(&candidate.base_dns_names);
-    if(nf_domain_ip_apply(&candidate,data,size)!=0) {
-        nf_rule_set_free(&candidate.filters);nf_domain_list_free(&candidate.base_dns_names);
-        return NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
-    }
-    nf_rule_set old=p->filters;nf_domain_list old_names=p->base_dns_names;
-    p->filters=candidate.filters;p->base_dns_names=candidate.base_dns_names;
-    nf_packet_runtime_result result=nf_packet_runtime_tick(runtime,now);
-    if(result==NF_PACKET_RUNTIME_OK && save(ctx,data,size)==0) {
-        nf_rule_set_free(&old);nf_domain_list_free(&old_names);return result;
-    }
+    nf_packet_runtime_result result=NF_PACKET_RUNTIME_MATERIALIZE_FAILED;
+    for(size_t i=0;i<p->base_rule_start;++i)
+        if(nf_rule_set_add(&candidate.filters,&p->filters.rules[i])!=NF_RULE_OK)goto fail;
+    if(nf_domain_ip_apply(&candidate,data,size)!=0)goto fail;
+    result=nf_packet_runtime_preflight(runtime,&candidate,now);
+    if(result!=NF_PACKET_RUNTIME_OK)goto fail;
     nf_rule_set_free(&p->filters);nf_domain_list_free(&p->base_dns_names);
-    p->filters=old;p->base_dns_names=old_names;
-    if(result==NF_PACKET_RUNTIME_OK) {
-        if(nf_packet_runtime_tick(runtime,now)!=NF_PACKET_RUNTIME_OK) {
-            runtime->tx_session.recovery_compromised=1;
-            runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
-            return NF_PACKET_RUNTIME_COMPROMISED;
-        }
-        return NF_PACKET_RUNTIME_APPLY_FAILED;
-    }
-    return result;
+    p->filters=candidate.filters;p->base_dns_names=candidate.base_dns_names;
+    p->base_rule_start=candidate.base_rule_start;
+    runtime->converged=0;
+    return NF_PACKET_RUNTIME_OK;
+fail:
+    nf_rule_set_free(&candidate.filters);nf_domain_list_free(&candidate.base_dns_names);return result;
 }

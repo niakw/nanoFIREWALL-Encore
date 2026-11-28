@@ -15,6 +15,7 @@ typedef struct {
     nf_domain_list deny_domains;
     nf_domain_list base_dns_names;
     char companion_dns_profile[NF_POLICY_DNS_PROFILE_MAX + 1u];
+    size_t base_rule_start; /* INI rules precede the replaceable DB suffix. */
     size_t allowlist_count;
     size_t denylist_count;
     unsigned default_in_explicit:1;

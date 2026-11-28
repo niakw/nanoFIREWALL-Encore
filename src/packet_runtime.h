@@ -52,6 +52,7 @@ typedef struct {
     nf_packet_delta_fn apply_delta;
     uint64_t next_reconcile_ms;
     uint32_t reconcile_interval_ms;
+    uint8_t converged;
 } nf_packet_runtime;
 
 int nf_packet_runtime_init(
@@ -63,6 +64,8 @@ int nf_packet_runtime_init(
     const nf_packet_runtime_ops *ops);
 
 void nf_packet_runtime_fini(nf_packet_runtime *runtime);
+/* Read-only plan preflight; never mutates native rules. */
+nf_packet_runtime_result nf_packet_runtime_preflight(nf_packet_runtime *,const nf_firewall_policy *,uint64_t);
 
 nf_packet_runtime_result nf_packet_runtime_start(
     nf_packet_runtime *runtime,

@@ -380,10 +380,8 @@ static int run_packet_runtime(
     static update_job update;
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
-    update.https=(nf_https_context){firmware->major,firmware->minor};
-    /* Base policy changes require a fresh installation, never a live rewrite. */
-    int update_ready=0;
-    int update_attempted=0;
+    update.https=(nf_https_context){.major=firmware->major,.minor=firmware->minor,.stop=discovery_stopping};
+    int update_pending=0;
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     uint64_t next_sample=0;
@@ -413,8 +411,13 @@ static int run_packet_runtime(
         g_running=0;
     }
 
-    if(policy->domain_database_loaded && !update_ready)
-        puts("[nanofirewall] github-update=deferred-to-restart; static base retained");
+    /* Exactly one startup attempt, only after the local plan is active and verified. */
+    if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded&&nf_db_mode_supported(policy->runtime.mode)) {
+        if(nf_https_ready(&update.https)&&pthread_create(&update.thread,NULL,update_worker,&update)==0) {
+            update.running=1;
+            puts("[nanofirewall] github-update=startup-check-once");
+        } else puts("[nanofirewall] github-update=unavailable-local-retained");
+    }
     while (g_running) {
         sleep_ms(policy->runtime.reconcile_ms);
         if (!g_running)
@@ -446,31 +449,30 @@ static int run_packet_runtime(
         }
         if(result!=NF_PACKET_RUNTIME_OK)tracker.valid=0;
         if(g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
-            if(update_ready&&!update_attempted) {
-                update_attempted=1;
-                if(pthread_create(&update.thread,NULL,update_worker,&update)==0)
-                    update.running=1;
+            if(update.running&&atomic_load_explicit(&update.done,memory_order_acquire)) {
+                pthread_join(update.thread,NULL);update.running=0;
+                if(update.result==1) {
+                    nf_packet_runtime_result staged=nf_db_stage_active(&runtime,policy,update.bytes,update.size,monotonic_ms());
+                    if(staged==NF_PACKET_RUNTIME_OK) {
+                        update_pending=1;
+                        puts("[nanofirewall] github-update=verified-delta-pending");
+                    } else printf("[nanofirewall] github-update=rejected-local-retained reason=%s\n",nf_packet_runtime_result_name(staged));
+                } else printf("[nanofirewall] github-update=%s\n",update.result==0?"unchanged":"failed-local-retained");
+                if(!update_pending){free(update.bytes);update.bytes=NULL;}
             }
-            if(update.running) {
-                if(atomic_load_explicit(&update.done,memory_order_acquire)) {
-                    pthread_join(update.thread,NULL);update.running=0;
-                    if(update.result==1) {
-                        nf_packet_runtime_result changed=nf_db_replace_active(&runtime,policy,
-                            update.bytes,update.size,monotonic_ms(),nf_ps5_save_base,&update.mode);
-                        printf("[nanofirewall] github-update=%s\n",nf_packet_runtime_result_name(changed));
-                        if(changed!=NF_PACKET_RUNTIME_OK)
-                            (void)publish_packet_status(app,changed,&runtime,sequence++);
-                        result=changed;
-                    } else printf("[nanofirewall] github-update=%s\n",update.result==0?"unchanged":"failed-local-retained");
-                    free(update.bytes);update.bytes=NULL;
-                }
+            if(update_pending&&runtime.converged) {
+                int saved=nf_ps5_save_base(&update.mode,update.bytes,update.size);
+                puts(saved==0?"[nanofirewall] github-update=delta-complete-persisted":
+                    "[nanofirewall] github-update=delta-complete-save-failed; old disk base retained");
+                update_pending=0;
+                free(update.bytes);update.bytes=NULL;
             }
             if(cache_dirty && custom_ok && monotonic_ms()>=next_cache_save) {
                 next_cache_save=monotonic_ms()+30000u;
                 if(nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
                     cache_dirty=0;
             }
-            if(result==NF_PACKET_RUNTIME_OK && worker_ready && monotonic_ms()>=next_discovery) {
+            if(result==NF_PACKET_RUNTIME_OK && !update.running && !update_pending && worker_ready && monotonic_ms()>=next_discovery) {
                 discovery_start(&job,&runtime,&discovery_cursor);
                 next_discovery=monotonic_ms()+2000u;
             }

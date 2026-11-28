@@ -58,6 +58,17 @@ static nf_packet_runtime_result build_effective(
     return NF_PACKET_RUNTIME_OK;
 }
 
+nf_packet_runtime_result nf_packet_runtime_preflight(nf_packet_runtime *runtime,const nf_firewall_policy *policy,uint64_t now_ms) {
+    if(!runtime||!policy)return NF_PACKET_RUNTIME_PLAN_FAILED;
+    const nf_firewall_policy *previous=runtime->policy;
+    runtime->policy=policy;
+    nf_ipfw_plan plan={0};
+    nf_packet_runtime_result rc=build_effective(runtime,now_ms,&plan);
+    runtime->policy=previous;
+    nf_ipfw_plan_free(&plan);
+    return rc;
+}
+
 static nf_packet_runtime_result check_requirements(
     nf_packet_runtime *runtime) {
     if (!runtime->hardware_qualified)
@@ -147,6 +158,7 @@ nf_packet_runtime_result nf_packet_runtime_start(
 
     nf_ipfw_plan_free(&runtime->active_plan);
     runtime->active_plan=candidate;
+    runtime->converged=1;
     ++runtime->cycles;
     return NF_PACKET_RUNTIME_OK;
 }
@@ -161,6 +173,7 @@ nf_packet_runtime_result nf_packet_runtime_tick(
 
     if(runtime->reconcile_interval_ms&&now_ms<runtime->next_reconcile_ms)return NF_PACKET_RUNTIME_OK;
     runtime->next_reconcile_ms=now_ms+runtime->reconcile_interval_ms;
+    runtime->converged=0;
     nf_packet_runtime_result check=check_requirements(runtime);
     if (check!=NF_PACKET_RUNTIME_OK)
         return check;
@@ -182,8 +195,10 @@ nf_packet_runtime_result nf_packet_runtime_tick(
             &runtime->active_plan);
         nf_ipfw_plan_free(&candidate);
         ++runtime->cycles;
-        if (verified==1)
+        if (verified==1) {
+            runtime->converged=1;
             return NF_PACKET_RUNTIME_OK;
+        }
         if (verified<0) {
             runtime->tx_session.recovery_compromised=1;
             runtime->tx_session.state=NF_IPFW_TX_DEGRADED;
@@ -198,9 +213,10 @@ nf_packet_runtime_result nf_packet_runtime_tick(
     if(!runtime->apply_delta||nf_ipfw_plan_delta_batch(&runtime->active_plan,&candidate,action,&batch)!=0){
         nf_ipfw_plan_free(&candidate);return NF_PACKET_RUNTIME_PLAN_FAILED;
     }
+    int complete=nf_ipfw_plan_equal(&candidate,&batch);
     nf_ipfw_plan_free(&candidate);
     if(nf_ipfw_plan_equal(&runtime->active_plan,&batch)){
-        nf_ipfw_plan_free(&batch);return NF_PACKET_RUNTIME_OK;
+        nf_ipfw_plan_free(&batch);return NF_PACKET_RUNTIME_PLAN_FAILED;
     }
     if(runtime->apply_delta(runtime->tx_backend.ctx,&runtime->active_plan,&batch,action)!=0){
         nf_ipfw_plan_free(&batch);
@@ -210,6 +226,7 @@ nf_packet_runtime_result nf_packet_runtime_tick(
     }
     nf_ipfw_plan_free(&runtime->active_plan);
     runtime->active_plan=batch;
+    runtime->converged=complete?1u:0u;
     ++runtime->tx_session.generation;
     ++runtime->cycles;
     return NF_PACKET_RUNTIME_OK;

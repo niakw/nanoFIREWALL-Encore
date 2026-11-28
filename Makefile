@@ -3,6 +3,10 @@ ifndef PS5_PAYLOAD_SDK
 endif
 include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 
+BEARSSL_ROOT ?= $(CURDIR)/build-deps
+BEARSSL_FLAGS := -I$(BEARSSL_ROOT)/bearssl/inc -I$(BEARSSL_ROOT)
+BEARSSL_LIB := $(BEARSSL_ROOT)/ps5/libbearssl.a
+
 CFLAGS := -Wall -Wextra -Werror -O2 -std=gnu11
 
 DIAGNOSTIC_ELF := nanofirewall-diagnostic.elf
@@ -35,8 +39,8 @@ $(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
 $(CALIBRATION_ELF): src/calibration.c src/firmware.c
 	$(CC) $(CFLAGS) -o $@ src/calibration.c src/firmware.c
 
-$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES)
-	$(CC) $(CFLAGS) -DNF_IPFW_PROBE_EMBEDDED -pthread -o $@ $(RUNTIME_SOURCES)
+$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES) $(BEARSSL_LIB) $(BEARSSL_ROOT)/github_trust.inc
+	$(CC) $(CFLAGS) $(BEARSSL_FLAGS) -DNF_IPFW_PROBE_EMBEDDED -pthread -o $@ $(RUNTIME_SOURCES) $(BEARSSL_LIB)
 
 $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c

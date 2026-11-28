@@ -268,6 +268,8 @@ jobs:
             sceNetInit sceNetTerm sceNetConfigRoutingStart sceNetConfigRoutingStop; do
             grep -Fq ".global $symbol" sdk/sce_stubs/libSceNet.c
           done
+      - name: Build pinned portable TLS and test HTTPS response parser
+        run: bash tools/build_bearssl.sh
       - name: Build probes and manual active resident candidate
         run: make clean all
       - name: Prove read-only ELFs have no linked network-mutator imports
@@ -299,7 +301,8 @@ jobs:
           grep -Eq '\.capabilities[[:space:]]*=[[:space:]]*0' src/ipfw_qualification.c
           grep -Eq '\.enabled[[:space:]]*=[[:space:]]*1' src/ipfw_control_probe_profile.c
           grep -Fq '20261128u' src/ipfw_control_probe_profile.c
-          grep -Fq 'https_evidence_id=0' src/native_https_ps5.c
+          grep -Fq 'br_ssl_client_reset(&s->ssl,NF_GITHUB_HOST,0)' src/native_https_ps5.c
+          ! grep -Eq 'dlopen\\(|sceSslInit\\(|sceHttpInit\\(' src/native_https_ps5.c
       - uses: actions/upload-artifact@v7
         with:
           name: manual-disabled-set-control-probe-never-autoload
