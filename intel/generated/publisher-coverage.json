@@ -1,0 +1,282 @@
+{
+  "bandai-namco": {
+    "authoritative_asns": [
+      {
+        "asn": 207421,
+        "holder": "AS_FR_BANDAINAMCOENT BANDAI NAMCO HOLDINGS EUROPE SAS",
+        "prefixes": 2
+      }
+    ],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Bandai Namco",
+    "observed_domains": 3,
+    "observed_host_cidrs": 17,
+    "provider_cidrs": 2
+  },
+  "blizzard": {
+    "authoritative_asns": [
+      {
+        "asn": 57976,
+        "holder": "BLIZZARD Blizzard Entertainment, Inc",
+        "prefixes": 176
+      }
+    ],
+    "configured_selectors": 4,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Blizzard / Battle.net",
+    "observed_domains": 5,
+    "observed_host_cidrs": 8,
+    "provider_cidrs": 176
+  },
+  "capcom": {
+    "authoritative_asns": [],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Capcom",
+    "observed_domains": 3,
+    "observed_host_cidrs": 10,
+    "provider_cidrs": 0
+  },
+  "ea": {
+    "authoritative_asns": [
+      {
+        "asn": 7060,
+        "holder": "EA - Electronic Arts, Inc.",
+        "prefixes": 1
+      },
+      {
+        "asn": 47791,
+        "holder": "EA-FI-HELSINKI Electronic Arts Limited",
+        "prefixes": 1
+      },
+      {
+        "asn": 206071,
+        "holder": "EA-DE-COLOGNE Electronic Arts Limited",
+        "prefixes": 1
+      }
+    ],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Electronic Arts",
+    "observed_domains": 3,
+    "observed_host_cidrs": 16,
+    "provider_cidrs": 3
+  },
+  "epic": {
+    "authoritative_asns": [
+      {
+        "asn": 4356,
+        "holder": "EPICGA-HQ-AS - Epic Games Inc.",
+        "prefixes": 1
+      },
+      {
+        "asn": 397645,
+        "holder": "EPICGA-DC1-AS - Epic Games Inc.",
+        "prefixes": 2
+      }
+    ],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Epic Games",
+    "observed_domains": 3,
+    "observed_host_cidrs": 9,
+    "provider_cidrs": 3
+  },
+  "konami": {
+    "authoritative_asns": [],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Konami",
+    "observed_domains": 1,
+    "observed_host_cidrs": 1,
+    "provider_cidrs": 0
+  },
+  "nintendo": {
+    "authoritative_asns": [
+      {
+        "asn": 11278,
+        "holder": "NINTENDO - Nintendo Of America inc.",
+        "prefixes": 14
+      }
+    ],
+    "configured_selectors": 2,
+    "discovered_candidates": 386,
+    "discovered_with_ip": 37,
+    "discovery_coverage_pct": 9.59,
+    "label": "Nintendo",
+    "observed_domains": 89,
+    "observed_host_cidrs": 429,
+    "provider_cidrs": 14
+  },
+  "riot": {
+    "authoritative_asns": [
+      {
+        "asn": 6507,
+        "holder": "RIOT-NA1 - Riot Games, Inc",
+        "prefixes": 37
+      }
+    ],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Riot Games",
+    "observed_domains": 3,
+    "observed_host_cidrs": 31,
+    "provider_cidrs": 37
+  },
+  "sega": {
+    "authoritative_asns": [],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "SEGA",
+    "observed_domains": 2,
+    "observed_host_cidrs": 3,
+    "provider_cidrs": 0
+  },
+  "sony-playstation": {
+    "authoritative_asns": [
+      {
+        "asn": 33353,
+        "holder": "SBS - Sony Interactive Entertainment LLC",
+        "prefixes": 145
+      },
+      {
+        "asn": 25562,
+        "holder": "SCEE Sony Interactive Entertainment Europe Limited",
+        "prefixes": 24
+      },
+      {
+        "asn": 55901,
+        "holder": "SCEI-NET - Sony Computer Entertainment Inc",
+        "prefixes": 2
+      },
+      {
+        "asn": 11795,
+        "holder": "AS11795 - Sony",
+        "prefixes": 15
+      },
+      {
+        "asn": 397077,
+        "holder": "AS11795 - Sony",
+        "prefixes": 6
+      }
+    ],
+    "configured_selectors": 5,
+    "discovered_candidates": 2026,
+    "discovered_with_ip": 222,
+    "discovery_coverage_pct": 10.96,
+    "label": "Sony / PlayStation",
+    "observed_domains": 548,
+    "observed_host_cidrs": 3206,
+    "provider_cidrs": 189
+  },
+  "square-enix": {
+    "authoritative_asns": [
+      {
+        "asn": 17685,
+        "holder": "PLAYONLINE - SQUARE ENIX CO., LTD.",
+        "prefixes": 4
+      },
+      {
+        "asn": 23784,
+        "holder": "POLEXCHENGE - SQUARE ENIX CO., LTD.",
+        "prefixes": 8
+      },
+      {
+        "asn": 41415,
+        "holder": "square-enix Square Enix Limited",
+        "prefixes": 3
+      }
+    ],
+    "configured_selectors": 10,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Square Enix",
+    "observed_domains": 4,
+    "observed_host_cidrs": 3,
+    "provider_cidrs": 15
+  },
+  "take-two": {
+    "authoritative_asns": [
+      {
+        "asn": 46555,
+        "holder": "RSOE-NA - TAKE-TWO INTERACTIVE SOFTWARE, INC.",
+        "prefixes": 22
+      },
+      {
+        "asn": 54107,
+        "holder": "ZYNGA-CORP - TAKE-TWO INTERACTIVE SOFTWARE, INC.",
+        "prefixes": 5
+      },
+      {
+        "asn": 202021,
+        "holder": "RSOE-EU Take-Two Interactive Software, Inc.",
+        "prefixes": 5
+      }
+    ],
+    "configured_selectors": 8,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Take-Two / Rockstar",
+    "observed_domains": 3,
+    "observed_host_cidrs": 12,
+    "provider_cidrs": 32
+  },
+  "ubisoft": {
+    "authoritative_asns": [],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Ubisoft",
+    "observed_domains": 3,
+    "observed_host_cidrs": 16,
+    "provider_cidrs": 0
+  },
+  "valve-steam": {
+    "authoritative_asns": [
+      {
+        "asn": 32590,
+        "holder": "VALVE-CORPORATION - Valve Corporation",
+        "prefixes": 78
+      }
+    ],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Valve / Steam",
+    "observed_domains": 6,
+    "observed_host_cidrs": 125,
+    "provider_cidrs": 78
+  },
+  "xbox": {
+    "authoritative_asns": [],
+    "configured_selectors": 6,
+    "discovered_candidates": 0,
+    "discovered_with_ip": 0,
+    "discovery_coverage_pct": null,
+    "label": "Xbox / Microsoft Gaming",
+    "observed_domains": 3,
+    "observed_host_cidrs": 40,
+    "provider_cidrs": 0
+  }
+}
