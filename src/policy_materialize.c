@@ -1,6 +1,7 @@
 #include "policy_materialize.h"
 
 #include <string.h>
+#include <stdlib.h>
 
 static nf_materialize_result add(nf_rule_set *set,
                                  const nf_filter_rule *rule) {
@@ -108,10 +109,18 @@ static nf_materialize_result add_dynamic_ips(
     const nf_dynamic_ipset *dynamic_ips,
     uint64_t now_ms,
     nf_action action,const nf_firewall_policy *policy) {
-    if (!dynamic_ips)
+    if (!dynamic_ips || !dynamic_ips->count)
         return NF_MATERIALIZE_OK;
+    if (!dynamic_ips->items || dynamic_ips->count>NF_DYNAMIC_IP_MAX)
+        return NF_MATERIALIZE_BAD_INPUT;
 
-    const size_t start=set->rule_count;
+    /* Index only live eligible custom addresses. Slots reference the
+     * materialized rules by index, so rule-set reallocations are safe. */
+    size_t slots=1;
+    while(slots<dynamic_ips->count*2u)slots*=2u;
+    size_t *index=calloc(slots,sizeof(*index));
+    if(!index)return NF_MATERIALIZE_OOM;
+    nf_materialize_result result=NF_MATERIALIZE_OK;
     for (size_t i = 0; i < dynamic_ips->count; ++i) {
         const nf_dynamic_ip *item = &dynamic_ips->items[i];
         if (item->expires_at_ms <= now_ms ||
@@ -135,17 +144,22 @@ static nf_materialize_result add_dynamic_ips(
         rule.destination_ports.any = 1;
         rule.any_interface = 1;
 
-        int duplicate=0;
-        for(size_t j=start;j<set->rule_count;++j) {
-            const nf_filter_rule *prior=&set->rules[j];
-            if(prior->family==rule.family&&!memcmp(prior->destination.address,rule.destination.address,16)){duplicate=1;break;}
+        uint32_t hash=(UINT32_C(2166136261)^(uint32_t)rule.family)*UINT32_C(16777619);
+        for(size_t j=0;j<16u;++j)
+            hash=(hash^rule.destination.address[j])*UINT32_C(16777619);
+        size_t slot=(size_t)hash&(slots-1u);
+        while(index[slot]){
+            const nf_filter_rule *prior=&set->rules[index[slot]-1u];
+            if(prior->family==rule.family&&!memcmp(prior->destination.address,rule.destination.address,16))break;
+            slot=(slot+1u)&(slots-1u);
         }
-        if(duplicate)continue;
-        nf_materialize_result result = add(set, &rule);
-        if (result != NF_MATERIALIZE_OK)
-            return result;
+        if(index[slot])continue;
+        result=add(set,&rule);
+        if(result!=NF_MATERIALIZE_OK)break;
+        index[slot]=set->rule_count;
     }
-    return NF_MATERIALIZE_OK;
+    free(index);
+    return result;
 }
 
 nf_materialize_result nf_materialize_policy_split(

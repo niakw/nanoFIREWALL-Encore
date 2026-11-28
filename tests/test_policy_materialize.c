@@ -155,7 +155,30 @@ static void unproven_local_prefix_fails_closed(void) {
     nf_firewall_policy_free(&p);
 }
 
+static void custom_shared_addresses_keep_first_live_occurrence(void) {
+    nf_firewall_policy p=parse(
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\ndomain=one.example\ndomain=two.example\ndomain=three.example\n");
+    nf_dynamic_ip items[]={
+        {.domain_index=0,.family=NF_RULE_AF_IPV4,.address={8,8,8,8},.expires_at_ms=1000},
+        {.domain_index=1,.family=NF_RULE_AF_IPV4,.address={9,9,9,9},.expires_at_ms=2000},
+        {.domain_index=2,.family=NF_RULE_AF_IPV4,.address={8,8,8,8},.expires_at_ms=2000},
+        {.domain_index=0,.family=NF_RULE_AF_IPV4,.address={9,9,9,9},.expires_at_ms=2000},
+        {.domain_index=1,.family=NF_RULE_AF_IPV6,.address={0x20,1,0x48,0x60},.expires_at_ms=2000},
+        {.domain_index=2,.family=NF_RULE_AF_IPV6,.address={0x20,1,0x48,0x60},.expires_at_ms=2000}
+    };
+    nf_dynamic_ipset ips={.items=items,.count=sizeof(items)/sizeof(*items),.capacity=sizeof(items)/sizeof(*items)};
+    nf_rule_set out={0};size_t prefix=99;
+    assert(nf_materialize_policy_split(&p,NULL,NULL,0,&ips,1500,&out,&prefix)==NF_MATERIALIZE_OK);
+    assert(prefix==0&&out.rule_count==3);
+    assert(out.rules[0].destination.address[0]==9);
+    assert(out.rules[1].destination.address[0]==8);
+    assert(out.rules[2].family==NF_RULE_AF_IPV6);
+    assert(out.rules[2].destination.prefix_length==128);
+    nf_rule_set_free(&out);nf_firewall_policy_free(&p);
+}
 int main(void) {
+    custom_shared_addresses_keep_first_live_occurrence();
     trusted_lan_precedes_default_deny();
     dynamic_domain_ips_are_allowed_only_while_live();
     dynamic_domain_ips_are_denied_only_while_live();
