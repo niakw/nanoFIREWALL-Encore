@@ -26,6 +26,13 @@ nf_policy_requirement_result nf_policy_requirements_check(
         NF_FILTER_COMPILE_OK)
         return NF_POLICY_REQ_FILTER_BACKEND_UNSUPPORTED;
 
+    /* Bundled local database is an IP policy in its own right.
+     * DNS discovery is optional and cannot gate initial enforcement. */
+    if (policy->domain_database_loaded &&
+        (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT ||
+         policy->runtime.mode == NF_MODE_ALLOW_INTERNET_EXCEPT))
+        return NF_POLICY_REQ_OK;
+
     if (policy->runtime.mode == NF_MODE_BLOCK_INTERNET_EXCEPT) {
         if (policy->allow_domains.count) {
             if (!dns_companion_available)

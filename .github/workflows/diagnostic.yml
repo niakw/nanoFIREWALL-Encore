@@ -230,7 +230,8 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./runtime-log-tests
           cc -Wall -Wextra -Werror -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer src/config.c src/rule_engine.c src/domain_list.c src/policy_file.c src/policy_split.c src/domain_ip_database.c tests/test_policy_split.c -o policy-split-tests
           python3 -c 'import sys; sys.path.insert(0,"tools"); from package_firewall import list_bytes; from pathlib import Path; Path("/tmp/nf-allowlist.ini").write_bytes(list_bytes("profiles/block-internet-except-basic-web.ini","allowlist")); Path("/tmp/nf-denylist.ini").write_bytes(list_bytes("profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini","denylist"))'
-          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-split-tests nanofirewall.ini /tmp/nf-allowlist.ini /tmp/nf-denylist.ini
+          python3 -c 'import sys; sys.path.insert(0,"tools"); from domain_ip_database import build; from pathlib import Path; [(Path("/tmp")/name).write_bytes(data) for name,data in build().items()]'
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./policy-split-tests nanofirewall.ini /tmp/nf-allowlist.ini /tmp/nf-denylist.ini /tmp/allow-ip.db /tmp/deny-ip.db
 
   ps5:
     runs-on: ubuntu-24.04

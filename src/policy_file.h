@@ -20,6 +20,8 @@ typedef struct {
     unsigned default_out_explicit:1;
     unsigned dns_profile_explicit:1;
     unsigned qualification_observe:1;
+    /* Set only by successful local domain database loading, not by INI. */
+    unsigned domain_database_loaded:1;
 } nf_firewall_policy;
 
 typedef enum {

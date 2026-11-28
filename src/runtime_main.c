@@ -229,7 +229,7 @@ static int run_packet_runtime(
         return 11;
     }
 
-    if (policy_needs_dns_bridge(policy)) {
+    if (!policy->domain_database_loaded && policy_needs_dns_bridge(policy)) {
         if (nf_ps5_nanodns_bridge_init(
                 &app->dns_bridge, NF_PS5_DNS_FEED_PATH) != 0) {
             puts("[nanofirewall] nanodns-bridge=init-failed");
@@ -296,12 +296,22 @@ static int run_packet_runtime(
         }
     }
 
+    /* Optional companion starts only after the first verified IP policy.
+     * Failure cannot prevent or revoke the installed local base. */
+    if (result == NF_PACKET_RUNTIME_OK && policy->domain_database_loaded &&
+        policy_needs_dns_bridge(policy)) {
+        if (nf_ps5_nanodns_bridge_init(&app->dns_bridge,NF_PS5_DNS_FEED_PATH)==0)
+            app->dns_bridge_open=1;
+        else
+            puts("[nanofirewall] optional DNS feed unavailable; local base retained");
+    }
     while (g_running) {
         sleep_ms(policy->runtime.reconcile_ms);
         if (!g_running)
             break;
 
-        drain_dns_feed(app, &runtime);
+        if (result==NF_PACKET_RUNTIME_OK)
+            drain_dns_feed(app, &runtime);
         result = nf_packet_runtime_tick(
             &runtime, monotonic_ms());
         (void)publish_packet_status(

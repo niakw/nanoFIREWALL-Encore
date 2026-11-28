@@ -61,9 +61,10 @@ static nf_packet_runtime_result check_requirements(
         return NF_PACKET_RUNTIME_UNQUALIFIED;
 
     int companion = 0;
-    if (runtime->policy->dns_profile_explicit ||
-        runtime->policy->deny_domains.count ||
-        runtime->policy->allow_domains.count)
+    if (!runtime->policy->domain_database_loaded &&
+        (runtime->policy->dns_profile_explicit ||
+         runtime->policy->deny_domains.count ||
+         runtime->policy->allow_domains.count))
         companion = companion_available(runtime);
 
     nf_policy_requirement_result requirements =

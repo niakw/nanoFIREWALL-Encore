@@ -8,6 +8,7 @@ typedef struct {
     nf_route_network_detail details[2];
     int collect_fail;
     int companion;
+    int companion_calls;
     uint32_t enabled_mask;
     size_t active_count;
     size_t staging_count;
@@ -28,7 +29,7 @@ static int collect(void *opaque,nf_packet_snapshot *s) {
     fake *f=opaque;if(f->collect_fail)return -1;
     s->routes=f->routes;s->details=f->details;s->route_count=2;return 0;
 }
-static int companion(void *opaque){return ((fake*)opaque)->companion;}
+static int companion(void *opaque){fake *f=opaque;++f->companion_calls;return f->companion;}
 static int snap(void *opaque,nf_ipfw_tx_snapshot *s){
     fake*f=opaque;s->enabled_mask=f->enabled_mask;
     s->active_rule_count=f->active_count;s->staging_rule_count=f->staging_count;return 0;
@@ -152,7 +153,19 @@ static void mode3_requires_live_dns_companion(void){
     assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
     nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
 }
+static void database_policy_installs_before_any_companion_probe(void) {
+    fake f;fixture(&f);
+    nf_firewall_policy p=parse("[firewall]\nmode=allow_internet_except\ncompanion_dns_profile=nanodns4096\n[denylist]\ndomain=example.com\ncidr=203.0.113.8/32\n");
+    p.domain_database_loaded=1;
+    nf_packet_runtime r=runtime(&f,&p,1);
+    assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
+    assert(f.companion_calls==0 && f.add_calls>0);
+    assert(nf_packet_runtime_tick(&r,100)==NF_PACKET_RUNTIME_OK);
+    assert(f.companion_calls==0);
+    nf_packet_runtime_fini(&r);nf_firewall_policy_free(&p);
+}
 int main(void){
+    database_policy_installs_before_any_companion_probe();
     unqualified_never_touches_backend();
     unchanged_policy_verifies_without_swap();
     dns_observation_changes_default_deny_policy_atomically();

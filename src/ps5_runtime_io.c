@@ -149,6 +149,7 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
             nf_log_printf("[nanofirewall] invalid base database: %s\n",db);
             nf_firewall_policy_free(policy);return -1;
         }
+        policy->domain_database_loaded=1;
         nf_log_printf("[nanofirewall] local database matched rules=%zu; no network lookup performed\n",policy->filters.rule_count);
     }
     return 0;
