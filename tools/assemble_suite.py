@@ -13,7 +13,11 @@ FILES = {
                  "data/nanofirewall/allowlist.ini",
                  "data/nanofirewall/denylist.ini",
                  "data/nanofirewall/allow-ip.db",
-                 "data/nanofirewall/deny-ip.db"},
+                 "data/nanofirewall/deny-ip.db",
+                 "data/nanofirewall/allow-official-active.db",
+                 "data/nanofirewall/deny-official-active.db",
+                 "data/nanofirewall/allow-active.db",
+                 "data/nanofirewall/deny-active.db"},
     "dns": {"data/pldmgr/payloads/local/nanodns/nanodns.elf",
             "data/nanodns/nanodns.ini"},
 }

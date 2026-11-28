@@ -10,8 +10,12 @@ Final installation paths:
 - `data/nanofirewall/denylist.ini` (domain-only)
 - `data/nanofirewall/allow-ip.db`
 - `data/nanofirewall/deny-ip.db`
+- `data/nanofirewall/allow-official-active.db`
+- `data/nanofirewall/deny-official-active.db`
+- `data/nanofirewall/allow-active.db`
+- `data/nanofirewall/deny-active.db`
 
-`tools/package_firewall.py` creates a deterministic **candidate** ZIP from an exact ELF + three INIs + two official IP databases. It verifies regular files, ELF magic, INI shape, size bounds, exact ZIP byte round-trip and emits a SHA-256 manifest.
+`tools/package_firewall.py` creates a deterministic **candidate** ZIP from an exact ELF + three INIs + two official IP databases. It also precomputes the official NFA1 snapshots and the no-custom NFT1 final ACTIVE tables; local custom cache files are never packaged or overwritten. It verifies regular files, ELF magic, INI shape, size bounds, exact ZIP byte round-trip and emits a SHA-256 manifest.
 
 The packager deliberately writes:
 
@@ -83,4 +87,4 @@ The archive must never:
 
 See [AUTOLOAD.md](AUTOLOAD.md). Production autoload is enabled by the user only after the standalone firewall is hardware-qualified.
 
-Domain-only installed sidecars are packaged with allow-ip.db and deny-ip.db. The base database is generated from the checked-in observations; no network fetch is performed by packaging. Local custom caches must not be overwritten by a future base update.
+Domain-only installed sidecars are packaged with allow-ip.db and deny-ip.db. The packaged NFT1 files are valid only for an absent custom cache; an existing local custom cache changes the source identity and forces a local ACTIVE rebuild before startup. The base database is generated from the checked-in observations; no network fetch is performed by packaging. Local custom caches must not be overwritten by a future base update.

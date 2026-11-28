@@ -60,7 +60,7 @@ def list_bytes(path: str, section: str) -> bytes:
 def prepare_official_active(files):
     """Build the exact same portable selector/compactor used by PS5."""
     root = Path(__file__).resolve().parents[1]
-    sources = ["tools/prepare_active_base.c", "src/active_base.c", "src/config.c",
+    sources = ["tools/prepare_active_base.c", "src/active_base.c", "src/active_table.c", "src/config.c",
                "src/rule_engine.c", "src/domain_list.c", "src/policy_file.c",
                "src/policy_split.c", "src/domain_ip_database.c", "src/third_party/sha256/sha256.c"]
     with tempfile.TemporaryDirectory() as td:
@@ -71,14 +71,20 @@ def prepare_official_active(files):
         for mode in ("allow", "deny"):
             listing = work / "list.ini"
             database = work / "source.db"
-            prepared = work / "active.db"
+            prepared = work / "official-active.db"
+            final = work / "final-active.db"
             listing.write_bytes(files[ALLOW_PATH if mode == "allow" else DENY_PATH])
             database.write_bytes(files["data/nanofirewall/"+mode+"-ip.db"])
-            subprocess.run([str(tool), mode, str(listing), str(database), str(prepared)], check=True)
+            subprocess.run([str(tool), mode, str(listing), str(database),
+                            str(prepared), str(final)], check=True)
             data = prepared.read_bytes()
+            final_data = final.read_bytes()
             if not data.startswith(b"NFA1") or len(data)>MAX_INI:
                 raise ValueError("invalid prepared official snapshot")
+            if not final_data.startswith(b"NFT1") or len(final_data)>MAX_INI:
+                raise ValueError("invalid prepared final snapshot")
             files["data/nanofirewall/"+mode+"-official-active.db"] = data
+            files["data/nanofirewall/"+mode+"-active.db"] = final_data
 
 def package(elf_path: str, ini_path: str, version: str, output: str,
             allowlist: str, denylist: str):

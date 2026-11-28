@@ -23,7 +23,9 @@ class FirewallPackageTests(unittest.TestCase):
             self.assertTrue(report["candidate_only"])
             self.assertFalse(report["hardware_qualified"])
             with zipfile.ZipFile(out) as z:
-                self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH, "data/nanofirewall/allow-ip.db", "data/nanofirewall/deny-ip.db", "data/nanofirewall/allow-official-active.db", "data/nanofirewall/deny-official-active.db"})
+                self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH, "data/nanofirewall/allow-ip.db", "data/nanofirewall/deny-ip.db",
+                    "data/nanofirewall/allow-official-active.db", "data/nanofirewall/deny-official-active.db",
+                    "data/nanofirewall/allow-active.db", "data/nanofirewall/deny-active.db"})
                 self.assertEqual(z.read(mod.ELF_PATH), elf.read_bytes())
                 self.assertEqual(z.read(mod.INI_PATH), ini.read_bytes())
                 self.assertIn(b"[allowlist]", z.read(mod.ALLOW_PATH))
@@ -38,6 +40,15 @@ class FirewallPackageTests(unittest.TestCase):
                     self.assertEqual(prepared[16:48],hashlib.sha256(z.read(path)).digest())
                     self.assertEqual(prepared[48:80],hashlib.sha256(z.read("data/nanofirewall/"+mode+"-ip.db")).digest())
                     self.assertEqual(prepared[80:112],hashlib.sha256(prepared[:80]+prepared[112:]).digest())
+                    final=z.read("data/nanofirewall/"+mode+"-active.db")
+                    self.assertEqual(final[:4],b"NFT1")
+                    self.assertEqual(final[5],0)
+                    self.assertEqual(int.from_bytes(final[8:12],"little"),int.from_bytes(prepared[8:12],"little"))
+                    self.assertEqual(int.from_bytes(final[12:20],"little"),1767225600)
+                    self.assertEqual(int.from_bytes(final[20:28],"little"),0)
+                    self.assertEqual(final[28:60],hashlib.sha256(prepared).digest())
+                    self.assertEqual(final[60:92],bytes(32))
+                    self.assertEqual(final[92:124],hashlib.sha256(final[:92]+final[124:]).digest())
             self.assertTrue(out.with_suffix(".zip.json").exists())
             with self.assertRaises(FileExistsError):
                 mod.package(str(elf), str(ini), "test", str(out), str(ROOT/"profiles/block-internet-except-basic-web.ini"), str(ROOT/"profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini"))
