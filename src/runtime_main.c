@@ -22,6 +22,8 @@
 #include <time.h>
 #include "runtime_log.h"
 #include "kernel_trace_ps5.h"
+#include "custom_startup_resolver_ps5.h"
+#include "custom_ip_cache.h"
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
 #endif
@@ -55,7 +57,7 @@ static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
 #define NF_EXIT_WORKER_STALLED 18
 static int network_worker_stopping(void *ctx) {
     (void)ctx;
-    return atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
+    return !g_running||atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
 }
 
 static void on_signal(int signal_number) {
@@ -367,10 +369,31 @@ static int run_packet_runtime(
     }
 
     uint64_t startup_wall=(uint64_t)time(NULL),startup_mono=monotonic_ms();
+    size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
+    int custom_saved=1;
+    if(custom_count){
+        if(nf_ps5_load_custom(policy,startup_wall,startup_mono,&runtime.dynamic_ips)!=0){
+            nf_dynamic_ipset_free(&runtime.dynamic_ips);
+            nf_dynamic_ipset_init(&runtime.dynamic_ips);
+            puts("[nanofirewall] custom-cache=invalid-or-unavailable; rebuilding eligible exact domains");
+        }
+        nf_custom_startup_report report={0};
+        int resolved=nf_custom_startup_resolve(policy,&runtime.dynamic_ips,startup_mono,
+                                              network_worker_stopping,NULL,&report);
+        printf("[nanofirewall] custom-startup=%s eligible=%zu cached=%zu attempted=%zu resolved=%zu failed=%zu addresses=%zu\n",
+               resolved==0?"OK":"PARTIAL_OR_FAILED",report.eligible,report.cached,
+               report.attempted,report.resolved,report.failed,report.addresses);
+        if(nf_ps5_save_custom(policy,startup_wall,monotonic_ms(),&runtime.dynamic_ips)!=0){
+            custom_saved=0;
+            puts("[nanofirewall] custom-cache=save-failed; using in-memory custom entries for this launch");
+        }
+    }
     if(policy->domain_database_loaded){
-        puts("[nanofirewall] domain-runtime=IP_ONLY; local DNS/custom hostname discovery disabled");
+        puts(custom_count?
+             "[nanofirewall] domain-runtime=OFFICIAL_IP_PLUS_STARTUP_CUSTOM_EXACT; no per-packet DNS":
+             "[nanofirewall] domain-runtime=OFFICIAL_IP_ONLY; no per-packet DNS");
         nf_cidr *prepared=NULL;size_t prepared_count=0;nf_action prepared_action=NF_ACTION_DENY;
-        if(nf_ps5_load_or_prepare_active_table(
+        if(custom_saved&&nf_ps5_load_or_prepare_active_table(
                 policy,startup_wall,startup_mono,
                 &prepared,&prepared_count,&prepared_action)==0){
             if(nf_packet_runtime_adopt_prepared_table(
@@ -379,7 +402,7 @@ static int run_packet_runtime(
                 puts("[nanofirewall] active-table=adopt-failed; compact in-memory fallback");
             }
         }else{
-            puts("[nanofirewall] active-table=unavailable; compact in-memory fallback");
+            puts("[nanofirewall] active-table=unavailable-or-custom-unsaved; compact in-memory fallback");
         }
     }
     uint64_t next_official_prepare=monotonic_ms()+30000u;
