@@ -17,6 +17,7 @@ static nf_ipfw_plan_rule def(uint16_t n,nf_direction d,nf_action a){
     r.ops[1].opcode=NF_IPFW_OP_ACTION;r.ops[1].value.action=a;return r;
 }
 int main(void){
+    nf_ipfw_table_plan out={0};
     nf_ipfw_plan compact={0};
     nf_rule_set fixed_rules;nf_rule_set_init(&fixed_rules,NF_ACTION_ALLOW,NF_ACTION_ALLOW);
     nf_filter_rule local;
@@ -42,7 +43,7 @@ int main(void){
         ip(51002,NF_ACTION_DENY,NF_RULE_AF_IPV4,"8.8.8.0/24"),
         def(64999,NF_DIR_IN,NF_ACTION_ALLOW),def(65000,NF_DIR_OUT,NF_ACTION_ALLOW)
     };
-    nf_ipfw_plan src={.rules=rules,.count=6,.capacity=6};nf_ipfw_table_plan out={0};
+    nf_ipfw_plan src={.rules=rules,.count=6,.capacity=6};
     assert(nf_ipfw_table_plan_build(&src,NF_ACTION_DENY,&out)==0);
     assert(out.count==2&&out.fixed.count==3&&out.lookup_number==51000);
     assert(out.fixed.rules[0].rule_number==10000&&out.fixed.rules[1].rule_number==64999);
