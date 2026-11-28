@@ -29,7 +29,7 @@ The resident path is no longer just a policy model. The primary selective-enforc
 - ordered first-match firewall rules with explicit default IN/OUT policies;
 - IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
 - atomic IPFW staging/active-set transactions with binary dump verification;
-- bounded domain policy, bundled per-domain IP databases, persistent NFA1/NFT1 prepared ACTIVE snapshots, system-resolver client and bounded personalized caches;
+- bounded domain selectors, bundled IP databases and persistent NFA1/NFT1 prepared ACTIVE snapshots; no runtime DNS resolver in nanoFirewall;
 - weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
 
 - bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;

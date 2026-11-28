@@ -258,14 +258,10 @@ static const char *final_active_path(nf_mode mode) {
 }
 static int read_custom_source(const nf_firewall_policy *p,char **out,size_t *size,int *present) {
     if(!p||!out||!size||!present)return -1;
+    /* nanoFirewall is IP-only at runtime. Legacy hostname-derived custom
+     * caches are intentionally ignored; use explicit cidr= policy instead. */
     *out=NULL;*size=0;*present=0;
-    if(!nf_policy_custom_count(p))return 0;
-    const char *path=custom_path(p->runtime.mode);
-    if(!path)return -1;
-    int status=read_policy_bytes_status(path,out,size);
-    if(status==NF_READ_BYTES_MISSING)return 0;
-    if(status!=NF_READ_BYTES_OK)return -1;
-    *present=1;return 0;
+    return 0;
 }
 static int save_final_active(const char *path,const char *data,size_t size) {
     if(!path||!data||!size||size>NF_ACTIVE_TABLE_MAX||runtime_dir_is_safe()!=0)return -1;

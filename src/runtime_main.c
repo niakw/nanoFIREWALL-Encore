@@ -22,11 +22,9 @@
 #include <time.h>
 #include "runtime_log.h"
 #include "kernel_trace_ps5.h"
-#include "custom_ip_cache.h"
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
 #endif
-#include "local_dns_ps5.h"
 #include "database_update.h"
 #include "native_https_ps5.h"
 #include <stdlib.h>
@@ -55,7 +53,7 @@ static volatile sig_atomic_t g_running = 1;
 static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
 #define NF_STOP_WORKER_WAIT_MS 500u
 #define NF_EXIT_WORKER_STALLED 18
-static int discovery_stopping(void *ctx) {
+static int network_worker_stopping(void *ctx) {
     (void)ctx;
     return atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
 }
@@ -202,67 +200,6 @@ static int wait_worker_done(const atomic_int *done) {
         (void)nanosleep(&delay,NULL);
     }
     return atomic_load_explicit(done,memory_order_acquire);
-}
-
-typedef struct {
-    pthread_t thread;
-    int running,result;
-    atomic_int done;
-    size_t index;
-    char hostname[NF_DOMAIN_PATTERN_MAX+1u];
-    nf_dns_resolution resolution;
-} discovery_job;
-static void *discover_worker(void *opaque) {
-    discovery_job *job=opaque;
-    nf_dns_resolution resolution;
-    int rc=nf_ps5_local_dns_resolve_until(job->hostname,&resolution,discovery_stopping,NULL);
-    if(rc==0)job->resolution=resolution;
-    job->result=rc;
-    atomic_store_explicit(&job->done,1,memory_order_release);
-    return NULL;
-}
-static int discovery_collect(discovery_job *job,nf_packet_runtime *runtime,nf_domain_list *notfound) {
-    if(!job->running)return 0;
-    if(!atomic_load_explicit(&job->done,memory_order_acquire))return 0;
-    pthread_join(job->thread,NULL);job->running=0;
-    if(!g_running||!nf_policy_custom_eligible(runtime->policy,job->index))return 0;
-    if(job->result!=0) {
-        nf_domain_result added=nf_domain_list_add(notfound,job->hostname);
-        if(added!=NF_DOMAIN_OK&&added!=NF_DOMAIN_DUPLICATE)return -1;
-        if(nf_ps5_save_notfound(runtime->policy->runtime.mode,notfound)!=0)return -1;
-        printf("[nanofirewall] local-discovery=notfound-persisted-no-retry hostname=%s\n",job->hostname);
-        return 0;
-    }
-    nf_dns_resolution *r=&job->resolution;
-    uint32_t retention=r->ttl_seconds;
-    /* Deny retention is for the next launch cache, not a DNS TTL.
-     * Never extend an allowlist observation. */
-    if(runtime->policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&retention<120u)retention=120u;
-    int ok=nf_dynamic_ipset_merge(&runtime->dynamic_ips,job->index,monotonic_ms(),
-                                  retention,r->families,r->addresses,r->count)==NF_DYNAMIC_IP_OK;
-    printf("[nanofirewall] local-discovery=%s hostname=%s addresses=%zu\n",
-           ok?"resolved-next-start":"capacity-error",job->hostname,r->count);
-    return ok;
-}
-static void discovery_start(discovery_job *job,const nf_packet_runtime *runtime,size_t *cursor,const nf_domain_list *notfound) {
-    if(!g_running||job->running)return;
-    const nf_domain_list *names=nf_custom_domains(runtime->policy);
-    if(!names||!names->count)return;
-    uint64_t now=monotonic_ms();
-    /* Walk the selected INI exactly once per session, never wrap the cursor. */
-    while(*cursor<names->count) {
-        size_t index=(*cursor)++;
-        if(!nf_policy_custom_eligible(runtime->policy,index))continue;
-        if(nf_domain_list_match(notfound,names->items[index],NULL))continue;
-        int cached=0;
-        for(size_t i=0;i<runtime->dynamic_ips.count;++i)
-            if(runtime->dynamic_ips.items[i].domain_index==index&&
-               runtime->dynamic_ips.items[i].expires_at_ms>now){cached=1;break;}
-        if(cached)continue;
-        job->index=index;atomic_store(&job->done,0);strcpy(job->hostname,names->items[index]);
-        if(pthread_create(&job->thread,NULL,discover_worker,job)==0)job->running=1;
-        return;
-    }
 }
 
 typedef struct {
@@ -429,15 +366,9 @@ static int run_packet_runtime(
         return 14;
     }
 
-    size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
     uint64_t startup_wall=(uint64_t)time(NULL),startup_mono=monotonic_ms();
-    int custom_ok=!custom_count||
-        nf_ps5_load_custom(policy,startup_wall,startup_mono,&runtime.dynamic_ips)==0;
-    if(policy->domain_database_loaded)
-        printf("[nanofirewall] custom-cache=%s eligible-domains=%zu entries=%zu\n",
-               custom_count?(custom_ok?"loaded":"unavailable"):"disabled-no-custom-domains",
-               custom_count,runtime.dynamic_ips.count);
-    if(policy->domain_database_loaded&&custom_ok){
+    if(policy->domain_database_loaded){
+        puts("[nanofirewall] domain-runtime=IP_ONLY; local DNS/custom hostname discovery disabled");
         nf_cidr *prepared=NULL;size_t prepared_count=0;nf_action prepared_action=NF_ACTION_DENY;
         if(nf_ps5_load_or_prepare_active_table(
                 policy,startup_wall,startup_mono,
@@ -451,25 +382,13 @@ static int run_packet_runtime(
             puts("[nanofirewall] active-table=unavailable; compact in-memory fallback");
         }
     }
-    static discovery_job job;
-    atomic_init(&job.done,0);
-    int worker_ready=custom_count!=0;
-    static nf_domain_list notfound;
-    if(worker_ready&&nf_ps5_load_notfound(policy->runtime.mode,&notfound)!=0){
-        worker_ready=0;
-        puts("[nanofirewall] custom-notfound=unavailable; local discovery disabled");
-    }
-    size_t discovery_cursor=0;
-    uint64_t next_discovery=0;
-    int cache_dirty=0;
-    uint64_t next_cache_save=0;
     uint64_t next_official_prepare=monotonic_ms()+30000u;
     uint64_t next_status=0;
     app->status.heartbeat_ms=2000u;
     static update_job update;
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
-    update.https=(nf_https_context){.major=firmware->major,.minor=firmware->minor,.stop=discovery_stopping};
+    update.https=(nf_https_context){.major=firmware->major,.minor=firmware->minor,.stop=network_worker_stopping};
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     uint64_t next_sample=0;
@@ -537,13 +456,7 @@ static int run_packet_runtime(
             break;
 
         if (result==NF_PACKET_RUNTIME_OK) {
-            /* Only next-start cache state changes here, never active_plan. */
-            nf_dynamic_ipset_expire(&runtime.dynamic_ips,monotonic_ms());
-            if(worker_ready){
-                int collected=discovery_collect(&job,&runtime,&notfound);
-                if(collected>0)cache_dirty=1;
-                if(collected<0){worker_ready=0;puts("[nanofirewall] custom-notfound=save-failed; local discovery disabled");}
-            }
+            /* No DNS-derived runtime policy. ACTIVE IP/rule state remains frozen. */
         }
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
             (void)publish_packet_status(app,result,&runtime,sequence++);
@@ -584,17 +497,6 @@ static int run_packet_runtime(
                 if(nf_ps5_prepare_official_if_changed(policy->runtime.mode)<0)
                     puts("[nanofirewall] official-active=source-check-failed; running policy unchanged");
             }
-            if(cache_dirty && custom_ok && monotonic_ms()>=next_cache_save) {
-                next_cache_save=monotonic_ms()+30000u;
-                if(nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips)==0)
-                    cache_dirty=0;
-            }
-            if(result==NF_PACKET_RUNTIME_OK && !update.running && worker_ready && monotonic_ms()>=next_discovery) {
-                discovery_start(&job,&runtime,&discovery_cursor,&notfound);
-                const nf_domain_list *names=nf_custom_domains(policy);
-                if(names&&discovery_cursor>=names->count&&!job.running)worker_ready=0;
-                next_discovery=monotonic_ms()+30000u;
-            }
         }
         if (result != NF_PACKET_RUNTIME_OK) {
             printf("[nanofirewall] packet-runtime=%s; retaining last kernel state; no full-chain retry; protection unverified\n",nf_packet_runtime_result_name(result));
@@ -605,13 +507,12 @@ static int run_packet_runtime(
     if(backend.log_quota)nf_kernel_trace_poll(&backend.table,UINT64_MAX-2000u);
     nf_kernel_trace_stop();
     atomic_store_explicit(&worker_stop,1,memory_order_release);
-    puts("[nanofirewall] shutdown: stopping network workers");
+    puts("[nanofirewall] shutdown: stopping update worker");
     /* Native getaddrinfo has no controllable deadline in the pinned SDK.
      * Never join an unfinished worker, cancel native code, or free its state.
      * A stalled worker is an abnormal exit: retain the kernel state and let
      * process termination reclaim the worker and its resources. */
-    if((job.running&&!wait_worker_done(&job.done)) ||
-       (update.running&&!wait_worker_done(&update.done))) {
+    if(update.running&&!wait_worker_done(&update.done)) {
         puts("[nanofirewall] shutdown: worker deadline exceeded; retaining kernel rules/hooks; protection UNKNOWN");
         nf_ps5_status_remove(&app->status);
         nf_ipfw_backend_ps5_close(&backend);
@@ -621,12 +522,7 @@ static int run_packet_runtime(
     }
     if(update.running)pthread_join(update.thread,NULL);
     free(update.bytes);
-    if(job.running)pthread_join(job.thread,NULL);
-    /* Flush collected next-start evidence; shutdown only restores IPFW. */
-    if(cache_dirty&&custom_ok&&result==NF_PACKET_RUNTIME_OK)
-        (void)nf_ps5_save_custom(policy,(uint64_t)time(NULL),monotonic_ms(),&runtime.dynamic_ips);
-    nf_domain_list_free(&notfound);
-    puts("[nanofirewall] shutdown: network workers drained");
+    puts("[nanofirewall] shutdown: update worker drained");
     int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
     /* Fault exit must not intentionally reopen the network. Preserve the
      * last kernel state; it is not necessarily protective. A clean requested
