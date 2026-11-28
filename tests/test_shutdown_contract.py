@@ -8,15 +8,15 @@ class ShutdownContract(unittest.TestCase):
         s=(ROOT/"src/runtime_main.c").read_text()
         main=s.split("int main(void) {",1)[1]
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
-        self.assertIn("if(!g_running||job->running)return;",s)
-        self.assertIn("if(g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded)",s)
+        self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
+        self.assertNotIn("discovery_start(",s)
 
-    def test_stalled_worker_does_not_join_or_restore(self):
+    def test_stalled_update_worker_does_not_join_or_restore(self):
         s=(ROOT/"src/runtime_main.c").read_text()
         stop=s.index("atomic_store_explicit(&worker_stop,1")
-        deadline=s.index("if((job.running&&!wait_worker_done",stop)
+        deadline=s.index("if(update.running&&!wait_worker_done(&update.done))",stop)
         exit_at=s.index("_exit(NF_EXIT_WORKER_STALLED)",deadline)
-        join=s.index("pthread_join",exit_at)
+        join=s.index("if(update.running)pthread_join(update.thread,NULL)",exit_at)
         restore=s.index("nf_ipfw_backend_ps5_deactivate(&backend)",join)
         self.assertLess(stop,deadline)
         self.assertLess(exit_at,join)
@@ -25,8 +25,7 @@ class ShutdownContract(unittest.TestCase):
         self.assertNotIn("pthread_cancel",s)
         self.assertIn("NF_STOP_WORKER_WAIT_MS 500u",s)
 
-    def test_fallback_socket_is_nonblocking(self):
-        s=(ROOT/"src/local_dns_fallback_ps5.c").read_text()
-        self.assertIn("flags|O_NONBLOCK",s)
-        self.assertIn("poll(&p,1,100)",s)
-        self.assertIn("stop&&stop(ctx)",s)
+    def test_dns_fallback_is_not_linked_into_resident(self):
+        mk=(ROOT/"Makefile").read_text().split("RUNTIME_SOURCES :=",1)[1].split("\n\n",1)[0]
+        self.assertNotIn("local_dns_fallback_ps5.c",mk)
+        self.assertNotIn("local_dns_ps5.c",mk)
