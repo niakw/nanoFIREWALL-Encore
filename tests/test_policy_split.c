@@ -10,7 +10,7 @@ static nf_policy_file_result parse(const char *g,const char *l,nf_firewall_polic
 static char *read_file(const char *path,size_t *size) {
     FILE *f=fopen(path,"rb"); assert(f);
     assert(fseek(f,0,SEEK_END)==0); long n=ftell(f);
-    assert(n>0 && n<=NF_CONFIG_MAX_BYTES); rewind(f);
+    assert(n>0 && n<=NF_DOMAIN_IP_DB_MAX_BYTES); rewind(f);
     char *s=malloc((size_t)n); assert(s);
     assert(fread(s,1,(size_t)n,f)==(size_t)n); fclose(f);
     *size=(size_t)n; return s;
@@ -110,6 +110,26 @@ static void compact_only_selected_exact_union(void) {
     assert(p.base_cidrs[2].prefix_length==128);
     nf_firewall_policy_free(&p);
 }
+static void commented_cidrs_match_deleted_cidrs(void) {
+    const char *globals[]={
+        "[firewall]\nmode=allow_internet_except\n",
+        "[firewall]\nmode=block_internet_except\ntrusted_interface=eth0\n"};
+    const char *active[]={
+        "[denylist]\ndomain=example.com\ncidr=8.8.8.8/32\n",
+        "[allowlist]\ndomain=example.com\ncidr=9.9.9.9/32\n"};
+    const char *commented[]={
+        "[denylist]\ndomain=example.com\n# cidr=8.8.8.8/32\n",
+        "[allowlist]\ndomain=example.com\n;cidr=9.9.9.9/32\n"};
+    for(size_t i=0;i<2;++i){
+        nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);
+        assert(parse(globals[i],active[i],&a)==NF_POLICY_FILE_OK);
+        assert(parse(globals[i],commented[i],&b)==NF_POLICY_FILE_OK);
+        assert(a.filters.rule_count==2);
+        assert(b.filters.rule_count==0);
+        assert(a.filters.rules[0].action==(i?NF_ACTION_ALLOW:NF_ACTION_DENY));
+        nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);
+    }
+}
 static void commented_domains_match_deleted_domains(void) {
     const char *globals[]={
         "[firewall]\nmode=allow_internet_except\n",
@@ -137,6 +157,7 @@ static void commented_domains_match_deleted_domains(void) {
     }
 }
 int main(int argc,char **argv) {
+    commented_cidrs_match_deleted_cidrs();
     commented_domains_match_deleted_domains();
     compact_only_selected_exact_union();
     removed_official_domain_stays_excluded();
