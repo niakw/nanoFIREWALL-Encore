@@ -125,7 +125,9 @@ static int global_enabled(void){
 }
 static int tx_snapshot(void *opaque, nf_ipfw_tx_snapshot *snapshot) {
     nf_ipfw_backend_ps5 *backend = opaque;
-    if (!backend || !snapshot || !global_enabled())
+    /* Keep read-only snapshots available for restoration even if the
+     * global enable changes unexpectedly. Active verification checks it. */
+    if (!backend || !snapshot)
         return -1;
 
     dump_owner owner;
