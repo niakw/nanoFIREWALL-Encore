@@ -191,7 +191,8 @@ void nf_packet_runtime_fini(nf_packet_runtime *runtime) {
 
 int nf_packet_runtime_adopt_prepared_table(
     nf_packet_runtime *runtime,nf_cidr **entries,size_t count,nf_action action) {
-    if(!runtime||!entries||runtime->started||runtime->prepared_table_ready||
+    if(!runtime||!entries||(count?*entries==NULL:*entries!=NULL)||
+       runtime->started||runtime->prepared_table_ready||
        !runtime->policy||!runtime->policy->domain_database_loaded||
        (runtime->policy->runtime.mode!=NF_MODE_BLOCK_INTERNET_EXCEPT&&
         runtime->policy->runtime.mode!=NF_MODE_ALLOW_INTERNET_EXCEPT)||
