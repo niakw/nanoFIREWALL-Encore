@@ -226,7 +226,7 @@ static int remove4(nf_route_containment_ps5 *c){
     if(!before.defaults)return 0;
     uint32_t gateway=0xa5a5a5a5u;
     if(!c->initial4||before.route_ifindex!=c->route_ifindex4||
-       !c->get4||gateway==c->gateway4)return -1;
+       !c->get4)return -1;
     int get_raw=c->get4(&gateway);
     if(gateway!=c->gateway4){
         nf_log_printf("[nanofirewall] route-containment delete family=IPv4 refused=route-identity-changed getter-raw=0x%08x\n",(unsigned)get_raw);
