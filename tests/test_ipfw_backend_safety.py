@@ -37,6 +37,15 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("TABLE_DENY_OBSERVED",runtime)
         self.assertIn("DEFAULT_ALLOW_OBSERVED",runtime)
         self.assertIn("NO_RULE_TRAFFIC_OBSERVED",runtime)
+        self.assertIn("generated-default-and-table=ANY_INTERFACE",runtime)
+        self.assertIn("actual-packet-interception=NOT_PROVEN",runtime)
+        wire=(ROOT/"src"/"ipfw_table_wire_ps5.c").read_text()
+        generated=wire.split("int nf_ipfw_table_lookup_direction_wire_log(",1)[1].split("int nf_ipfw_table_lookup_direction_wire(",1)[0]
+        for predicate in ("O_VIA", "O_RECV", "O_XMIT", "O_IPME", "O_IP_DST_ME", "O_IP_SRC_ME"):
+            self.assertNotIn(predicate,generated)
+        plan=(ROOT/"src"/"ipfw_plan.c").read_text()
+        default_section=plan.split("static nf_ipfw_plan_result compile_default(",1)[1].split("nf_ipfw_plan_result nf_ipfw_plan_build(",1)[0]
+        self.assertNotIn("NF_IPFW_OP_INTERFACE",default_section)
         self.assertIn("page-request=NOT_OBSERVED global-hook-coverage=NOT_PROVEN",runtime)
         self.assertIn("global_hook_coverage=NOT_PROVEN",runtime)
         self.assertIn("Counter silence alone does not prove",runtime)
