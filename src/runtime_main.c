@@ -864,6 +864,20 @@ static int run_packet_runtime(
                         nf_log_puts("[nanofirewall] selective-route-fallback=UNAVAILABLE");
                     }
                 }
+                if(probe_result!=0&&!selective_route_active&&
+                   !selective_routes.active&&!selective_routes.compromised){
+                    if(selective_route_open){
+                        (void)nf_selective_route_ps5_close(&selective_routes);
+                        selective_route_open=0;
+                    }
+                    nf_log_puts("[nanofirewall] selective-enforcement=NOT_ACTIVE; restoring startup state");
+                    int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
+                    nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
+                    nf_kernel_trace_stop();
+                    nf_packet_runtime_fini(&runtime);
+                    nf_ipfw_backend_ps5_close(&backend);
+                    return hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED?15:16;
+                }
                 /* Rebase qualification deltas after the deliberate two-packet probe. */
                 (void)qualification_counter_sample(&backend,&qualification_counters);
             }
