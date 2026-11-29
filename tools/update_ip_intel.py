@@ -313,6 +313,28 @@ def deny_extra_hosts(profile, exact, configured, missing):
     candidates = set(configured) | {"www."+name for name in missing if not name.startswith("www.")}
     return sorted(name for name in candidates if name not in exact and "*" not in name and any(fnmatch.fnmatchcase(name,m) for m in masks))
 
+def publisher_discovery_masks(profile, groups, now):
+    """Choose one active wildcard per publisher group per week.
+
+    This keeps every publisher represented without flooding one public CT
+    service with every selector in one run. Selectors rotate within a group.
+    """
+    active=sorted({line.split("=",1)[1].strip().lower()
+                   for line in profile.splitlines()
+                   if line.startswith("domain=") and "*" in line})
+    active_set=set(active)
+    week=int(now.timestamp())//(7*86400)
+    selected=[]
+    for group in groups:
+        candidates=sorted({str(s).lower() for s in group.get("selectors",[])
+                           if "*" in str(s) and str(s).lower() in active_set})
+        if not candidates:
+            continue
+        chosen=candidates[week%len(candidates)]
+        if chosen not in selected:
+            selected.append(chosen)
+    return selected
+
 def publisher_asn_candidates(dns_results, groups, configured_sources, budget=48, per_group=4):
     """Evidence-only RIPE origin candidates for groups without a configured dedicated ASN."""
     import fnmatch
@@ -547,14 +569,7 @@ def main() -> None:
         discovery_path = generated / "wildcard-discovery.json"
         prior = json.loads(discovery_path.read_text()) if discovery_path.exists() else {}
         discovery_cfg=dict(dns_cfg["passive_discovery"])
-        publisher_masks=[]
-        active_masks={line.split("=",1)[1].strip().lower() for line in profile.splitlines()
-                      if line.startswith("domain=") and "*" in line}
-        for group in cfg.get("publisher_groups",[]):
-            for selector in group.get("selectors",[]):
-                selector=str(selector).lower()
-                if "*" in selector and selector in active_masks and selector not in publisher_masks:
-                    publisher_masks.append(selector)
+        publisher_masks=publisher_discovery_masks(profile,cfg.get("publisher_groups",[]),now_dt)
         discovery_cfg["secondary_priority_masks"]=publisher_masks
         selected, discovery_report = discover(profile, set(domains)|extras, prior, discovery_cfg, now_dt)
         extras.update(selected)

@@ -115,3 +115,8 @@ NFT1 hashes the complete NFA1 prepared source. Because NFA1 capacity is intentio
 ### Certificate-discovery backpressure
 
 Certificate Transparency discovery is deliberately source-limited. crt.sh queries run with at most two workers and a bounded two-attempt retry with incremental backoff. The weekly mask schedule is 3 critical masks plus 12 rotating publisher masks and 9 rotating general masks, rather than issuing the entire publisher catalogue in one burst. The 768-name DNS admission budget remains independent and continues draining the persistent historical candidate inventory. Source errors are recorded per mask with attempt counts and never erase prior evidence.
+
+
+### CT query pacing by publisher
+
+Certificate-transparency discovery no longer tries to query dozens of wildcard selectors for the same public service in one burst. Each configured publisher contributes one active wildcard selector per weekly run, rotating deterministically across that publisher's selectors. A smaller general wildcard rotation runs beside the always-on critical masks. The DNS-validation budget remains 768 candidates, so previously discovered backlog continues to drain quickly, while CT query concurrency is reduced to avoid turning higher query volume into HTTP 429/timeouts. Failed CT queries remain evidence-only failures and never alter enforcement.

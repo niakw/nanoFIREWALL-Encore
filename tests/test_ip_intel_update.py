@@ -83,9 +83,23 @@ domain=api.playstation.com
         cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
         d=cfg["dns_observation"]["passive_discovery"]
         self.assertGreaterEqual(d["new_dns_budget"],768)
-        self.assertGreaterEqual(d["rotating_queries"],48)
-        self.assertGreaterEqual(d["secondary_rotating_queries"],48)
+        self.assertGreaterEqual(d["rotating_queries"],12)
+        self.assertGreaterEqual(d["secondary_rotating_queries"],10)
+        self.assertLessEqual(d["crt_workers"],2)
         self.assertGreaterEqual(len(cfg.get("publisher_groups",[])),10)
+
+
+    def test_publisher_ct_masks_cover_each_group_without_query_flood(self):
+        from datetime import datetime,timezone
+        profile="[denylist]\n"+            "domain=*.a.test\n"+            "domain=*.a2.test\n"+            "domain=*.b.test\n"
+        groups=[
+          {"id":"a","selectors":["*.a.test","*.a2.test"]},
+          {"id":"b","selectors":["*.b.test"]},
+        ]
+        got=intel.publisher_discovery_masks(profile,groups,datetime(2026,11,29,tzinfo=timezone.utc))
+        self.assertEqual(len(got),2)
+        self.assertIn("*.b.test",got)
+        self.assertEqual(len(set(got)),2)
 
     def test_configured_consensus_evidence_ceiling_tracks_bounded_table_scale(self):
         import json,re

@@ -300,10 +300,10 @@
         "*sony*",
         "*nintendo*"
       ],
-      "rotating_queries": 9,
+      "rotating_queries": 12,
       "new_dns_budget": 768,
       "crt_workers": 2,
-      "secondary_rotating_queries": 12,
+      "secondary_rotating_queries": 15,
       "critical_dns_budget": 256,
       "publisher_dns_budget": 320,
       "crt_attempts": 2,
