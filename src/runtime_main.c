@@ -1048,7 +1048,7 @@ int main(void) {
            runtime_mode_name(policy.runtime.mode),ipfw_ready,
            policy.runtime.mode==NF_MODE_OBSERVE?"observe":
            (policy.runtime.mode==NF_MODE_NO_INTERNET&&!ipfw_ready&&
-            !nf_ipfw_allows_manual_resident(firmware.major,firmware.minor))?"route":"ipfw");
+            !nf_ipfw_allows_manual_resident())?"route":"ipfw");
     if (!g_running) {
         puts("[nanofirewall] shutdown: startup cancelled before runtime admission");
         exit_code = 0;
@@ -1060,7 +1060,7 @@ int main(void) {
          * isolation remains an allowed fallback only for this total-WAN-deny
          * profile.
          */
-        if (ipfw_ready || nf_ipfw_allows_manual_resident(firmware.major,firmware.minor))
+        if (ipfw_ready || nf_ipfw_allows_manual_resident())
             exit_code = run_packet_runtime(&app, &policy, &firmware);
         else
             exit_code = run_route_runtime(&app, &policy, &firmware);
