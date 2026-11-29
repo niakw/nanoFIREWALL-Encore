@@ -65,8 +65,7 @@ already present in the prepared table. This is evidence-only and never adds,
 resolves or persists an address.
 
 The bounded XFIND self-test is repeated during startup while the global hooks
-are already enabled but the candidate policy remains isolated in the disabled
-staging set. A failed native lookup aborts the policy swap even if XADD and
+are still disabled. A failed native lookup aborts activation even if XADD and
 XLIST succeeded. This distinguishes "entry can be listed" from
 "addr:radix can actually find the key" without local DNS resolution, packet
 capture or live rule mutation.
