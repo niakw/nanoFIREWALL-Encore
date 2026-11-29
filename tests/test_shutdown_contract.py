@@ -41,7 +41,7 @@ class ShutdownContract(unittest.TestCase):
 
     def test_debug_target_probe_uses_only_bounded_dns(self):
         s=(ROOT/"src/runtime_main.c").read_text()
-        probe=s.split("static int diagnostic_target_coverage(",1)[1].split("static void diagnostic_outbound_probe(",1)[0]
+        probe=s.split("static int diagnostic_target_coverage(",1)[1].split("typedef struct {\n    uint64_t shadow_packets;",1)[0]
         self.assertIn("nf_ps5_local_dns_fallback_all",probe)
         self.assertNotIn("getaddrinfo",probe)
         self.assertIn("TARGET_COVERAGE_SUMMARY",probe)
