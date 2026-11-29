@@ -678,6 +678,7 @@ static int run_packet_runtime(
                 if(policy->runtime.mode==NF_MODE_NO_INTERNET){
                     if(nf_route_containment_ps5_open(&route_guard)!=0){
                         puts("[nanofirewall] ERROR route-containment=open-failed; no_internet requires IPFW+route containment");
+                        puts("[nanofirewall] no_internet=NOT_ACTIVE reason=NO_VERIFIED_ROUTE_GUARD; default routes may still provide WAN access");
                         puts("[nanofirewall] route-containment diagnostic=READ_ONLY startup admission failure details follow");
                         nf_ps5_probe_snapshot_readonly(&app->snapshot);
                         int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
@@ -690,6 +691,7 @@ static int run_packet_runtime(
                     route_guard_open=1;
                     if(nf_route_containment_ps5_enforce(&route_guard)!=0){
                         puts("[nanofirewall] ERROR route-containment=enforce-failed; checking recovery before any IPFW teardown");
+                        puts("[nanofirewall] no_internet=NOT_ACTIVE reason=NO_VERIFIED_ROUTE_CONTAINMENT; WAN BLOCKING NOT GUARANTEED");
                         /*
                          * Enforce already attempted an exact route rollback.
                          * A failed or ambiguous restoration must NEVER disable
@@ -884,6 +886,13 @@ static int run_packet_runtime(
     free(update.bytes);
     puts("[nanofirewall] shutdown: update worker drained");
     int exit_code = result==NF_PACKET_RUNTIME_OK?0:15;
+    if(route_guard_open&&route_guard.compromised){
+        puts("[nanofirewall] shutdown=COMPROMISED recovery=NOT_PROVEN; refusing native route restoration and IPFW disable; console reboot/network reset required");
+        (void)nf_route_containment_ps5_close(&route_guard);
+        nf_packet_runtime_fini(&runtime);
+        nf_ipfw_backend_ps5_close(&backend);
+        return 16;
+    }
     /* Fault exit must not intentionally reopen the network. Preserve the
      * last kernel state; it is not necessarily protective. A clean requested
      * stop still restores the original state. */
