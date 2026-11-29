@@ -47,6 +47,7 @@ void nf_ipfw_probe_readonly(void);
 
 typedef struct {
     nf_ps5_snapshot_source snapshot;
+    uint64_t inventory_signature;
     nf_ps5_status_context status;
     int last_snapshot_result;
     unsigned snapshot_reported;
@@ -640,6 +641,7 @@ static int run_packet_runtime(
         if(shadow_rc!=0)qualification_shadow_count=0;
     }
     uint64_t next_official_prepare=monotonic_ms()+30000u;
+    uint64_t next_topology_poll=monotonic_ms()+5000u;
     uint64_t next_status=0;
     app->status.heartbeat_ms=2000u;
     static update_job update;
@@ -786,6 +788,19 @@ static int run_packet_runtime(
                 puts("[nanofirewall] route-containment=LOST; retaining fail-closed state; reboot/network reset may be required");
                 result=NF_PACKET_RUNTIME_COMPROMISED;
             }
+        }
+        /*
+         * Every active mode continues to observe the current interfaces,
+         * IPv4/IPv6 addresses and routes. Rules are not rewritten here:
+         * the native packet policy is global, while no_internet's route
+         * guard alone performs separately verified default deletions.
+         */
+        if(result==NF_PACKET_RUNTIME_OK&&monotonic_ms()>=next_topology_poll){
+            int inventory_rc=nf_ps5_network_inventory_poll(
+                &app->snapshot,&app->inventory_signature);
+            if(inventory_rc<0)
+                nf_log_puts("[nanofirewall] WARNING topology-rescan=FAILED active-rules=UNCHANGED");
+            next_topology_poll=monotonic_ms()+5000u;
         }
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
             (void)publish_packet_status(app,result,&runtime,sequence++);
@@ -1127,6 +1142,18 @@ int main(void) {
     memset(&app, 0, sizeof(app));
     nf_ps5_snapshot_source_init(
         &app.snapshot, &policy.runtime);
+    /* Common topology preflight runs before the first IPFW, routing or
+     * other network mutation for all five modes. Read-only observation
+     * keeps working even if its full census is unavailable. */
+    int inventory_rc=nf_ps5_network_inventory_startup(
+        &app.snapshot,&app.inventory_signature);
+    if(inventory_rc!=0&&policy.runtime.mode!=NF_MODE_OBSERVE){
+        puts("[nanofirewall] ERROR stage=network-inventory reason=incomplete-snapshot filter=NOT_ACTIVE no-route-mutation exit=19");
+        nf_firewall_policy_free(&policy);
+        nf_log_close();
+        nf_ps5_lock_release(&lock_fd);
+        return 19;
+    }
     if(policy.runtime.mode==NF_MODE_OBSERVE)nf_ps5_probe_snapshot_readonly(&app.snapshot);
     if (nf_ps5_status_init(
             &app.status, NF_PS5_STATUS_PATH,
