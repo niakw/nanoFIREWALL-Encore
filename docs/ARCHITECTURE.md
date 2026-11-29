@@ -84,3 +84,7 @@ The weekly pipeline samples a bounded set of DNS-observed addresses for publishe
 ### Discovery capacity policy
 
 Raw intelligence and enforcement capacity are intentionally separate. The weekly discovery budget is 768 concrete DNS candidates plus exact configured names; certificate-mask rotation covers 48 general masks and a separate publisher-priority tier per run. The raw evidence file may grow to 1 MiB, but the PS5 never installs that file directly as packet rules. Selector projection, deduplication and CIDR compaction must still fit the independent 8,192-entry active-table ceiling, and NFA1/NFT1 prepared snapshots keep their smaller bounded format. A refresh that exceeds the effective-table ceiling fails before publication.
+
+### Single raw-database capacity contract
+
+Packaging no longer carries a private copy of the raw IP database byte ceiling. The package builder imports the same `runtime_db_byte_ceiling()` value derived from `NF_DOMAIN_IP_DB_MAX_BYTES` that generation and resident validation use. Changing the bounded evidence capacity therefore cannot silently make CI-generated databases unpackageable while the runtime accepts them.

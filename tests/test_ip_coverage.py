@@ -93,3 +93,8 @@ class CoverageTests(unittest.TestCase):
     def test_published_bytes_match_builder(self):
         for name,data in build().items():
             self.assertEqual((ROOT/"intel/generated"/name).read_bytes(),data)
+
+    def test_packager_does_not_duplicate_database_ceiling(self):
+        source=(ROOT/"tools"/"package_firewall.py").read_text()
+        self.assertIn("runtime_db_byte_ceiling",source)
+        self.assertNotIn("MAX_DB = 512 * 1024",source)

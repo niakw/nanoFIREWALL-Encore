@@ -88,3 +88,8 @@ class FirewallPackageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_packager_uses_runtime_database_ceiling(self):
+        source=(ROOT/"tools"/"package_firewall.py").read_text()
+        self.assertIn("runtime_db_byte_ceiling",source)
+        self.assertNotIn("MAX_DB = 512 * 1024",source)
