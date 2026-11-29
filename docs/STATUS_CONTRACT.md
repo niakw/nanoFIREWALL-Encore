@@ -168,7 +168,7 @@ With debug enabled in allow-internet-except, the resident performs two bounded r
 
 ## 2026-11-29 PS5 13.60 packet-direction correction
 
-The 097c628 hardware run loaded 7,532 CIDRs and found 54.215.187.13 in the native table, but a local UDP probe to that exact address did not increment the OUT lookup rule. The table rules therefore no longer depend on O_IN/F_NOT and the hook's outgoing-interface pointer. The remote-destination lookup now requires NOT O_IP_DST_ME before O_IP_DST_LOOKUP; the remote-source lookup requires NOT O_IP_SRC_ME before O_IP_SRC_LOOKUP. FreeBSD 11.4 applies these ME predicates to both IPv4 and IPv6 local addresses. XFIND ENOENT is classified as a normal MISS rather than a backend ERROR.
+The 097c628 hardware run loaded 7,532 CIDRs and found 54.215.187.13 in the native table, but a local UDP probe to that exact address did not increment the OUT lookup rule. The first correction removed O_IN/F_NOT and the hook's outgoing-interface dependency. The 1c679b9 hardware run then proved owned IPFW traversal while the matched target still fell through to default ALLOW. The table rules therefore also remove O_IP_DST_ME/O_IP_SRC_ME preconditions: outbound policy is a direct O_IP_DST_LOOKUP and inbound policy is a direct O_IP_SRC_LOOKUP. The table contains public CIDRs, so local/private endpoints are naturally absent and do not require a separate ME predicate. XFIND ENOENT remains a normal MISS rather than a backend ERROR.
 
 
 ## Startup critical CDN freshness
