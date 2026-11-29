@@ -98,3 +98,13 @@ class CoverageTests(unittest.TestCase):
         source=(ROOT/"tools"/"package_firewall.py").read_text()
         self.assertIn("runtime_db_byte_ceiling",source)
         self.assertNotIn("MAX_DB = 512 * 1024",source)
+
+    def test_active_base_capacity_is_independent_from_ini_capacity(self):
+        active=(ROOT/"src"/"active_base.h").read_text()
+        self.assertIn("NF_CIDR_TABLE_MAX_ENTRIES * 18u",active)
+        self.assertIn("NF_DOMAIN_MAX_ENTRIES * (NF_DOMAIN_PATTERN_MAX + 1u)",active)
+        self.assertNotIn("#define NF_ACTIVE_BASE_MAX NF_CONFIG_MAX_BYTES",active)
+        io=(ROOT/"src"/"ps5_runtime_io.c").read_text()
+        self.assertIn("read_active_base_bytes_status",io)
+        pack=(ROOT/"tools"/"package_firewall.py").read_text()
+        self.assertNotIn('len(data)>MAX_INI',pack)

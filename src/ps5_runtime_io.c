@@ -124,6 +124,12 @@ static int read_bytes_status_limit(const char *path,char **out,size_t *length,si
 static int read_policy_bytes_status(const char *path,char **out,size_t *length) {
     return read_bytes_status_limit(path,out,length,NF_CONFIG_MAX_BYTES);
 }
+static int read_active_base_bytes_status(const char *path,char **out,size_t *length) {
+    return read_bytes_status_limit(path,out,length,NF_ACTIVE_BASE_MAX);
+}
+static int read_active_base_bytes(const char *path,char **out,size_t *length) {
+    return read_active_base_bytes_status(path,out,length)==NF_READ_BYTES_OK?0:-1;
+}
 static int read_database_bytes_status(const char *path,char **out,size_t *length) {
     return read_bytes_status_limit(path,out,length,NF_DOMAIN_IP_DB_MAX_BYTES);
 }
@@ -151,7 +157,7 @@ static const char *official_active_path(nf_mode mode) {
 static int save_official_active(const char *path,const char *data,size_t size){
     if(!path||!data||!size||size>NF_ACTIVE_BASE_MAX||runtime_dir_is_safe()!=0)return -1;
     char *old=NULL;size_t old_size=0;
-    int existing=read_policy_bytes_status(path,&old,&old_size);
+    int existing=read_active_base_bytes_status(path,&old,&old_size);
     if(existing==NF_READ_BYTES_ERROR)return -1;
     if(existing==NF_READ_BYTES_OK){
         int same=old_size==size&&!memcmp(old,data,size);free(old);
@@ -172,7 +178,7 @@ static int load_or_prepare_official(nf_firewall_policy *p,const char *list,size_
     const char *path=official_active_path(p->runtime.mode);
     if(!path)return -1;
     char *prepared=NULL;size_t n=0;
-    if(read_policy_bytes(path,&prepared,&n)==0&&nf_active_base_decode(p,list,ln,db,dn,prepared,n)==0){
+    if(read_active_base_bytes(path,&prepared,&n)==0&&nf_active_base_decode(p,list,ln,db,dn,prepared,n)==0){
         free(prepared);
         nf_log_printf("[nanofirewall] official-active=HIT entries=%zu; no matching or compaction\n",p->base_cidr_count);
         return 0;
@@ -325,7 +331,7 @@ int nf_ps5_load_or_prepare_active_table(
     size_t official_size=0,custom_size=0,ready_size=0;
     int custom_present=0,rc=-1;
     if(!official_path||!active_path||
-       read_policy_bytes_status(official_path,&official,&official_size)!=NF_READ_BYTES_OK)
+       read_active_base_bytes_status(official_path,&official,&official_size)!=NF_READ_BYTES_OK)
         goto done;
     if(read_custom_source(p,&custom_bytes,&custom_size,&custom_present)!=0)goto done;
 
@@ -385,7 +391,7 @@ int nf_ps5_prepare_official_if_changed(nf_mode mode){
     if(k<0||(size_t)k>=sizeof(path))return -1;
     char *list=NULL,*db=NULL,*ready=NULL;size_t ln=0,dn=0,rn=0;int rc=-1;
     if(read_policy_bytes(path,&list,&ln)||read_database_bytes(base,&db,&dn))goto done;
-    if(!read_policy_bytes(active,&ready,&rn)&&nf_active_base_matches(mode,list,ln,db,dn,ready,rn)){rc=0;goto done;}
+    if(!read_active_base_bytes(active,&ready,&rn)&&nf_active_base_matches(mode,list,ln,db,dn,ready,rn)){rc=0;goto done;}
     /* List-only preparation is independent of actual LAN/interface identity.
      * The full runtime policy is parsed at launch; this is only its DB suffix. */
     const char *g=mode==NF_MODE_ALLOW_INTERNET_EXCEPT?"[firewall]\nmode=allow_internet_except\n":

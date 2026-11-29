@@ -79,8 +79,10 @@ def prepare_official_active(files):
                             str(prepared), str(final)], check=True)
             data = prepared.read_bytes()
             final_data = final.read_bytes()
-            if not data.startswith(b"NFA1") or len(data)>MAX_INI:
+            if not data.startswith(b"NFA1"):
                 raise ValueError("invalid prepared official snapshot")
+            # prepare-active is compiled from the same active_base.h and
+            # enforces NF_ACTIVE_BASE_MAX. NFA1 may legitimately exceed an INI.
             if not final_data.startswith(b"NFT1") or len(final_data)>MAX_INI:
                 raise ValueError("invalid prepared final snapshot")
             files["data/nanofirewall/"+mode+"-official-active.db"] = data

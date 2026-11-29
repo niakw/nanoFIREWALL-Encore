@@ -18,6 +18,35 @@ static void sha_vectors(void){
     sha256_update(&ctx,(const BYTE *)"bc",2);sha256_final(&ctx,digest);
     assert(!memcmp(expected,digest,32));
 }
+static void prepared_base_can_exceed_ini_ceiling(void){
+    const size_t wanted=NF_DOMAIN_MAX_ENTRIES;
+    const size_t cap=NF_DOMAIN_IP_DB_MAX_BYTES;
+    char *large=malloc(cap);assert(large);
+    size_t used=(size_t)snprintf(large,cap,"# nanoFirewall domain-ip v1\n");
+    for(size_t i=0;i<wanted;++i){
+        unsigned v=(unsigned)(i*2u);
+        char name[128];
+        int nn=snprintf(name,sizeof(name),
+            "host%04zu-abcdefghijklmnopqrstuvwxyz0123456789abcdefghijkl.example.net",i);
+        assert(nn>0&&(size_t)nn<sizeof(name));
+        int n=snprintf(large+used,cap-used,"dns\t%s\t11.%u.%u.%u/32\n",name,
+                       (v>>16)&255u,(v>>8)&255u,v&255u);
+        assert(n>0&&(size_t)n<cap-used);used+=(size_t)n;
+    }
+    const char gl[]="[firewall]\nmode=allow_internet_except\n";
+    const char li[]="[denylist]\ndomain=*.example.net\n";
+    nf_firewall_policy p,q;nf_firewall_policy_init(&p);nf_firewall_policy_init(&q);
+    assert(nf_policy_parse_split(gl,strlen(gl),li,strlen(li),&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,large,used)==0);
+    assert(p.base_dns_names.count==wanted);
+    char *prepared=NULL;size_t prepared_n=0;
+    assert(nf_active_base_encode(&p,li,strlen(li),large,used,&prepared,&prepared_n)==0);
+    assert(prepared_n>NF_CONFIG_MAX_BYTES&&prepared_n<=NF_ACTIVE_BASE_MAX);
+    assert(nf_policy_parse_split(gl,strlen(gl),li,strlen(li),&q)==NF_POLICY_FILE_OK);
+    assert(nf_active_base_decode(&q,li,strlen(li),large,used,prepared,prepared_n)==0);
+    assert(q.base_dns_names.count==wanted);
+    free(prepared);free(large);nf_firewall_policy_free(&p);nf_firewall_policy_free(&q);
+}
 static void compact_base_can_exceed_rule_ceiling(void){
     const size_t wanted=NF_RULE_MAX_ENTRIES+257u;
     size_t cap=NF_CONFIG_MAX_BYTES;char *large=malloc(cap);assert(large);
@@ -42,6 +71,7 @@ static void compact_base_can_exceed_rule_ceiling(void){
     free(prepared);free(large);nf_firewall_policy_free(&p);nf_firewall_policy_free(&q);
 }
 int main(void){
+    prepared_base_can_exceed_ini_ceiling();
     compact_base_can_exceed_rule_ceiling();
     sha_vectors();
     nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);

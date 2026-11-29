@@ -92,3 +92,7 @@ Packaging no longer carries a private copy of the raw IP database byte ceiling. 
 ### Discovery scheduling tiers
 
 The DNS-admission budget is not a single FIFO anymore. Each weekly run reserves bounded capacity for critical console-service masks, then publisher-group masks, then the general wildcard backlog. Unused capacity is redistributed, so the total budget is still fully usable. This prevents a large Sony/Nintendo certificate inventory or an alphabetical backlog from starving other configured publishers while preserving deterministic, bounded collection.
+
+### Prepared-base capacity
+
+NFA1 has an independent compile-time bound derived from the 8,192-CIDR table ceiling plus the 4,096 exact-name inventory and 253-byte domain bound. It is no longer constrained by the unrelated 256 KiB user-INI limit. Resident reads and atomic replacement use this NFA1-specific bound. NFT1 remains a compact CIDR-only artifact and keeps its smaller bound. Exact-name ownership metadata is therefore retained even as off-console intelligence grows.
