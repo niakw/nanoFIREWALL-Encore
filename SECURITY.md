@@ -2,6 +2,16 @@
 
 nanoFirewall-Encore contains an offline-tested **rule-driven packet-firewall architecture** plus a narrower independent route-isolation fallback. The primary selective backend targets the PS5's FreeBSD-derived IPFW control plane through bounded, qualification-gated requests; the route backend uses Sony default-route APIs for the NO-INTERNET fallback. It is **not yet a hardware-qualified firewall release**. Both checked-in firmware-13.60 production profiles are deliberately locked.
 
+## Manual console evidence and outstanding limits (2026-11-29)
+
+The manually installed firmware-13.60 runtime candidate has demonstrated two narrow outcomes: `no_internet` prevented a PlayStation page from loading with default routes removed, and `allow_internet_except` prevented the page from loading while default routes remained. Counter snapshots from the latter have not yet attributed the effect to a particular native IPFW DENY rule. No independent external packet capture or continuous no-leak proof exists. `block_internet_except` has not been tested on console; it must not be marked qualified by analogy.
+
+The shared `PF_ROUTE` + `getifaddrs` inventory covers visible IPv4/IPv6 interfaces, including inactive Ethernet/Wi-Fi devices. The native `no_internet` guard re-reads the **route owner** before every deletion and accepts newly active interfaces if the exact gateway and route owner agree; it is not hardcoded to `wlan0`. Specific gateway escapes, unknown interface ownership and multiple simultaneous defaults refuse enforcement. Connected and neighbor-cache routes are preserved; classifying those entries is not proof that no external traffic can use them. The IPFW backend still requires packet-effect and bypass qualification on the actual console.
+
+**Recovery during a Wi-Fi/Ethernet switch is not yet hardware-qualified.** A gateway token is captured before a native delete, but an external DHCP/RA change may race the observation. IPv4 default restoration has no explicit interface argument through the native API currently used. Verification failure retains IPFW and requires explicit network recovery. No startup or lifecycle code may interpret a successful setter return code alone as restoration proof.
+
+Production qualification and autoload remain locked. Source/CI testing can exercise contract invariants and reject known unsafe states, but it cannot certify the kernel packet interception path or a leak-free route transition.
+
 ## Security property
 
 After hardware qualification, the primary intended property is:
@@ -35,7 +45,7 @@ A release requires additional lifecycle and external-capture evidence. CI, SDK s
 
 - Unknown/multiple FIBs fail closed.
 - Incomplete IPv4/IPv6 inventory fails closed.
-- Specific gateway routes and untrusted connected routes fail closed.
+- Specific gateway routes fail the manual native default-route guard; untrusted connected routes fail the separate portable strict-plan verifier. The manual native guard preserves connected routes and does not certify full local-scope isolation.
 - Interface-name trust alone is insufficient; connected prefixes require local-scope proof.
 - A route operation with an ambiguous side effect marks recovery compromised.
 - Verification failure never automatically restores WAN.
