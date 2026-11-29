@@ -47,6 +47,23 @@ static void prepared_base_can_exceed_ini_ceiling(void){
     assert(q.base_dns_names.count==wanted);
     free(prepared);free(large);nf_firewall_policy_free(&p);nf_firewall_policy_free(&q);
 }
+
+static void raw_staging_can_exceed_old_config_memory_ceiling(void){
+    const size_t wanted=NF_CONFIG_MAX_BYTES/sizeof(nf_cidr)+257u;
+    const size_t cap=NF_DOMAIN_IP_DB_MAX_BYTES;
+    char *large=malloc(cap);assert(large);
+    size_t used=(size_t)snprintf(large,cap,"# nanoFirewall domain-ip v1\n");
+    for(size_t i=0;i<wanted;++i){
+        int n=snprintf(large+used,cap-used,"dns\ta.example\t8.8.8.8/32\n");
+        assert(n>0&&(size_t)n<cap-used);used+=(size_t)n;
+    }
+    assert(used>NF_CONFIG_MAX_BYTES&&used<NF_DOMAIN_IP_DB_MAX_BYTES);
+    nf_firewall_policy p;nf_firewall_policy_init(&p);
+    assert(nf_policy_parse_split(g,strlen(g),list,strlen(list),&p)==NF_POLICY_FILE_OK);
+    assert(nf_domain_ip_apply(&p,large,used)==0);
+    assert(p.base_cidr_count==1);
+    free(large);nf_firewall_policy_free(&p);
+}
 static void compact_base_can_exceed_rule_ceiling(void){
     const size_t wanted=NF_RULE_MAX_ENTRIES+257u;
     size_t cap=NF_CONFIG_MAX_BYTES;char *large=malloc(cap);assert(large);
@@ -72,6 +89,7 @@ static void compact_base_can_exceed_rule_ceiling(void){
 }
 int main(void){
     prepared_base_can_exceed_ini_ceiling();
+    raw_staging_can_exceed_old_config_memory_ceiling();
     compact_base_can_exceed_rule_ceiling();
     sha_vectors();
     nf_firewall_policy a,b;nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);

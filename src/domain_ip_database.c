@@ -45,8 +45,8 @@ static void compact_cidrs(nf_cidr *items,size_t *count) {
 static int append_cidr(nf_cidr **items,size_t *count,size_t *capacity,const nf_cidr *cidr) {
     if(*count==*capacity){
         size_t next=*capacity?*capacity*2u:64u;
-        if(next<*capacity||next>NF_CONFIG_MAX_BYTES/sizeof(nf_cidr))
-            next=NF_CONFIG_MAX_BYTES/sizeof(nf_cidr);
+        if(next<*capacity||next>NF_DOMAIN_IP_DB_MAX_BYTES/sizeof(nf_cidr))
+            next=NF_DOMAIN_IP_DB_MAX_BYTES/sizeof(nf_cidr);
         if(next<=*capacity)return -1;
         nf_cidr *p=realloc(*items,next*sizeof(*p));
         if(!p)return -1;

@@ -101,3 +101,8 @@ NFA1 has an independent compile-time bound derived from the 8,192-CIDR table cei
 ### Shared-origin guard for ASN candidates
 
 ASN candidate evidence is annotated with the number of publisher groups observed on each sampled IP. If the same IP appears under multiple publisher groups, the candidate is marked `shared-origin-review` and sorted behind non-shared evidence. This remains advisory only; no candidate alters the firewall until it is manually configured with holder validation and subsequently passes the existing RIPE announced-prefix checks.
+
+
+### Raw DB staging memory
+
+The C selector may temporarily hold more raw CIDR rows than survive canonical compaction. Its staging ceiling is therefore derived from the 1 MiB domain-IP database byte ceiling, not the 256 KiB user-configuration ceiling. The final installed table remains independently capped at 8,192 canonical CIDRs. This prevents a valid evidence database with many duplicate/covered rows from failing before compaction while preserving the native-table safety limit.
