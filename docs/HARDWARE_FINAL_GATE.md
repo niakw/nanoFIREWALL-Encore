@@ -2,6 +2,17 @@
 
 This is the remaining boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
 
+## Selective-mode link-hook candidate — 2026-11-29
+
+FreeBSD IPFW exposes a distinct `net.link.ether.ipfw` pfil hook in addition
+to IPv4 and IPv6 L3 hooks. The selective `allow_internet_except` candidate now
+requests this L2 hook when the sysctl exists, after recording its original
+value. Activation and shutdown use the same bounded enable/restore machinery as
+the L3 hooks, so a value changed by nanoFirewall is restored exactly. An absent
+L2 sysctl is non-fatal and leaves the prior L3-only behavior. This hook is not
+requested by `no_internet`; route containment and its shutdown path are
+unchanged.
+
 ## Native packet-effect discriminator — 2026-11-29
 
 The manual debug candidate performs at most one IPv4 and one IPv6 UDP

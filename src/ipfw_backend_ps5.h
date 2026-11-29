@@ -20,8 +20,9 @@ typedef struct {
     int verbose_original;
     uint8_t verbose_touched,trace_enabled;
     uint32_t log_quota;
-    int original_enable[2];
-    uint8_t enable_present[2],enable_touched[2],live;
+    int original_enable[3];
+    uint8_t enable_present[3],enable_touched[3],live;
+    uint8_t link_hook_requested;
     nf_ipfw_qualification_profile qualification;
     nf_ipfw_table_plan table;
     uint32_t table_index;
@@ -41,6 +42,7 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     uint16_t firmware_minor);
 
 int nf_ipfw_backend_ps5_enable_trace(nf_ipfw_backend_ps5 *);
+int nf_ipfw_backend_ps5_request_link_hook(nf_ipfw_backend_ps5 *,int);
 int nf_ipfw_backend_ps5_set_qualification_shadows(nf_ipfw_backend_ps5 *,const nf_cidr *,size_t);
 int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *);
 int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *);

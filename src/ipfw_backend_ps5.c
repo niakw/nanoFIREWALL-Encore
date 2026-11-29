@@ -122,7 +122,11 @@ static int get_dump(nf_ipfw_backend_ps5 *backend,
     return -1;
 }
 
-static const char *const enable_names[]={"net.inet.ip.fw.enable","net.inet6.ip6.fw.enable"};
+static const char *const enable_names[]={
+    "net.inet.ip.fw.enable",
+    "net.inet6.ip6.fw.enable",
+    "net.link.ether.ipfw"
+};
 static int read_enable(unsigned i,int *value){
     size_t n=sizeof(*value);errno=0;
     int rc=sysctlbyname(enable_names[i],value,&n,NULL,0);
@@ -136,15 +140,18 @@ static int write_enable(unsigned i,int value){
     nf_log_printf("[nanofirewall] ipfw-global name=%s requested=%d rc=%d errno=%d actual=%d\n",enable_names[i],value,rc,e,actual);
     return rc==0&&rd==0&&actual==value?0:-1;
 }
+static int hook_required(const nf_ipfw_backend_ps5 *b,unsigned i){
+    return i<2u||(i==2u&&b->link_hook_requested);
+}
 static int global_enabled(const nf_ipfw_backend_ps5 *b){
-    for(unsigned i=0;i<2;++i)if(b->enable_present[i]){
+    for(unsigned i=0;i<3;++i)if(hook_required(b,i)&&b->enable_present[i]){
         int v=-1;if(read_enable(i,&v)!=0||v!=1)return 0;
     }
     return b->enable_present[0];
 }
 int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *b){
     int rc=0;
-    for(unsigned i=0;i<2;++i)if(b->enable_touched[i]){
+    for(unsigned i=0;i<3;++i)if(b->enable_touched[i]){
         int v=-1;
         if(read_enable(i,&v)!=0||v!=b->original_enable[i]){
             if(write_enable(i,b->original_enable[i])!=0){rc=-1;continue;}
@@ -156,15 +163,17 @@ int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *b){
 }
 int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *b){
     if(!b||b->live)return -1;
-    for(unsigned i=0;i<2;++i)if(b->enable_present[i]){
+    for(unsigned i=0;i<3;++i)if(hook_required(b,i)&&b->enable_present[i]){
         int v=-1;
         if(read_enable(i,&v)!=0||v!=b->original_enable[i])goto fail;
         if(v==0){b->enable_touched[i]=1;if(write_enable(i,1)!=0)goto fail;}
     }
     b->live=1;
     if(global_enabled(b)){
-        nf_log_printf("[nanofirewall] HOOK_CONTROL_READBACK ipv4=ENABLED ipv6=%s packet-interception=NOT_VERIFIED\n",
-                      b->enable_present[1]?"ENABLED":"UNKNOWN_NO_SEPARATE_CONTROL");
+        nf_log_printf("[nanofirewall] HOOK_CONTROL_READBACK ipv4=ENABLED ipv6=%s link=%s packet-interception=NOT_VERIFIED\n",
+                      b->enable_present[1]?"ENABLED":"UNKNOWN_NO_SEPARATE_CONTROL",
+                      !b->link_hook_requested?"NOT_REQUESTED":
+                      b->enable_present[2]?"ENABLED":"ABSENT");
         return 0;
     }
 fail:
@@ -722,12 +731,12 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     int baseline=initial.dump.rule_count==1&&initial.dump.rules[0].set==RESVD_SET&&initial.dump.rules[0].rule_number==IPFW_DEFAULT_RULE;
     dump_owner_free(&initial);
     if(!baseline){nf_log_puts("[nanofirewall] baseline=foreign-rules-or-residual-rules; refusing");goto refuse;}
-    for(unsigned i=0;i<2;++i){
+    for(unsigned i=0;i<3;++i){
         int v=-1;
         if(read_enable(i,&v)!=0){
             int saved=errno;
-            if(i==1&&saved==ENOENT){
-                nf_log_printf("[nanofirewall] WARNING stage=hook-baseline family=IPv6 sysctl=%s errno=%d reason=ABSENT; separate IPv6 packet interception UNKNOWN\n",enable_names[i],saved);
+            if((i==1||i==2)&&saved==ENOENT){
+                nf_log_printf("[nanofirewall] WARNING stage=hook-baseline sysctl=%s errno=%d reason=ABSENT\n",enable_names[i],saved);
                 continue;
             }
             nf_log_printf("[nanofirewall] ERROR stage=hook-baseline sysctl=%s errno=%d (%s); activation refused\n",enable_names[i],saved,strerror(saved));
@@ -774,6 +783,15 @@ int nf_ipfw_backend_ps5_set_qualification_shadows(nf_ipfw_backend_ps5 *b,const n
     b->qualification_shadow_count=count;
     b->qualification_shadows_requested=1;
     b->qualification_shadows_installed=0;
+    return 0;
+}
+
+int nf_ipfw_backend_ps5_request_link_hook(nf_ipfw_backend_ps5 *b,int enable){
+    if(!b||b->live||b->fd<0)return -1;
+    b->link_hook_requested=enable?1u:0u;
+    nf_log_printf("[nanofirewall] link-hook-requested=%u present=%u original=%d\n",
+                  (unsigned)b->link_hook_requested,(unsigned)b->enable_present[2],
+                  b->enable_present[2]?b->original_enable[2]:-1);
     return 0;
 }
 

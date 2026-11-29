@@ -649,6 +649,10 @@ static int run_packet_runtime(
         return 13;
     }
 
+    if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT){
+        if(nf_ipfw_backend_ps5_request_link_hook(&backend,1)!=0)
+            puts("[nanofirewall] link-hook=request-failed; continuing with L3 hooks only");
+    }
     if(policy->runtime.debug){
         if(nf_kernel_trace_start()==0&&nf_ipfw_backend_ps5_enable_trace(&backend)==0)
             puts("[nanofirewall] native-log=READY source=IPFW_O_LOG/kern.msgbuf");
@@ -757,9 +761,12 @@ static int run_packet_runtime(
             result=nf_packet_runtime_tick(&runtime,monotonic_ms());
             if(result==NF_PACKET_RUNTIME_OK){
                 printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; policy was staged before hook activation\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
-                printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
+                printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s link-control=%s; readback is not packet capture\n",
                        backend.enable_present[0]?"present":"absent",
-                       backend.enable_present[1]?"present":"absent");
+                       backend.enable_present[1]?"present":"absent",
+                       backend.link_hook_requested?
+                           (backend.enable_present[2]?"present-enabled":"absent"):
+                           "not-requested");
                 puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen after activation");
                 if(policy->runtime.mode==NF_MODE_NO_INTERNET){
                     if(nf_route_containment_ps5_open(&route_guard)!=0){

@@ -5,6 +5,17 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 
 class IpfwBackendSafetyTests(unittest.TestCase):
+    def test_selective_link_hook_is_bounded_and_restored(self):
+        h=(ROOT/"src"/"ipfw_backend_ps5.h").read_text()
+        c=(ROOT/"src"/"ipfw_backend_ps5.c").read_text()
+        m=(ROOT/"src"/"runtime_main.c").read_text()
+        self.assertIn("original_enable[3]",h)
+        self.assertIn('"net.link.ether.ipfw"',c)
+        self.assertIn("for(unsigned i=0;i<3;++i)if(b->enable_touched[i])",c)
+        self.assertIn("nf_ipfw_backend_ps5_request_link_hook",c)
+        self.assertIn("policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT",m)
+        self.assertIn("link-control=%s",m)
+
     def setUp(self):
         self.source=(ROOT/"src"/"ipfw_backend_ps5.c").read_text(encoding="utf-8")
 
