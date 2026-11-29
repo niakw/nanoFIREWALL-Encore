@@ -9,14 +9,14 @@
           "holder": "AMAZON-02 - Amazon.com, Inc.",
           "max_groups_per_sample_ip": 1,
           "prefixes": [
-            "13.249.136.0/21"
+            "18.161.0.0/21"
           ],
           "review_status": "holder-review-required",
           "samples": [
-            "13.249.141.2",
-            "13.249.141.28",
-            "13.249.141.78",
-            "13.249.141.120"
+            "18.161.6.23",
+            "18.161.6.38",
+            "18.161.6.100",
+            "18.161.6.121"
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []
@@ -28,23 +28,40 @@
     "konami": {
       "candidates": [
         {
-          "asn": 2497,
-          "hits": 1,
-          "holder": "IIJ - Internet Initiative Japan Inc.",
+          "asn": 16509,
+          "hits": 3,
+          "holder": "AMAZON-02 - Amazon.com, Inc.",
           "max_groups_per_sample_ip": 1,
           "prefixes": [
-            "210.149.0.0/16"
+            "18.238.216.0/21"
           ],
           "review_status": "holder-review-required",
           "samples": [
-            "210.149.81.150"
+            "18.238.217.10",
+            "18.238.217.20",
+            "18.238.217.41"
+          ],
+          "shared_observation_risk": false,
+          "shared_sample_ips": []
+        },
+        {
+          "asn": 19551,
+          "hits": 1,
+          "holder": "INCAPSULA - Incapsula Inc",
+          "max_groups_per_sample_ip": 1,
+          "prefixes": [
+            "45.60.12.0/24"
+          ],
+          "review_status": "holder-review-required",
+          "samples": [
+            "45.60.12.131"
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []
         }
       ],
       "label": "Konami",
-      "sampled_ips": 1
+      "sampled_ips": 4
     },
     "sega": {
       "candidates": [
@@ -125,6 +142,6 @@
       "sampled_ips": 4
     }
   },
-  "queries_used": 16,
+  "queries_used": 19,
   "query_budget": 48
 }

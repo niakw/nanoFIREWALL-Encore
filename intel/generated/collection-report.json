@@ -5,7 +5,7 @@
     "google.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 2279,
+  "deny_fresh": 2488,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -103,6 +103,8 @@
     "xboxservices.com.akadns.net",
     "xsvc.microsoft.com"
   ],
-  "deny_retained": [],
-  "generated_at": "2026-11-29T01:37:37+00:00"
+  "deny_retained": [
+    "nintendotoday.com"
+  ],
+  "generated_at": "2026-11-29T15:49:40+00:00"
 }
