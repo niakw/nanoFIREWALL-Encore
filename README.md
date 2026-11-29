@@ -25,7 +25,7 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 ## First manual beta · v0.1.0-13.60-beta.1
 
-The initial **PS5 13.60 manual preview** packages `no_internet` and `allow_internet_except` separately. They share one native ELF, with an explicit INI-selected mode. Read the [release notes](docs/releases/v0.1.0-13.60-beta.1.md) for verified behavior, recovery limitations and SHA-256 artifacts. **This is a prerelease, not a production or autoload certificate.**
+The initial **PS5 13.60 manual preview** packages `no_internet` and `allow_internet_except` separately. They share one native ELF, with an explicit INI-selected mode. **[GitHub beta release and download](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.0-13.60-beta.1)** · [detailed release notes](docs/releases/v0.1.0-13.60-beta.1.md). **This is a prerelease, not a production or autoload certificate.**
 
 ## What it offers
 
