@@ -19,7 +19,6 @@ static int identity_ok(const nf_ipfw_qualification_profile *profile,
            profile->schema==NF_IPFW_QUAL_SCHEMA &&
            profile->firmware_major==major &&
            profile->firmware_minor==minor &&
-           major==13 && minor==60 &&
            profile->evidence_id!=0;
 }
 
