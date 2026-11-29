@@ -82,8 +82,9 @@ domain=api.playstation.com
         import json
         cfg=json.loads((ROOT/"intel"/"sources.json").read_text())
         d=cfg["dns_observation"]["passive_discovery"]
-        self.assertGreaterEqual(d["new_dns_budget"],512)
-        self.assertGreaterEqual(d["rotating_queries"],24)
+        self.assertGreaterEqual(d["new_dns_budget"],768)
+        self.assertGreaterEqual(d["rotating_queries"],48)
+        self.assertGreaterEqual(d["secondary_rotating_queries"],48)
         self.assertGreaterEqual(len(cfg.get("publisher_groups",[])),10)
 
     def test_configured_consensus_evidence_ceiling_tracks_bounded_table_scale(self):

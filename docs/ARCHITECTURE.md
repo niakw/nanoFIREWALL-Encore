@@ -75,8 +75,12 @@ The weekly pipeline now emits `publisher-coverage.json` and `shared-ip-report.js
 
 ## Raw intelligence versus active-table capacity
 
-The textual off-console domain/IP evidence database has a separate 512 KiB ceiling. User INIs, NFA1 and NFT1 snapshots remain capped at 256 KiB. The raw evidence size does not increase the packet table limit: after selector projection and CIDR compaction, at most 8,192 CIDRs may enter the active table. This separation lets discovery retain more hostname-to-IP evidence without widening the installed union or allowing oversized configuration files.
+The textual off-console domain/IP evidence database has a separate 1 MiB ceiling. User INIs, NFA1 and NFT1 snapshots remain capped at 256 KiB. The raw evidence size does not increase the packet table limit: after selector projection and CIDR compaction, at most 8,192 CIDRs may enter the active table. This separation lets discovery retain more hostname-to-IP evidence without widening the installed union or allowing oversized configuration files.
 
 ### ASN candidate discovery
 
 The weekly pipeline samples a bounded set of DNS-observed addresses for publisher groups that still have no configured dedicated ASN. RIPEstat network-info and AS overview responses are written to `intel/generated/asn-candidates.json`. This report is evidence only: candidates are never promoted to enforcement automatically. A network enters `asn_prefix_sources` only after an explicit holder rule is configured and the normal RIPE holder plus announced-prefix validation succeeds. Shared cloud/CDN ASNs are therefore not widened merely because they host a matching hostname.
+
+### Discovery capacity policy
+
+Raw intelligence and enforcement capacity are intentionally separate. The weekly discovery budget is 768 concrete DNS candidates plus exact configured names; certificate-mask rotation covers 48 general masks and a separate publisher-priority tier per run. The raw evidence file may grow to 1 MiB, but the PS5 never installs that file directly as packet rules. Selector projection, deduplication and CIDR compaction must still fit the independent 8,192-entry active-table ceiling, and NFA1/NFT1 prepared snapshots keep their smaller bounded format. A refresh that exceeds the effective-table ceiling fails before publication.

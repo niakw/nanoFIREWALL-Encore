@@ -49,7 +49,7 @@ class CoverageTests(unittest.TestCase):
         self.assertIn(b"provider\t*.example.com\t8.8.8.0/24",data)
         self.assertNotIn(b"*sony*",data)
     def test_raw_database_has_separate_bounded_capacity(self):
-        self.assertEqual(runtime_db_byte_ceiling(),512*1024)
+        self.assertEqual(runtime_db_byte_ceiling(),1024*1024)
 
     def test_effective_ceiling_matches_runtime_union_not_raw_rows(self):
         profile="[denylist]\ndomain=*.example.com\n"
