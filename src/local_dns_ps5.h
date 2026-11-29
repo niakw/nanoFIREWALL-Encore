@@ -11,6 +11,7 @@
 #define NF_LOCAL_DNS_PER_SERVER_MS 400u
 typedef int (*nf_dns_stop_fn)(void *ctx);
 int nf_ps5_local_dns_fallback(const char *hostname,uint16_t type,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx);
+int nf_ps5_local_dns_fallback_all(const char *hostname,uint16_t type,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx);
 int nf_ps5_local_dns_resolve_until(const char *hostname,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx);
 int nf_ps5_local_dns_resolve(const char *hostname,nf_dns_resolution *out);
 #endif

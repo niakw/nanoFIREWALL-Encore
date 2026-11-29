@@ -75,3 +75,13 @@ class IpfwBackendSafetyTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+    def test_debug_probe_helpers_are_read_only(self):
+        s=(ROOT/"src/ipfw_backend_ps5.c").read_text()
+        contains=s.split("int nf_ipfw_backend_ps5_table_contains(",1)[1].split("int nf_ipfw_backend_ps5_rule_counter(",1)[0]
+        counter=s.split("int nf_ipfw_backend_ps5_rule_counter(",1)[1].split("int nf_ipfw_backend_ps5_reject_sample(",1)[0]
+        self.assertIn("table_find_one",contains)
+        self.assertIn("get_dump",counter)
+        for forbidden in ("setsockopt(","table_set(","tx_add_plan("):
+            self.assertNotIn(forbidden,contains)
+            self.assertNotIn(forbidden,counter)

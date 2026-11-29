@@ -55,6 +55,40 @@ static int query_one(const char *server,const char *host,uint16_t type,
     close(fd);return -1;
 }
 
+static int merge_resolution(nf_dns_resolution *out,const nf_dns_resolution *in){
+    for(size_t i=0;i<in->count;++i){
+        nf_rule_family family=in->families[i];
+        size_t bytes=family==NF_RULE_AF_IPV4?4u:family==NF_RULE_AF_IPV6?16u:0u;
+        if(!bytes)continue;
+        int duplicate=0;
+        for(size_t j=0;j<out->count;++j)
+            if(out->families[j]==family&&!memcmp(out->addresses[j],in->addresses[i],bytes)){duplicate=1;break;}
+        if(duplicate)continue;
+        if(out->count>=NF_DYNAMIC_IP_PER_DOMAIN_MAX)return -1;
+        out->families[out->count]=family;
+        memcpy(out->addresses[out->count],in->addresses[i],bytes);
+        ++out->count;
+    }
+    if(in->ttl_seconds&&(!out->ttl_seconds||in->ttl_seconds<out->ttl_seconds))
+        out->ttl_seconds=in->ttl_seconds;
+    return 0;
+}
+
+int nf_ps5_local_dns_fallback_all(const char *host,uint16_t type,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx){
+    if(!host||!out||(type!=1u&&type!=28u)||(stop&&stop(ctx)))return -1;
+    memset(out,0,sizeof(*out));
+    unsigned success=0;
+    for(size_t i=0;i<NF_LOCAL_DNS_FALLBACK_COUNT;++i){
+        nf_dns_resolution candidate={0};
+        if(query_one(fallback_servers[i],host,type,&candidate,stop,ctx)==0){
+            if(merge_resolution(out,&candidate)!=0)return -1;
+            ++success;
+        }
+        if(stop&&stop(ctx))return -1;
+    }
+    return success&&out->count?0:-1;
+}
+
 int nf_ps5_local_dns_fallback(const char *host,uint16_t type,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx){
     if(!host||!out||(type!=1u&&type!=28u)||(stop&&stop(ctx)))return -1;
     memset(out,0,sizeof(*out));

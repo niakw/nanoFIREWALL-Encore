@@ -593,6 +593,23 @@ static int tx_verify_plan(void *opaque,
     return ok?1:0;
 }
 
+int nf_ipfw_backend_ps5_table_contains(nf_ipfw_backend_ps5 *b,const nf_cidr *entry){
+    if(!b||!entry||!b->table_owned||!b->table_verified||b->fd<0)return -1;
+    int rc=table_find_one(b,entry,"diagnostic-target");
+    return rc==0?1:rc>0?0:-1;
+}
+int nf_ipfw_backend_ps5_rule_counter(nf_ipfw_backend_ps5 *b,uint16_t number,uint64_t *packets,uint64_t *bytes){
+    if(!b||!packets||!bytes||!b->live||!global_enabled(b))return -1;
+    dump_owner o;
+    if(get_dump(b,&o,1)!=0)return -1;
+    const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(&o.dump,NF_IPFW_ACTIVE_SET,number);
+    int ok=nf_ipfw_dump_owned_chain(&o.dump,NF_IPFW_ACTIVE_SET,NF_IPFW_STAGING_SET,RESVD_SET,IPFW_DEFAULT_RULE)&&
+           r&&r->has_counters;
+    if(ok){*packets=r->packets;*bytes=r->bytes;}
+    dump_owner_free(&o);
+    return ok?0:-1;
+}
+
 int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan *plan,
     uint64_t generation,nf_reject_tracker *tracker,nf_reject_emit emit,void *ctx,nf_reject_summary *summary) {
     dump_owner o;

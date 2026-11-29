@@ -24,6 +24,7 @@
 #include "kernel_trace_ps5.h"
 #include "custom_startup_resolver_ps5.h"
 #include "custom_ip_cache.h"
+#include "local_dns_ps5.h"
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
 #endif
@@ -310,6 +311,85 @@ static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
     }
     return rc;
 }
+typedef struct {
+    nf_rule_family family;
+    uint8_t address[16];
+    char text[INET6_ADDRSTRLEN];
+} nf_target_probe_ip;
+
+static int diagnostic_target_coverage(nf_ipfw_backend_ps5 *backend,nf_target_probe_ip *chosen){
+    static const char *const hosts[]={"playstation.com","www.playstation.com"};
+    int matches=0,misses=0,resolved=0;
+    if(chosen)memset(chosen,0,sizeof(*chosen));
+    for(size_t h=0;h<sizeof(hosts)/sizeof(hosts[0]);++h){
+        const uint16_t types[]={1u,28u};
+        for(size_t t=0;t<2u;++t){
+            nf_dns_resolution r={0};
+            if(nf_ps5_local_dns_fallback_all(hosts[h],types[t],&r,network_worker_stopping,NULL)!=0){
+                nf_log_printf("[nanofirewall] TARGET_COVERAGE host=%s qtype=%s resolver=bounded-fallback result=NO_ADDRESS\n",
+                              hosts[h],types[t]==1u?"A":"AAAA");
+                continue;
+            }
+            ++resolved;
+            for(size_t i=0;i<r.count;++i){
+                nf_cidr c={0};
+                c.family=r.families[i];
+                c.prefix_length=c.family==NF_RULE_AF_IPV4?32u:c.family==NF_RULE_AF_IPV6?128u:0u;
+                if(!c.prefix_length)continue;
+                memcpy(c.address,r.addresses[i],c.family==NF_RULE_AF_IPV4?4u:16u);
+                int present=nf_ipfw_backend_ps5_table_contains(backend,&c);
+                char text[INET6_ADDRSTRLEN]={0};
+                int af=c.family==NF_RULE_AF_IPV4?AF_INET:AF_INET6;
+                const void *src=c.address;
+                if(!inet_ntop(af,src,text,sizeof(text)))strcpy(text,"?");
+                nf_log_printf("[nanofirewall] TARGET_COVERAGE host=%s ip=%s family=%u table=%s\n",
+                              hosts[h],text,(unsigned)c.family,present==1?"MATCH":present==0?"MISS":"ERROR");
+                if(present==1){
+                    ++matches;
+                    if(chosen&&chosen->family==NF_RULE_AF_ANY&&c.family==NF_RULE_AF_IPV4){
+                        chosen->family=c.family;memcpy(chosen->address,c.address,4);strncpy(chosen->text,text,sizeof(chosen->text)-1);
+                    }
+                }else if(present==0)++misses;
+            }
+        }
+    }
+    nf_log_printf("[nanofirewall] TARGET_COVERAGE_SUMMARY resolved_queries=%d matches=%d misses=%d verdict=%s\n",
+                  resolved,matches,misses,misses?"INCOMPLETE":matches?"COVERED_SAMPLE":"NO_EVIDENCE");
+    return matches>0&&!misses?1:misses?0:-1;
+}
+
+static void diagnostic_outbound_probe(nf_ipfw_backend_ps5 *backend,const nf_target_probe_ip *target){
+    if(!backend||!target||target->family!=NF_RULE_AF_IPV4||!backend->table.count)return;
+    uint16_t rule=backend->table.lookup_number;
+    uint64_t before_p=0,before_b=0,after_p=0,after_b=0;
+    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&before_p,&before_b)!=0){
+        nf_log_puts("[nanofirewall] PAYLOAD_OUTBOUND_PROBE result=COUNTER_UNAVAILABLE");
+        return;
+    }
+    int fd=socket(AF_INET,SOCK_DGRAM,0);
+    if(fd<0){nf_log_printf("[nanofirewall] PAYLOAD_OUTBOUND_PROBE result=SOCKET_FAILED errno=%d\n",errno);return;}
+    struct sockaddr_in peer={0};
+#ifdef __FreeBSD__
+    peer.sin_len=sizeof(peer);
+#endif
+    peer.sin_family=AF_INET;peer.sin_port=htons(9);memcpy(&peer.sin_addr,target->address,4);
+    uint8_t byte=0xa5;
+    errno=0;ssize_t sent=sendto(fd,&byte,1,0,(struct sockaddr *)&peer,sizeof(peer));int send_errno=errno;
+    close(fd);
+    struct timespec d={.tv_sec=0,.tv_nsec=200000000L};(void)nanosleep(&d,NULL);
+    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&after_p,&after_b)!=0){
+        nf_log_printf("[nanofirewall] PAYLOAD_OUTBOUND_PROBE target=%s send_rc=%zd send_errno=%d result=COUNTER_READBACK_FAILED\n",
+                      target->text,sent,send_errno);return;
+    }
+    uint64_t delta=after_p>=before_p?after_p-before_p:0;
+    nf_log_printf("[nanofirewall] PAYLOAD_OUTBOUND_PROBE target=%s rule=%u send_rc=%zd send_errno=%d counter_before=%llu counter_after=%llu delta=%llu result=%s\n",
+                  target->text,(unsigned)rule,sent,send_errno,
+                  (unsigned long long)before_p,(unsigned long long)after_p,(unsigned long long)delta,
+                  delta?"PAYLOAD_OUTBOUND_HOOK_OBSERVED":"NO_HOOK_EVIDENCE");
+    if(delta)nf_reject_log_printf("PAYLOAD_OUTBOUND_HOOK_OBSERVED target=%s rule=%u counter_delta=%llu global_hook_coverage=NOT_PROVEN",
+                                  target->text,(unsigned)rule,(unsigned long long)delta);
+}
+
 static const char *runtime_mode_name(nf_mode mode) {
     switch(mode) {
     case NF_MODE_OBSERVE: return "observe";
@@ -474,6 +554,11 @@ static int run_packet_runtime(
                        (unsigned long long)counter_interval_ms,
                        qualified?"qualified":"manual-qualification");
                 if(backend.trace_enabled&&!backend.log_quota)puts("[nanofirewall] native-log=quota-unavailable; counters only");
+                if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&backend.table.action==NF_ACTION_DENY){
+                    nf_target_probe_ip target={0};
+                    (void)diagnostic_target_coverage(&backend,&target);
+                    diagnostic_outbound_probe(&backend,&target);
+                }
                 next_sample=monotonic_ms()+counter_interval_ms;
                 }
             }

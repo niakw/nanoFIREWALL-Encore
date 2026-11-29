@@ -38,3 +38,11 @@ class ShutdownContract(unittest.TestCase):
         self.assertIn("NF_LOCAL_DNS_PER_SERVER_MS 400u",h)
         for ip in ("76.76.2.0","76.76.10.0","94.140.14.140","94.140.14.141"):
             self.assertIn(ip,h)
+
+    def test_debug_target_probe_uses_only_bounded_dns(self):
+        s=(ROOT/"src/runtime_main.c").read_text()
+        probe=s.split("static int diagnostic_target_coverage(",1)[1].split("static void diagnostic_outbound_probe(",1)[0]
+        self.assertIn("nf_ps5_local_dns_fallback_all",probe)
+        self.assertNotIn("getaddrinfo",probe)
+        self.assertIn("TARGET_COVERAGE_SUMMARY",probe)
+        self.assertIn("network_worker_stopping",probe)
