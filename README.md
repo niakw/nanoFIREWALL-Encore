@@ -2,7 +2,7 @@
 
 Native PS5 network firewall research/runtime for exploited consoles, initially targeting firmware **13.60**. The policy engine is designed like a conventional firewall (ordered rules plus default policies); route isolation remains one enforcement backend/profile, not the whole product. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
 
-**Current status (2026-11-27): the software/offline implementation is complete enough for hardware qualification, but the checked-in firmware profile is deliberately mutation-locked. There is no hardware-qualified firewall release yet. Do not autoload any artifact from current `main`.**
+**Current status (2026-11-29): manual firmware-13.60 console tests confirmed that `no_internet` prevented a PlayStation web page from loading via default-route containment and that `allow_internet_except` also prevented that page from loading while keeping the default routes. This is observed behavior, not independent packet-capture proof of complete packet filtering: the sampled IPFW DENY counters were still zero. Production qualification remains locked. There is no hardware-qualified release or autoload approval. `block_internet_except` remains untested on console.**
 
 ## User policy modes
 
@@ -21,6 +21,14 @@ See [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md) and [p
 - **nanoFirewall-Encore** — independent resident firewall payload with pluggable enforcement backends.
 - **nanoDNS-Encore** — independent DNS filtering payload, maintained in its own repository.
 - **nanoSuite-Encore** — packaging product containing the exact independently qualified nanoFirewall + nanoDNS bytes. It is not a third daemon.
+
+## Current manual network-safety architecture (2026-11-29)
+
+Every mode performs a read-only startup census of **all currently visible interfaces**, assigned IPv4/IPv6 addresses and route types before native mutation. IPFW default and destination-table rules are interface-agnostic (no hardcoded `wlan0`). Five-second read-only topology polling reports changes; the active IPFW policy remains frozen until the next launch.
+
+`no_internet` additionally verifies a single routing domain, captures the exact current default gateway and route interface, removes the IPv4/IPv6 defaults, then checks their absence. During residence it recaptures the newest default gateway on a newly active interface (e.g. Ethernet after Wi-Fi), rather than insisting on the interface active at launch. It **refuses** ambiguous multiple defaults, unknown interface identity and more-specific gateway routes. Recovery tokens are captured before mutation; clean shutdown verifies restoration while IPFW remains enabled. If recovery cannot be demonstrated, IPFW is retained and manual network reset/reboot may be necessary. No code can promise zero-packet-leak continuous confinement during a route recreation race.
+
+These are manually tested or CI-tested properties only. No automatic `block_internet_except` console testing is required by the current user validation plan, and the production release gate is still open.
 
 ## What is implemented
 
@@ -46,7 +54,7 @@ The resident path is no longer just a policy model. The primary selective-enforc
 - deterministic standalone candidate packaging and byte-preserving nanoSuite assembly;
 - host ASan/UBSan, GCC `-fanalyzer`, malformed-input/property/fault-injection tests, plus pinned PS5-SDK builds.
 
-The Sony mutation adapter exists, but **cannot bind on current `main`**: the checked-in 13.60 qualification carries no hardware evidence and no enabled capabilities. Selective modes are also activation-locked until their packet-filter/DNS-observation backend is hardware-qualified; the resident refuses them rather than misapplying `NO_INTERNET`.
+The production Sony mutation adapter and production IPFW qualification profiles **remain locked**: the checked-in 13.60 evidence IDs/capabilities are not promoted to release-qualified status. A separately gated **manual resident candidate** can now use native IPFW and the dynamically resolved Sony default-route functions in `no_internet` after strict runtime preflight. The manual selective modes use IPFW; they must not claim complete packet or protocol coverage from a successful rule readback or a single page-blocking observation. `block_internet_except` has no console qualification evidence.
 
 ## Built artifacts
 
@@ -56,7 +64,7 @@ Running `make` with the pinned PS5 payload SDK builds six deliberately distinct 
 |---|---|---:|---:|
 | `nanofirewall-diagnostic.elf` | Aggregate symbols/interfaces/FIB/route diagnostic | No | **No** |
 | `nanofirewall-calibration.elf` | Manual read-only native lifecycle/getter calibration | No | **No** |
-| `nanofirewall-runtime-candidate.elf` | Final resident architecture; current profile is mutation-locked | Gate prevents it | **No** |
+| `nanofirewall-runtime-candidate.elf` | Manual resident candidate; production qualification remains locked | Manual IPFW + no_internet native route confinement can mutate after preflight | **No** |
 | `nanofirewall-mutation-probe-locked.elf` | One-shot Sony default-route qualification bridge | Only after reviewed read-only evidence + one-shot arm file | **Never autoload** |
 | `nanofirewall-ipfw-probe.elf` | Read-only IPFW/sysctl/handler capability inventory | No | **No** |
 | `nanofirewall-ipfw-control-probe-locked.elf` | One-shot IPFW XADD/XDEL/SET_SWAP/SET_ENABLE control-plane qualification on reserved disabled sets | Only after reviewed read-only IPFW evidence + one-shot arm file | **Never autoload** |
@@ -65,7 +73,7 @@ Both mutation/control probes are built only to keep their code compile-checked. 
 
 ## Safety boundary
 
-Current configuration selects `mode=allow_internet_except` with `qualification_observe=1` (read-only). In strict mode, the resident runtime refuses mutation unless:
+Installed manual candidates can select `mode=allow_internet_except`, `no_internet` or `block_internet_except` with explicit configuration. `qualification_observe=1` is legacy metadata and does **not** make an active mode read-only. Production/release qualification remains separately locked. The production Sony route-fallback path requires:
 
 1. the actual running firmware decodes exactly to the qualified firmware;
 2. the complete native ABI profile is hardware-qualified;
@@ -100,7 +108,7 @@ export PS5_PAYLOAD_SDK=/path/to/installed/sdk
 make clean all
 ```
 
-The diagnostic/calibration ELFs have CI checks that reject linked route mutators. The runtime candidate intentionally contains the dynamically resolved Sony mutator names, but the checked-in qualification gate prevents them from being opened or called.
+The diagnostic/calibration ELFs have CI checks that reject linked route mutators. The runtime candidate intentionally contains dynamically resolved Sony mutator names. Its manual `no_internet` path can call them after the bounded FIB/interface/gateway preflight; the production qualification gate remains locked. Never infer a release qualification from a green build.
 
 ## Scope
 
