@@ -5,13 +5,21 @@ PROFILES={
     "official_deny_names":"allow-internet-except-nanodns4096-plus-weekly-preseed.ini",
     "official_allow_names":"block-internet-except-basic-web.ini",
 }
+# Bounded extra exact hosts, each checked against the shipped deny selectors.
+RUNTIME_CRITICAL_DENY_HOSTS = (
+    "legaldoc.dl.playstation.net",
+    "manuals.playstation.net",
+    "doc.dl.playstation.net",
+    "store.playstation.com",
+)
+
 def render_priority():
     cfg=json.loads((ROOT/"intel/sources.json").read_text())
     deny=(ROOT/"profiles"/PROFILES["official_deny_names"]).read_text()
     masks=[line.strip()[7:].strip().lower() for line in deny.splitlines() if line.strip().startswith("domain=")]
     import fnmatch
     names=[]
-    for raw in cfg.get("dns_observation",{}).get("priority_exact_domains",[]):
+    for raw in (*cfg.get("dns_observation",{}).get("priority_exact_domains",[]), *RUNTIME_CRITICAL_DENY_HOSTS):
         name=str(raw).lower().rstrip(".")
         if name and "*" not in name and name not in names and any(fnmatch.fnmatchcase(name,mask) for mask in masks):
             names.append(name)

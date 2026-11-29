@@ -2,6 +2,19 @@
 
 This is the remaining boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
 
+## Regression evidence update — 2026-11-29, later console sessions
+
+The subsequent `allow_internet_except` sessions on `1fa3b20d` and the original
+`5f7231b3` CI rollback both loaded the deny table and reported enabled
+IPv4/IPv6 IPFW controls, but the user could still access a PlayStation terms
+page. No DENY rule hit was observed and the actual remote IP was not captured.
+An earlier observed page failure is therefore **not reproducible evidence**
+of effective selective blocking. The selective mode is **NOT QUALIFIED**.
+Default routes remain present in this mode by design. These sessions did not
+test `no_internet` route isolation and cannot prove its route guard is broken.
+Expanded startup hostname coverage alone is not packet-path qualification.
+Do not promote the beta as a functional security release.
+
 ## Manual evidence update — 2026-11-29
 
 The checked-in **production qualification profile remains locked**, but a distinct manually launched firmware-13.60 resident candidate now runs IPFW and can use native default-route containment for `no_internet`. This does **not** supersede the production release stages below.

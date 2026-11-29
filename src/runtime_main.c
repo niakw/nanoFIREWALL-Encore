@@ -447,10 +447,9 @@ static int refresh_priority_denies(nf_cidr **entries,size_t *count,nf_cidr *prob
                         duplicate=probe_targets[j].family==c.family&&
                                   probe_targets[j].prefix_length==c.prefix_length&&
                                   !memcmp(probe_targets[j].address,c.address,bytes);
-                    if(!duplicate){
-                        if(*probe_count>=NF_IPFW_QUAL_SHADOW_MAX)return -1;
+                    /* Diagnostic shadow capacity never aborts deny-table refresh. */
+                    if(!duplicate&&*probe_count<NF_IPFW_QUAL_SHADOW_MAX)
                         probe_targets[(*probe_count)++]=c;
-                    }
                 }
                 int covered=0;
                 for(size_t j=0;j<*count&&!covered;++j)covered=priority_cidr_contains(&(*entries)[j],&c);

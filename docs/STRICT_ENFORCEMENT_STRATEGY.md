@@ -2,6 +2,19 @@
 
 The goal is routed-WAN isolation while retaining explicitly trusted LAN paths after exploit/autoload. This document separates mechanisms that are attractive in theory from mechanisms safe enough to qualify.
 
+## Subsequent selective-filter regression observation — 2026-11-29
+
+The console could access a PlayStation legal page with both `1fa3b20d` and the
+original `5f7231b3` runtime, despite verified IPFW deny-table installation.
+No DENY rule counters were observed; the page's actual remote IP was not
+captured. The earlier user-observed page failure is not stable qualification.
+Default WAN routes intentionally remain present in `allow_internet_except`;
+the current logs do **not** exercise `no_internet`.
+
+Bounded additional official-domain DNS resolution at startup and a
+non-fatal diagnostic shadow-cap guard improve coverage without touching IPFW
+routing or shutdown. They do **not** prove PS5 Web traffic traverses IPFW.
+
 ## Implementation update — 2026-11-29 (manual firmware 13.60)
 
 This decision record predates the **manual dual-containment runtime**. The source now has a separate, bounded native default-route guard in `src/route_containment_ps5.c`, in addition to the original portable strict-plan verifier. Do not treat their assurance levels as identical.

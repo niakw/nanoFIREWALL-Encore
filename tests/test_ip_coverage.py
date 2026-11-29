@@ -7,7 +7,18 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling, runtime_db_byte_ceiling, publisher_coverage, shared_ip_report, project_deny_database
 from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
+from generate_official_domain_names import render_priority
 class CoverageTests(unittest.TestCase):
+    def test_bounded_critical_startup_hosts_match_generated_policy(self):
+        generated = (ROOT/"src/priority_domain_names.inc").read_text()
+        self.assertEqual(generated, render_priority())
+        for host in ("legaldoc.dl.playstation.net", "manuals.playstation.net",
+                     "doc.dl.playstation.net", "store.playstation.com"):
+            self.assertIn('"'+host+'"', generated)
+        source = (ROOT/"src/runtime_main.c").read_text()
+        self.assertIn("if(!duplicate&&*probe_count<NF_IPFW_QUAL_SHADOW_MAX)", source)
+        self.assertNotIn("if(*probe_count>=NF_IPFW_QUAL_SHADOW_MAX)return -1;", source)
+
     def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
         self.assertEqual(runtime_cidr_ceiling(),8192)
 
