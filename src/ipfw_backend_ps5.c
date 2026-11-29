@@ -289,10 +289,11 @@ static int table_find_one(nf_ipfw_backend_ps5 *b,const nf_cidr *entry,const char
     errno=0;int rc=ctl3_get(b->fd,buf,&n);int e=errno;
     int ok=rc==0&&nf_ipfw_table_find_reply_ok(0,entry,buf,n);
     int unsupported=rc!=0&&(e==ENOTSUP||e==EOPNOTSUPP);
+    int absent=rc!=0&&e==ENOENT;
     nf_log_printf("[nanofirewall] table-xfind end sample=%s rc=%d errno=%d bytes=%zu verify=%s\n",
-                  label,rc,e,n,ok?"OK":unsupported?"UNSUPPORTED":"FAILED");
+                  label,rc,e,n,ok?"OK":absent?"MISS":unsupported?"UNSUPPORTED":"FAILED");
     memset(buf,0,sizeof(buf));
-    return ok?0:unsupported?1:-1;
+    return ok?0:unsupported?1:absent?2:-1;
 }
 static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
     if(!b||!b->table_owned||!b->table.count)return -1;
@@ -305,28 +306,13 @@ static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
         if(e->family==NF_RULE_AF_IPV4&&e->prefix_length==32&&!memcmp(e->address,target4,4))target=e;
     }
     unsigned tested=0;
-    if(v4){
-        int rc=table_find_one(b,v4,"ipv4");
-        if(rc<0)return -1;
-        if(rc>0){
-            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED; XLIST proves stored entries only; lookup effect unverified");
-            return 0;
-        }
-        ++tested;
-    }
-    if(v6){
-        int rc=table_find_one(b,v6,"ipv6");
-        if(rc<0)return -1;
-        if(rc>0){
-            nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED; XLIST proves stored entries only; lookup effect unverified");
-            return 0;
-        }
-        ++tested;
-    }
-    if(target&&target!=v4){
-        int rc=table_find_one(b,target,"target-54.215.187.13");
-        if(rc<0)return -1;
-        if(rc>0){
+    const nf_cidr *samples[3]={v4,v6,target&&target!=v4?target:NULL};
+    const char *labels[3]={"ipv4","ipv6","target-54.215.187.13"};
+    for(unsigned i=0;i<3u;++i){
+        if(!samples[i])continue;
+        int rc=table_find_one(b,samples[i],labels[i]);
+        if(rc<0||rc==2)return -1;
+        if(rc==1){
             nf_log_puts("[nanofirewall] table-xfind-selftest=UNSUPPORTED; XLIST proves stored entries only; lookup effect unverified");
             return 0;
         }
@@ -549,7 +535,7 @@ static int table_lookup_ok(const nf_ipfw_dump *d,uint8_t set,const nf_ipfw_backe
             ipfw_insn_log log;memcpy(&log,r->commands+2*sizeof(ipfw_insn),sizeof(log));
             if(log.o.opcode!=O_LOG||log.o.len!=F_INSN_SIZE(ipfw_insn_log)||log.o.arg1||log.max_log!=b->log_quota||log.log_left>b->log_quota)return 0;
         }
-        if(cmd[0].opcode!=O_IN||cmd[0].len!=(i?1:(1|F_NOT))||cmd[0].arg1||
+        if(cmd[0].opcode!=(i?O_IP_SRC_ME:O_IP_DST_ME)||cmd[0].len!=(1|F_NOT)||cmd[0].arg1||
            cmd[1].opcode!=(i?O_IP_SRC_LOOKUP:O_IP_DST_LOOKUP)||cmd[1].len!=1||cmd[1].arg1!=b->table_index||
            terminal.opcode!=(b->table.action==NF_ACTION_DENY?O_DENY:O_ACCEPT)||terminal.len!=1||terminal.arg1)return 0;
     }
@@ -596,7 +582,7 @@ static int tx_verify_plan(void *opaque,
 int nf_ipfw_backend_ps5_table_contains(nf_ipfw_backend_ps5 *b,const nf_cidr *entry){
     if(!b||!entry||!b->table_owned||!b->table_verified||b->fd<0)return -1;
     int rc=table_find_one(b,entry,"diagnostic-target");
-    return rc==0?1:rc>0?0:-1;
+    return rc==0?1:rc==2?0:-1;
 }
 int nf_ipfw_backend_ps5_rule_counter(nf_ipfw_backend_ps5 *b,uint16_t number,uint64_t *packets,uint64_t *bytes){
     if(!b||!packets||!bytes||!b->live||!global_enabled(b))return -1;

@@ -85,3 +85,18 @@ if __name__=="__main__":
         for forbidden in ("setsockopt(","table_set(","tx_add_plan("):
             self.assertNotIn(forbidden,contains)
             self.assertNotIn(forbidden,counter)
+
+    def test_table_lookup_uses_local_endpoint_not_oif_direction(self):
+        wire=(ROOT/"src/ipfw_table_wire_ps5.c").read_text()
+        fn=wire.split("int nf_ipfw_table_lookup_direction_wire_log(",1)[1].split("int nf_ipfw_table_lookup_direction_wire(",1)[0]
+        self.assertNotIn("O_IN",fn)
+        self.assertIn("O_IP_DST_ME",fn)
+        self.assertIn("O_IP_SRC_ME",fn)
+        self.assertIn("O_IP_DST_LOOKUP",fn)
+        self.assertIn("O_IP_SRC_LOOKUP",fn)
+
+    def test_xfind_enoent_is_miss(self):
+        self.assertIn("int absent=rc!=0&&e==ENOENT",self.source)
+        self.assertIn('absent?"MISS"',self.source)
+        contains=self.source.split("int nf_ipfw_backend_ps5_table_contains(",1)[1].split("int nf_ipfw_backend_ps5_rule_counter(",1)[0]
+        self.assertIn("rc==2?0",contains)

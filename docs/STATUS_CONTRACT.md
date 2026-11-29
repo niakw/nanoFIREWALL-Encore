@@ -164,3 +164,8 @@ Debug qualification records the first owned-rule ALLOW observation and the first
 ## Single-pass debug qualification helpers
 
 With debug enabled in allow-internet-except, the resident performs two bounded read-mostly diagnostics after verified activation. First, it resolves playstation.com and www.playstation.com through all four configured bounded fallback DNS servers and checks every returned A/AAAA host address with native XFIND against the already-loaded deny table; it logs TARGET_COVERAGE MATCH/MISS and never adds policy. Second, if a matched IPv4 target exists, the payload emits one byte of UDP to port 9 and compares the owned outbound table-lookup rule counter immediately before and after. A positive delta is logged only as PAYLOAD_OUTBOUND_HOOK_OBSERVED: it proves the payload process traversed that owned outbound rule, not that every system process/FIB does. The probe is disabled when debug=0, does not create exceptions, and does not modify the active table or rules.
+
+
+## 2026-11-29 PS5 13.60 packet-direction correction
+
+The 097c628 hardware run loaded 7,532 CIDRs and found 54.215.187.13 in the native table, but a local UDP probe to that exact address did not increment the OUT lookup rule. The table rules therefore no longer depend on O_IN/F_NOT and the hook's outgoing-interface pointer. The remote-destination lookup now requires NOT O_IP_DST_ME before O_IP_DST_LOOKUP; the remote-source lookup requires NOT O_IP_SRC_ME before O_IP_SRC_LOOKUP. FreeBSD 11.4 applies these ME predicates to both IPv4 and IPv6 local addresses. XFIND ENOENT is classified as a normal MISS rather than a backend ERROR.

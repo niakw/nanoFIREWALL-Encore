@@ -130,7 +130,14 @@ int nf_ipfw_table_lookup_direction_wire_log(uint8_t set,uint16_t number,nf_actio
     struct ip_fw_rule *rule=(void *)(r+1);
     rule->rulenum=number;rule->set=set;rule->act_ofs=2;rule->cmd_len=(uint16_t)words;
     ipfw_insn *cmd=rule->cmd;
-    cmd[0].opcode=O_IN;cmd[0].len=direction==NF_DIR_OUT?(1|F_NOT):1;
+    /* Do not depend on O_IN/F_NOT on PS5. The 13.60 packet probe showed
+     * locally-originated traffic can reach the default rule without matching
+     * the expected outbound predicate. Preserve remote-endpoint semantics
+     * instead: destination must not be local for the destination lookup, and
+     * source must not be local for the source lookup. FreeBSD 11.4's ME
+     * predicates cover IPv4 and IPv6 local addresses. */
+    cmd[0].opcode=direction==NF_DIR_OUT?O_IP_DST_ME:O_IP_SRC_ME;
+    cmd[0].len=(1|F_NOT);
     cmd[1].opcode=direction==NF_DIR_OUT?O_IP_DST_LOOKUP:O_IP_SRC_LOOKUP;
     cmd[1].len=1;cmd[1].arg1=1;
     size_t terminal=2;
