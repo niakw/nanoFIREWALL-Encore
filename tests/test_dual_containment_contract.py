@@ -1,0 +1,34 @@
+from pathlib import Path
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+
+class DualContainmentContractTests(unittest.TestCase):
+    def test_no_internet_keeps_ipfw_and_adds_state_verified_route_containment(self):
+        runtime=(ROOT/"src/runtime_main.c").read_text()
+        route=(ROOT/"src/route_containment_ps5.c").read_text()
+        self.assertIn("nf_route_containment_ps5_open(&route_guard)",runtime)
+        self.assertIn("nf_route_containment_ps5_enforce(&route_guard)",runtime)
+        self.assertIn("no_internet=DUAL_CONTAINMENT IPFW=ACTIVE ROUTE_DEFAULTS=REMOVED",runtime)
+        self.assertLess(runtime.index("nf_ipfw_backend_ps5_activate(&backend)"),
+                        runtime.index("nf_route_containment_ps5_enforce(&route_guard)"))
+        self.assertLess(runtime.index("nf_route_containment_ps5_restore(&route_guard)"),
+                        runtime.rindex("nf_ipfw_backend_ps5_deactivate(&backend)"))
+        self.assertIn('sysctlbyname("net.fibs"',route)
+        self.assertIn("NET_RT_DUMP",route)
+        self.assertIn("effect=DEFAULT_REMOVED",route)
+        self.assertIn("restore-check family=IPv4",route)
+        self.assertIn("restore-check family=IPv6",route)
+
+    def test_route_containment_is_firmware_agnostic_and_never_writes_pf_route_socket(self):
+        route=(ROOT/"src/route_containment_ps5.c").read_text()
+        header=(ROOT/"src/route_containment_ps5.h").read_text()
+        self.assertNotIn("firmware_major",route)
+        self.assertNotIn("firmware_minor",route)
+        self.assertNotIn("13.60",route)
+        self.assertNotIn("AF_ROUTE",route)
+        self.assertNotIn("socket(PF_ROUTE",route)
+        self.assertIn("PF_ROUTE state before/after each mutation",header)
+
+if __name__=="__main__":
+    unittest.main()
