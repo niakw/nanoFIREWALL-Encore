@@ -529,12 +529,24 @@ int nf_route_containment_ps5_restore(nf_route_containment_ps5 *c){
 int nf_route_containment_ps5_close(nf_route_containment_ps5 *c){
     if(!c)return -1;
     int residual=c->removed4||c->removed6||c->compromised;
+    if(residual){
+        /*
+         * Do not call sceNetTerm/dlclose or destroy the only in-process
+         * recovery evidence after an unverified native route mutation.
+         * The caller must retain IPFW, report a compromised shutdown and
+         * require an external network reset or console reboot. This does
+         * not claim that retained IPFW hooks survive process termination.
+         */
+        nf_log_printf("[nanofirewall] route-containment close=REFUSED removed4=%u removed6=%u compromised=%u native-term=SKIPPED recovery=REBOOT_OR_NETWORK_RESET\n",
+                      (unsigned)c->removed4,(unsigned)c->removed6,(unsigned)c->compromised);
+        return -1;
+    }
     int term_raw=0;
     if(c->net_initialized&&c->net_term)term_raw=c->net_term();
     if(c->module)dlclose(c->module);
     nf_secure_zero(c->gateway6,sizeof(c->gateway6));
     nf_secure_zero(&c->gateway4,sizeof(c->gateway4));
-    nf_log_printf("[nanofirewall] route-containment close term-raw=0x%08x residual=%d\n",(unsigned)term_raw,residual);
+    nf_log_printf("[nanofirewall] route-containment close term-raw=0x%08x residual=0\n",(unsigned)term_raw);
     memset(c,0,sizeof(*c));
-    return residual?-1:0;
+    return 0;
 }
