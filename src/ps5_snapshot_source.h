@@ -39,6 +39,22 @@ int nf_ps5_collect_snapshot(void *ctx, nf_runtime_snapshot *snapshot);
 /* Current-context local scope; env intentionally not certified. */
 int nf_ps5_collect_packet_scope(void *ctx,nf_runtime_snapshot *snapshot);
 
+/*
+ * Read-only startup census for every mode, BEFORE any IPFW/route mutation.
+ * Maps each observed interface to its IPv4/IPv6 addresses and route kinds.
+ * It neither creates interfaces nor removes routes; packet hook coverage
+ * must be qualified separately.
+ */
+int nf_ps5_network_inventory_startup(nf_ps5_snapshot_source *source);
+
+/*
+ * Read-only topology change detector. Returns 1 when interface, address,
+ * or route inventory changed, 0 if equal, -1 on an incomplete snapshot.
+ * No firewall mutation and no claim of packet interception.
+ */
+int nf_ps5_network_inventory_poll(nf_ps5_snapshot_source *source,
+                                  uint64_t *signature);
+
 /* default-route backend verification callback */
 int nf_ps5_verify_route_isolation(void *ctx);
 
