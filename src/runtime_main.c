@@ -13,6 +13,7 @@
 #include "qualification_gate.h"
 #include "runtime_core.h"
 #include "sony_adapter.h"
+#include "route_containment_ps5.h"
 
 #include <ps5/kernel.h>
 #include <errno.h>
@@ -533,6 +534,9 @@ static int run_packet_runtime(
     nf_ipfw_backend_ps5 backend;
     memset(&backend, 0, sizeof(backend));
     backend.fd = -1;
+    nf_route_containment_ps5 route_guard;
+    memset(&route_guard,0,sizeof(route_guard));
+    int route_guard_open=0,route_guard_active=0;
     nf_ipfw_backend_result opened =
         nf_ipfw_backend_ps5_open(
             &backend, qualification,
@@ -654,6 +658,32 @@ static int run_packet_runtime(
                        backend.enable_present[0]?"present":"absent",
                        backend.enable_present[1]?"present":"absent");
                 puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen after activation");
+                if(policy->runtime.mode==NF_MODE_NO_INTERNET){
+                    if(nf_route_containment_ps5_open(&route_guard)!=0){
+                        puts("[nanofirewall] ERROR route-containment=open-failed; no_internet requires IPFW+route containment");
+                        int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
+                        nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
+                        nf_kernel_trace_stop();
+                        nf_packet_runtime_fini(&runtime);
+                        nf_ipfw_backend_ps5_close(&backend);
+                        return hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED?15:16;
+                    }
+                    route_guard_open=1;
+                    if(nf_route_containment_ps5_enforce(&route_guard)!=0){
+                        puts("[nanofirewall] ERROR route-containment=enforce-failed; rolling back startup");
+                        (void)nf_route_containment_ps5_restore(&route_guard);
+                        (void)nf_route_containment_ps5_close(&route_guard);
+                        route_guard_open=0;
+                        int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
+                        nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
+                        nf_kernel_trace_stop();
+                        nf_packet_runtime_fini(&runtime);
+                        nf_ipfw_backend_ps5_close(&backend);
+                        return hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED?15:16;
+                    }
+                    route_guard_active=1;
+                    puts("[nanofirewall] no_internet=DUAL_CONTAINMENT IPFW=ACTIVE ROUTE_DEFAULTS=REMOVED");
+                }
                 /* Seed counter identities immediately after verified activation. */
             if(policy->runtime.debug){
             int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
@@ -719,6 +749,10 @@ static int run_packet_runtime(
 
         if (result==NF_PACKET_RUNTIME_OK) {
             /* No DNS-derived runtime policy. ACTIVE IP/rule state remains frozen. */
+            if(route_guard_active&&nf_route_containment_ps5_reconcile(&route_guard)!=0){
+                puts("[nanofirewall] route-containment=LOST; retaining fail-closed state; reboot/network reset may be required");
+                result=NF_PACKET_RUNTIME_COMPROMISED;
+            }
         }
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
             (void)publish_packet_status(app,result,&runtime,sequence++);
@@ -808,10 +842,31 @@ static int run_packet_runtime(
     if(result!=NF_PACKET_RUNTIME_OK &&
        (backend.live || backend.enable_touched[0] || backend.enable_touched[1] ||
         runtime.tx_session.recovery_compromised)) {
-        puts("[nanofirewall] fault-exit: retained kernel rules/hooks; protection UNKNOWN; isolate network externally");
+        puts("[nanofirewall] fault-exit: retained kernel rules/hooks and route containment; protection UNKNOWN; reboot/network reset may be required");
+        if(route_guard_open)(void)nf_route_containment_ps5_close(&route_guard);
         nf_packet_runtime_fini(&runtime);
         nf_ipfw_backend_ps5_close(&backend);
         return 16;
+    }
+    /* Restore WAN routes while IPFW is still active, then remove IPFW last. */
+    if(route_guard_active){
+        if(nf_route_containment_ps5_restore(&route_guard)!=0){
+            puts("[nanofirewall] route-containment restore failed; retaining IPFW hooks/rules; reboot or network reset required");
+            (void)nf_route_containment_ps5_close(&route_guard);
+            nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);
+            return 16;
+        }
+        route_guard_active=0;
+    }
+    if(route_guard_open){
+        if(nf_route_containment_ps5_close(&route_guard)!=0){
+            puts("[nanofirewall] route-containment close reported residual state; retaining IPFW");
+            nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);
+            return 16;
+        }
+        route_guard_open=0;
     }
     /* Last read-only sample before hooks are disabled and counters removed. */
     if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.live){
