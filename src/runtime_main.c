@@ -522,6 +522,16 @@ static int run_packet_runtime(
     printf("[nanofirewall] INFO stage=backend-admission backend=ipfw mode=%s profile=%s packet-effects=%s\n",
            runtime_mode_name(policy->runtime.mode),qualified?"qualified":"manual-unqualified",
            qualified?"qualified-profile":"NOT_VERIFIED");
+    /*
+     * Default and IP-table rules do not name a network interface. If the
+     * platform routes IPv4/IPv6 over Wi-Fi, Ethernet, or switches between
+     * them, the generated IP policy is unchanged. This describes our
+     * rule predicates, NOT a guarantee that PS5 packets traverse IPFW.
+     */
+    if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT||
+       policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT)
+        nf_log_printf("[nanofirewall] ipfw-interface-policy mode=%s generated-default-and-table=ANY_INTERFACE ipv4=IN_SCOPE ipv6=IN_SCOPE interface-name-assumptions=NONE actual-packet-interception=NOT_PROVEN\n",
+                      runtime_mode_name(policy->runtime.mode));
     if(!g_running)return 0;
 
     nf_filter_backend_caps effective_caps =
