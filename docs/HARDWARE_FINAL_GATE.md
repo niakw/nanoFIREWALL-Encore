@@ -2,6 +2,18 @@
 
 This is the remaining boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
 
+## Manual evidence update — 2026-11-29
+
+The checked-in **production qualification profile remains locked**, but a distinct manually launched firmware-13.60 resident candidate now runs IPFW and can use native default-route containment for `no_internet`. This does **not** supersede the production release stages below.
+
+The observed firmware has no `net.fibs` sysctl name. The manual native confinement path therefore requires independent seven-element `PF_ROUTE` read-only proof: FIB 0 accessible, FIB 1 and FIB 32767 each rejected with `EINVAL` for IPv4 and IPv6. It must refuse missing or ambiguous proof. The older Stage 1 text requiring literally `net.fibs == 1` is a historical qualification requirement, not the sole current proof path.
+
+Console evidence: `no_internet` removed observed IPv4/IPv6 defaults and prevented a PlayStation page from opening; `allow_internet_except` also prevented the page from opening without removing the defaults. This user-observed result does not identify the particular DENY rule (sampled IPFW DENY counters were zero), demonstrate full packet coverage, or substitute for independent external capture.
+
+The native route guard now also refuses `GATEWAY_SPECIFIC` escape routes and unsafe multiple/unknown defaults. Re-created routes on a different interface are recaptured with their gateway, PF_ROUTE ifindex, interface name and, for IPv6, Sony native interface ID. Restoration verifies these values before and after native setters. Physical Ethernet/Wi-Fi switching and recovery remain untested on console. `block_internet_except` will **not** be requested as an additional user console test; its firmware release qualification remains incomplete.
+
+See [network interface / route recovery audit](NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md). Do not autoload or publish a hardware-qualified release.
+
 ## Stage 0 — external containment
 
 Before any console probe, enforce WAN denial independently of the PS5 payload. Preserve only the LAN path required to deliver payloads and collect logs. The first mutation/control-plane tests must not rely on nanoFirewall itself for containment.
