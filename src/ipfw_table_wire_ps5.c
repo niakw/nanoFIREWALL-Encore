@@ -115,7 +115,7 @@ int nf_ipfw_table_lookup_direction_wire_log(uint8_t set,uint16_t number,nf_actio
     if(number<NF_IPFW_DYNAMIC_BASE||number>NF_IPFW_DYNAMIC_END||
        (action!=NF_ACTION_DENY&&action!=NF_ACTION_ALLOW)||
        (direction!=NF_DIR_IN&&direction!=NF_DIR_OUT))return -1;
-    size_t words=3u+(quota?F_INSN_SIZE(ipfw_insn_log):0u);
+    size_t words=2u+(quota?F_INSN_SIZE(ipfw_insn_log):0u);
     size_t raw=offsetof(struct ip_fw_rule,cmd)+words*sizeof(ipfw_insn);
     size_t aligned=(raw+7u)&~(size_t)7u;
     size_t names=sizeof(ipfw_obj_ctlv)+sizeof(ipfw_obj_ntlv);
@@ -128,19 +128,15 @@ int nf_ipfw_table_lookup_direction_wire_log(uint8_t set,uint16_t number,nf_actio
     ipfw_obj_ctlv *r=(void *)(name+1);
     r->head.type=IPFW_TLV_RULE_LIST;r->head.length=(uint32_t)(sizeof(*r)+aligned);r->count=1;
     struct ip_fw_rule *rule=(void *)(r+1);
-    rule->rulenum=number;rule->set=set;rule->act_ofs=2;rule->cmd_len=(uint16_t)words;
+    rule->rulenum=number;rule->set=set;rule->act_ofs=1;rule->cmd_len=(uint16_t)words;
     ipfw_insn *cmd=rule->cmd;
-    /* Do not depend on O_IN/F_NOT on PS5. The 13.60 packet probe showed
-     * locally-originated traffic can reach the default rule without matching
-     * the expected outbound predicate. Preserve remote-endpoint semantics
-     * instead: destination must not be local for the destination lookup, and
-     * source must not be local for the source lookup. FreeBSD 11.4's ME
-     * predicates cover IPv4 and IPv6 local addresses. */
-    cmd[0].opcode=direction==NF_DIR_OUT?O_IP_DST_ME:O_IP_SRC_ME;
-    cmd[0].len=(1|F_NOT);
-    cmd[1].opcode=direction==NF_DIR_OUT?O_IP_DST_LOOKUP:O_IP_SRC_LOOKUP;
-    cmd[1].len=1;cmd[1].arg1=1;
-    size_t terminal=2;
+    /* PS5 13.60 hardware evidence shows owned IPFW traversal but no match
+     * when a local-endpoint predicate precedes the radix lookup. The table
+     * contains public CIDRs, so local/private endpoints are naturally absent.
+     * Match the remote endpoint directly and avoid O_IN/oif and *_ME gates. */
+    cmd[0].opcode=direction==NF_DIR_OUT?O_IP_DST_LOOKUP:O_IP_SRC_LOOKUP;
+    cmd[0].len=1;cmd[0].arg1=1;
+    size_t terminal=1;
     if(quota){
         ipfw_insn_log *log=(void *)(cmd+terminal);
         log->o.opcode=O_LOG;log->o.len=F_INSN_SIZE(ipfw_insn_log);log->max_log=quota;log->log_left=quota;
