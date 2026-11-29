@@ -15,6 +15,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("public_route_target",c)
         self.assertIn("EXACT_ROUTE_NOT_OWNED",c)
         self.assertIn("selective-route restore=COMPLETE",c)
+        self.assertIn("nf_selective_route_ps5_reconcile",h)
+        self.assertIn("FOREIGN_OR_DUPLICATE_EXACT_ROUTE",c)
+        self.assertIn("reconcile=RESTORED",c)
         self.assertIn("nf_selective_route_ps5_restore",h)
         self.assertIn("default route: never part of selective ownership",c)
 

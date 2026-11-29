@@ -20,6 +20,7 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *ctx,
                                    const nf_cidr *entries,
                                    size_t count);
 int nf_selective_route_ps5_verify(nf_selective_route_ps5 *ctx);
+int nf_selective_route_ps5_reconcile(nf_selective_route_ps5 *ctx);
 int nf_selective_route_ps5_restore(nf_selective_route_ps5 *ctx);
 int nf_selective_route_ps5_close(nf_selective_route_ps5 *ctx);
 

@@ -942,7 +942,12 @@ static int run_packet_runtime(
         if(result==NF_PACKET_RUNTIME_OK&&monotonic_ms()>=next_topology_poll){
             /* Owned reject prefixes are FIB-global and intentionally expand
              * the route table beyond the normal topology census ceiling. */
-            if(!selective_route_active){
+            if(selective_route_active){
+                if(nf_selective_route_ps5_reconcile(&selective_routes)!=0){
+                    nf_log_puts("[nanofirewall] selective-route=LOST_OR_AMBIGUOUS; retaining recovery state");
+                    result=NF_PACKET_RUNTIME_COMPROMISED;
+                }
+            }else{
                 int inventory_rc=nf_ps5_network_inventory_poll(
                     &app->snapshot,&app->inventory_signature);
                 if(inventory_rc<0)

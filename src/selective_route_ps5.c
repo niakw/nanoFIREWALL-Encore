@@ -478,7 +478,13 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
                 ssize_t index = cidr_find(c, &cidr);
                 if (index >= 0) {
                     uint32_t need = NF_ROUTE_OWNER_FLAGS;
-                    state[index] = ((flags & need) == need) ? 1u : 2u;
+                    uint8_t found = ((flags & need) == need) ? 1u : 2u;
+                    /* Multiple exact routes are ambiguous even if one carries
+                     * our marker; never collapse a multipath collision. */
+                    if (state[index] != 0u)
+                        state[index] = 2u;
+                    else
+                        state[index] = found;
                 }
             } else if (parsed < 0) {
                 free(buf);
@@ -639,6 +645,45 @@ int nf_selective_route_ps5_verify(nf_selective_route_ps5 *c) {
     if (rc != 0)
         c->compromised = 1;
     return rc;
+}
+
+int nf_selective_route_ps5_reconcile(nf_selective_route_ps5 *c) {
+    if (!c || !c->active || !c->owned_count || c->compromised)
+        return -1;
+    uint8_t *state = calloc(c->owned_count, 1u);
+    if (!state)
+        return -1;
+    if (scan_owned(c, state) != 0) {
+        free(state);
+        c->compromised = 1;
+        return -1;
+    }
+    size_t restored = 0;
+    for (size_t i = 0; i < c->owned_count; ++i) {
+        if (state[i] == 1u)
+            continue;
+        if (state[i] == 2u) {
+            nf_log_printf("[nanofirewall] selective-route reconcile=REFUSED index=%zu reason=FOREIGN_OR_DUPLICATE_EXACT_ROUTE\n", i);
+            free(state);
+            c->compromised = 1;
+            return -1;
+        }
+        if (send_route(c, &c->owned[i], RTM_ADD) != 0) {
+            nf_log_printf("[nanofirewall] selective-route reconcile=FAILED index=%zu restored=%zu\n",
+                          i, restored);
+            free(state);
+            c->compromised = 1;
+            return -1;
+        }
+        ++restored;
+    }
+    free(state);
+    if (nf_selective_route_ps5_verify(c) != 0)
+        return -1;
+    if (restored)
+        nf_log_printf("[nanofirewall] selective-route reconcile=RESTORED missing-prefixes=%zu\n",
+                      restored);
+    return 0;
 }
 
 int nf_selective_route_ps5_restore(nf_selective_route_ps5 *c) {
