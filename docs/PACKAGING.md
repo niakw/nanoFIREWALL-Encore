@@ -28,6 +28,14 @@ Current `nanofirewall-runtime-candidate.elf` and `nanofirewall.ini` may be packa
 
 The diagnostic, calibration and mutation-probe ELFs are never valid standalone runtime package inputs for a release.
 
+## Manual beta GitHub prerelease (2026-11-29)
+
+A user-requested, clearly labeled **prerelease** can distribute an unqualified manual candidate **without** a hardware-qualified production attestation. This does not loosen the release/attestation gate below for **production** or nanoSuite assembly.
+
+The one-shot [manual beta workflow](../.github/workflows/publish-manual-beta.yml) only acts after an exact `main` push with release commit subject `release: v0.1.0-13.60-beta.1` passes the regular **host and PS5** Diagnostic build. It downloads that run's install-tree artifact, verifies the 10 expected paths and ELF-embedded HEAD, creates separate `no_internet` and `allow_internet_except` ZIPs differing solely by INI configuration, validates them and attaches SHA256SUMS. The release is marked `prerelease` and explains the outstanding hardware restrictions.
+
+Publishing a manual beta does **not** set `hardware_qualified=true`, qualify `block_internet_except`, enable autoload, assemble nanoSuite or certify full packet-path coverage.
+
 ## Qualification attestation
 
 After the exact candidate bytes pass [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md), a separate human-reviewed qualification attestation may bind:
