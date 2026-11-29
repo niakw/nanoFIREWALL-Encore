@@ -27,6 +27,17 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn(".evidence_id=0",q.replace(" ",""))
         self.assertIn(".capabilities=0",q.replace(" ",""))
 
+    def test_qualification_shadow_is_bounded_to_existing_deny_target(self):
+        runtime=(ROOT/"src"/"runtime_main.c").read_text(encoding="utf-8")
+        self.assertIn("nf_ipfw_backend_ps5_set_qualification_shadow",runtime)
+        self.assertIn("priority-startup-refresh",runtime)
+        self.assertIn("DIRECT_MATCH_VERIFIED",runtime)
+        self.assertIn("TABLE_LOOKUP_MISS_CONFIRMED",runtime)
+        self.assertIn("cidr_contains_exact_v4",self.source)
+        self.assertIn("source=already-covered-table-entry",self.source)
+        self.assertIn("backend->table.lookup_number-1u",self.source)
+        self.assertNotIn("outbound deny-all",self.source)
+
     def test_mutation_transport_is_confined_to_backend(self):
         for path in (
             ROOT/"src"/"ipfw_encode_ps5.c",
