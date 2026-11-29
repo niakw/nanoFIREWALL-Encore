@@ -1,11 +1,11 @@
 {
   "custom_headroom": 512,
   "dropped_by_priority": {
-    "critical": 529,
-    "exact": 2172,
-    "general": 93,
+    "critical": 2058,
+    "exact": 2321,
+    "general": 140,
     "provider": 0,
-    "publisher": 1145
+    "publisher": 1416
   },
   "dropped_dns_domain_sample": [
     "11bitstudios.com",
@@ -68,6 +68,7 @@
     "asmodee.com",
     "asobostudio.com",
     "assassinscreed.com",
+    "asset-stage.webmgmt.sony",
     "assets.recruit-career.sonysonpo.com",
     "astragon.com",
     "astragon.de",
@@ -106,16 +107,15 @@
     "bioware.com",
     "bistudio.com",
     "blackdesertonline.com",
-    "blackforestgames.com",
-    "blacknut.com"
+    "blackforestgames.com"
   ],
-  "dropped_dns_domains": 1018,
+  "dropped_dns_domains": 1043,
   "evidence_retained_off_console": true,
   "hard_ceiling": 8192,
   "official_target": 7680,
   "projected": true,
   "projected_effective_cidrs": 7680,
-  "raw_effective_cidrs": 11619,
+  "raw_effective_cidrs": 13615,
   "retained_by_priority": {
     "critical": 7448,
     "exact": 0,
@@ -123,7 +123,7 @@
     "provider": 232,
     "publisher": 0
   },
-  "rows_after": 16616,
-  "rows_before": 21313,
+  "rows_after": 17403,
+  "rows_before": 24216,
   "schema": 1
 }

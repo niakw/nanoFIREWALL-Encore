@@ -5,7 +5,7 @@
     "google.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 2488,
+  "deny_fresh": 2495,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -104,7 +104,8 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [
+    "mobile-service.blizzard.com",
     "nintendotoday.com"
   ],
-  "generated_at": "2026-11-29T15:49:40+00:00"
+  "generated_at": "2026-11-29T22:13:10+00:00"
 }

@@ -1,12 +1,12 @@
 {
   "files": {
     "allow-ip.db": {
-      "sha256": "478ea307095d164950b8666f0a916a7a28d38afb827e3dd82693e9b41b0443d5",
-      "size": 3148
+      "sha256": "5d31214c890517f69210e3b9163c22eb538920eb7ca196e131248dfaf8f7fe5c",
+      "size": 3109
     },
     "deny-ip.db": {
-      "sha256": "33fabdfcbed65fe85adbf0a408c56c88d39defea16f1e110154eadbdc0b7126b",
-      "size": 850381
+      "sha256": "4a787d0291eb9f1c488ebaca484a5a0081c68898de9c894efc3f9a77ead12485",
+      "size": 874641
     }
   },
   "schema": 1

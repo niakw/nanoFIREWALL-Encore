@@ -9,14 +9,14 @@
           "holder": "AMAZON-02 - Amazon.com, Inc.",
           "max_groups_per_sample_ip": 1,
           "prefixes": [
-            "18.161.0.0/21"
+            "13.249.136.0/21"
           ],
           "review_status": "holder-review-required",
           "samples": [
-            "18.161.6.23",
-            "18.161.6.38",
-            "18.161.6.100",
-            "18.161.6.121"
+            "13.249.141.2",
+            "13.249.141.28",
+            "13.249.141.78",
+            "13.249.141.120"
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []
@@ -33,13 +33,13 @@
           "holder": "AMAZON-02 - Amazon.com, Inc.",
           "max_groups_per_sample_ip": 1,
           "prefixes": [
-            "18.238.216.0/21"
+            "3.168.48.0/21"
           ],
           "review_status": "holder-review-required",
           "samples": [
-            "18.238.217.10",
-            "18.238.217.20",
-            "18.238.217.41"
+            "3.168.51.30",
+            "3.168.51.81",
+            "3.168.51.108"
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []
