@@ -35,6 +35,11 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("restore-token=REPLACED",route)
         self.assertIn("if_indextoname(ifindex,buffer)",route)
         self.assertIn("multiple-defaults-no-per-interface-API",route)
+        self.assertIn("route-interface family=%s ifindex=%u interface=%s type=%s action=INVENTORY_ONLY",route)
+        self.assertIn("read_default_state_ex(AF_INET,&v4,1)",route)
+        self.assertIn("read_default_state_ex(AF_INET6,&v6,1)",route)
+        self.assertIn("if_indextoname(routes[i].interface_id,ifname)",route)
+        self.assertIn("return read_default_state_ex(family,state,0);",route)
         self.assertNotIn("before.route_ifindex!=c->route_ifindex4||",route)
         self.assertNotIn("before.route_ifindex!=c->route_ifindex6||",route)
 
