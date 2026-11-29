@@ -2,6 +2,20 @@
 
 The goal is routed-WAN isolation while retaining explicitly trusted LAN paths after exploit/autoload. This document separates mechanisms that are attractive in theory from mechanisms safe enough to qualify.
 
+## Implementation update — 2026-11-29 (manual firmware 13.60)
+
+This decision record predates the **manual dual-containment runtime**. The source now has a separate, bounded native default-route guard in `src/route_containment_ps5.c`, in addition to the original portable strict-plan verifier. Do not treat their assurance levels as identical.
+
+1. On the observed firmware `net.fibs` returns `ENOENT`. The native guard does **not** guess the count: it accepts a missing name only if explicit seven-component `PF_ROUTE` queries prove FIB 0 is readable and both FIB 1 and FIB 32767 fail with `EINVAL`, independently for IPv4 and IPv6. Any ambiguity refuses route mutation.
+2. It inventories current route kinds. A default route is admitted only when its *current* interface index is known and unique. On each reconciliation tick a recreated default can belong to `wlan0`, `wlan1`, `eth0`, or another interface: the native gateway getter plus a fresh route-index readback must agree before deleting. The newest recovery token replaces the old one before an effectful delete. Route identity is never inferred from an interface name.
+3. A route with `RTF_GATEWAY` more specific than a default is a possible bypass. Manual native confinement now **rejects** snapshots with `GATEWAY_SPECIFIC` entries, rather than logging a warning and claiming isolation. Neighbor-cache `RTF_LLDATA` entries are classified as `OTHER`, not automatically trusted `CONNECTED` routes.
+4. Zero or one default per family can be safely considered. Multiple simultaneous defaults remain unsupported by the native API available to this runtime and are rejected, not deleted arbitrarily.
+5. The manual route guard preserves connected and `OTHER` routes. Consequently it does **not** claim the full route-scope guarantee of the stricter portable planner or protection against arbitrary on-link/local forwarding. It verifies default removal, absence of known specific gateway escapes and route identity, **not** every possible non-IP or privileged egress path.
+6. IPv6 restoration has a native interface-ID argument. IPv4 restoration receives a gateway only, so its interface assignment must be independently verified *after* the call. A failed restoration retains IPFW and indicates explicit network recovery/reboot; a future interface-switch console test is needed to qualify this lifecycle. Do not label the route switch hardware-validated merely because it compiles.
+7. Manual console observations: `no_internet` prevented a PlayStation page from loading; `allow_internet_except` also prevented it while default routes remained. Neither observation constitutes independent packet-capture evidence. All firmware production qualification bits remain locked, and `block_internet_except` has not been tested on console.
+
+**Historical clauses below describe the originally proposed strict controller**, not an assertion that every condition is implemented by the manual native guard. No release, autoload or global leak-free claim follows from this addendum.
+
 ## Candidate mechanisms
 
 | Mechanism | Strength | Evidence / problem | Decision |
