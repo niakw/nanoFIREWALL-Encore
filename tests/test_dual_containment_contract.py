@@ -114,6 +114,21 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("v4.gateway_specific==0&&v6.gateway_specific==0",route)
         self.assertIn("if(c->compromised)return -1;",route)
         self.assertIn("tests/test_route_preflight.c",workflow)
+        self.assertIn("route_ifname_still_matches(c->route_ifindex4,c->route_ifname4)",route)
+        self.assertIn("route_ifname_still_matches(c->route_ifindex6,c->route_ifname6)",route)
+        self.assertIn("current_native==c->native6",route)
+        self.assertIn("INTERFACE_IDENTITY_CHANGED; no unsafe setter",route)
+        self.assertIn("restore-check family=IPv4 raw=0x%08x ifindex=%u interface=%s",route)
+        self.assertIn("restore-check family=IPv6 raw=0x%08x ifindex=%u interface=%s",route)
+        restore=route.split("int nf_route_containment_ps5_restore(",1)[1].split(
+            "int nf_route_containment_ps5_close(",1)[0]
+        self.assertLess(restore.index("route_ifname_still_matches(c->route_ifindex6"),
+                        restore.index("c->set6("))
+        self.assertLess(restore.index("route_ifname_still_matches(c->route_ifindex4"),
+                        restore.index("c->set4("))
+        header=(ROOT/"src/route_containment_ps5.h").read_text()
+        self.assertIn("char route_ifname4[32]",header)
+        self.assertIn("char route_ifname6[32]",header)
         # Fresh route interface is recaptured before every native deletion,
         # even when the route token previously belonged to another interface.
         for family in (4,6):
