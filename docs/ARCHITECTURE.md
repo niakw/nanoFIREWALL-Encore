@@ -88,3 +88,7 @@ Raw intelligence and enforcement capacity are intentionally separate. The weekly
 ### Single raw-database capacity contract
 
 Packaging no longer carries a private copy of the raw IP database byte ceiling. The package builder imports the same `runtime_db_byte_ceiling()` value derived from `NF_DOMAIN_IP_DB_MAX_BYTES` that generation and resident validation use. Changing the bounded evidence capacity therefore cannot silently make CI-generated databases unpackageable while the runtime accepts them.
+
+### Discovery scheduling tiers
+
+The DNS-admission budget is not a single FIFO anymore. Each weekly run reserves bounded capacity for critical console-service masks, then publisher-group masks, then the general wildcard backlog. Unused capacity is redistributed, so the total budget is still fully usable. This prevents a large Sony/Nintendo certificate inventory or an alphabetical backlog from starving other configured publishers while preserving deterministic, bounded collection.

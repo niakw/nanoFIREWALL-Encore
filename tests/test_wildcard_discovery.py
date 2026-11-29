@@ -39,6 +39,27 @@ class WildcardDiscovery(unittest.TestCase):
         self.assertTrue(got[1] in {"*.c.com","*.d.com"})
         self.assertTrue(got[2] in {"*.a.com","*.b.com","*.e.com"})
 
+    def test_dns_selection_reserves_capacity_for_critical_and_publishers(self):
+        now=datetime(2026,11,28,tzinfo=timezone.utc)
+        profile="[denylist]\ndomain=*playstation*\ndomain=*.publisher.test\ndomain=*.other.test\n"
+        previous={"candidates":{
+            "a.playstation.net":{"sources":["old"]},
+            "b.playstation.net":{"sources":["old"]},
+            "a.publisher.test":{"sources":["old"]},
+            "b.publisher.test":{"sources":["old"]},
+            "a.other.test":{"sources":["old"]},
+            "b.other.test":{"sources":["old"]},
+        }}
+        cfg={"majestic":False,"priority_masks":["*playstation*"],
+             "secondary_priority_masks":["*.publisher.test"],
+             "rotating_queries":0,"secondary_rotating_queries":0,
+             "new_dns_budget":4,"critical_dns_budget":1,"publisher_dns_budget":2}
+        selected,report=w.discover(profile,[],previous,cfg,now)
+        self.assertEqual(len(selected),4)
+        self.assertEqual(report["selected_critical"],1)
+        self.assertEqual(report["selected_publisher"],2)
+        self.assertEqual(report["selected_general"],1)
+
     def test_crt_parallelism_is_bounded_and_deterministic(self):
         source=(ROOT/"tools"/"wildcard_discovery.py").read_text()
         self.assertIn("ThreadPoolExecutor(max_workers=crt_workers)",source)

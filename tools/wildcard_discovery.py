@@ -143,12 +143,26 @@ def discover(profile, exact, previous, config, now):
     # Do not lose unattempted names; explicitly queue them for future weeks.
     # Revalidation of admitted names is handled by the normal collector.
     limit=int(config.get("new_dns_budget",96))
-    priority=config.get("priority_masks",[])
-    def key(name):
+    critical_masks=config.get("priority_masks",[])
+    publisher_masks=config.get("secondary_priority_masks",[])
+    def rank(name):
         item=inventory[name]
-        # New priority names before other new names, old failed attempts rotate.
-        return (bool(item.get("last_attempt")),not any(fnmatch.fnmatchcase(name,m) for m in priority),item.get("last_attempt",""),name)
-    selected=sorted(inventory,key=key)[:limit]
+        return (bool(item.get("last_attempt")),item.get("last_attempt",""),name)
+    critical=[name for name in inventory if any(fnmatch.fnmatchcase(name,m) for m in critical_masks)]
+    publisher=[name for name in inventory
+               if name not in critical and any(fnmatch.fnmatchcase(name,m) for m in publisher_masks)]
+    general=[name for name in inventory if name not in critical and name not in publisher]
+    critical_budget=min(limit,int(config.get("critical_dns_budget",limit//3)))
+    publisher_budget=min(limit-critical_budget,int(config.get("publisher_dns_budget",limit//3)))
+    selected=sorted(critical,key=rank)[:critical_budget]
+    selected+=sorted(publisher,key=rank)[:publisher_budget]
+    remaining=limit-len(selected)
+    selected+=sorted(general,key=rank)[:remaining]
+    # If one tier is undersubscribed, consume its unused capacity from all
+    # remaining candidates without changing the first-pass tier guarantees.
+    if len(selected)<limit:
+        chosen=set(selected)
+        selected+=sorted((name for name in inventory if name not in chosen),key=rank)[:limit-len(selected)]
     for name in selected:
         inventory[name]["last_attempt"]=now.isoformat()
     queried=[x["source"][7:] for x in source_results if x["source"].startswith("crt.sh:")]
@@ -160,4 +174,8 @@ def discover(profile, exact, previous, config, now):
                      "queried_masks":queried,
                      "queried_critical_masks":sum(x in critical for x in queried),
                      "queried_publisher_masks":sum(x in secondary for x in queried),
-                     "dns_budget":limit}
+                     "dns_budget":limit,
+                     "selected_critical":sum(any(fnmatch.fnmatchcase(x,m) for m in critical_masks) for x in selected),
+                     "selected_publisher":sum(not any(fnmatch.fnmatchcase(x,m) for m in critical_masks) and
+                                              any(fnmatch.fnmatchcase(x,m) for m in publisher_masks) for x in selected),
+                     "selected_general":sum(not any(fnmatch.fnmatchcase(x,m) for m in critical_masks+publisher_masks) for x in selected)}
