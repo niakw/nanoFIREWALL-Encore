@@ -87,24 +87,32 @@ rule plus kernel counters.
 ### Firmware 13.60 direct-match shadow qualification
 
 While firmware 13.60 remains unqualified (evidence_id 0), a debug/manual
-resident candidate may install one semantically redundant direct IPv4 deny
-rule immediately before the table lookup. The target is selected from the
-fresh bounded priority-host startup resolution and the backend refuses the
-shadow unless that exact /32 is already covered by the prepared DENY table.
-The target is therefore not a new policy decision and no address is compiled
-into the engine.
+resident candidate may install a bounded set of semantically redundant direct
+deny witnesses immediately before the compact-table lookup. The targets are
+the exact public A/AAAA addresses returned by the bounded priority-host
+startup resolution. Every witness is admitted only if its exact host address
+is already covered by the prepared DENY table; otherwise staging fails. No
+address is compiled into the engine and the witness set cannot broaden policy.
 
-The one-byte qualification probe samples three kernel counters around the same
-send: the direct shadow, the normal compact-table lookup, and the outbound
-default-ALLOW rule. A direct-shadow hit proves ordinary destination matching
-works. A table hit proves compact lookup works. A default-ALLOW hit with
-neither DENY hit proves the probe traversed the chain but the table lookup
-missed. No deny-all qualification rule is installed.
+The witnesses support both IPv4 /32 and IPv6 /128 targets. They are allocated
+from the contiguous rule range immediately below the compact lookup rule, with
+an explicit software ceiling. This improves CDN-rotation coverage without
+turning the qualification path into a deny-all rule or a permanent per-address
+fallback.
 
 
-### Firmware 13.60 outbound probe accounting
+### Firmware 13.60 real-traffic qualification accounting
 
-The manual probe is intentionally non-broad: it never installs a deny-all
-rule. It sends one UDP byte to the already-covered shadow target and compares
-the direct, table-lookup and default-ALLOW counters. This is qualification
-evidence only and does not widen the selected firewall policy.
+The resident no longer treats a payload-generated UDP send as packet-path
+evidence: hardware showed that such a send can miss the browser-visible IPFW
+hook entirely. Instead, while debug qualification is active, the runtime takes
+a baseline and then samples native counters at the normal qualification
+interval. It compares the aggregate direct-witness counters, the normal
+outbound table-lookup rule and the outbound default-ALLOW rule.
+
+`DIRECT_DENY_OBSERVED` proves an ordinary direct destination rule blocked real
+`traffic. `TABLE_DENY_OBSERVED` proves the compact table blocked real traffic.
+`DEFAULT_ALLOW_OBSERVED` proves only that owned default-ALLOW traffic traversed
+`the chain; it is not by itself a claim that a specific hostname missed the
+`table. Browser timing and the target-coverage diagnostics remain necessary
+`for that interpretation. No qualification rule widens the selected policy.
