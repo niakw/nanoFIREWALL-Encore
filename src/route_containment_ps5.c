@@ -1,5 +1,6 @@
 #include "route_containment_ps5.h"
 #include "route_snapshot.h"
+#include "route_preflight.h"
 #include "runtime_log.h"
 #include "secure_zero.h"
 
@@ -46,6 +47,8 @@ static nf_route_wire_layout native_layout(void){
         .rta_known_mask=RTA_DST|RTA_GATEWAY|RTA_NETMASK|
                         RTA_GENMASK|RTA_IFP|RTA_IFA|RTA_AUTHOR|RTA_BRD,
         .rtf_gateway=RTF_GATEWAY,
+        .rtf_lldata=RTF_LLDATA,
+        .af_link=AF_LINK,
     };
 }
 
@@ -302,10 +305,18 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
     }
     c->net_initialized=1;
     nf_route_default_state v4={0},v6={0};
-    if(read_default_state_ex(AF_INET,&v4,1)!=0||
-       read_default_state_ex(AF_INET6,&v6,1)!=0||
-       v4.defaults>1||v6.defaults>1){
-        nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x result=ROUTE_STATE_UNSAFE\n",(unsigned)init_raw);
+    int observed4=read_default_state_ex(AF_INET,&v4,1);
+    int observed6=read_default_state_ex(AF_INET6,&v6,1);
+    nf_route_preflight_decision admission4=nf_route_preflight_check(
+        v4.defaults,v4.gateway_specific,v4.route_ifindex);
+    nf_route_preflight_decision admission6=nf_route_preflight_check(
+        v6.defaults,v6.gateway_specific,v6.route_ifindex);
+    if(observed4!=0||observed6!=0||
+       (admission4!=NF_ROUTE_PREFLIGHT_ABSENT&&admission4!=NF_ROUTE_PREFLIGHT_REMOVE)||
+       (admission6!=NF_ROUTE_PREFLIGHT_ABSENT&&admission6!=NF_ROUTE_PREFLIGHT_REMOVE)){
+        nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x result=ROUTE_STATE_UNSAFE ipv4=%s ipv6=%s no-route-mutations\n",
+                      (unsigned)init_raw,nf_route_preflight_name(admission4),
+                      nf_route_preflight_name(admission6));
         (void)nf_route_containment_ps5_close(c);return -1;
     }
     nf_log_printf("[nanofirewall] route-inventory phase=before family=IPv4 defaults=%zu gateway-specific=%zu connected=%zu other=%zu scope=READ_ONLY\n",
@@ -335,11 +346,16 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
 static int remove4(nf_route_containment_ps5 *c){
     nf_route_default_state before={0},after={0};
     if(read_default_state(AF_INET,&before)!=0)return -1;
-    if(before.defaults>1){
-        nf_log_printf("[nanofirewall] route-containment delete=REFUSED family=IPv4 defaults=%zu reason=multiple-defaults-no-per-interface-API\n",before.defaults);
+    nf_route_preflight_decision admission=nf_route_preflight_check(
+        before.defaults,before.gateway_specific,before.route_ifindex);
+    if(admission!=NF_ROUTE_PREFLIGHT_REMOVE&&admission!=NF_ROUTE_PREFLIGHT_ABSENT){
+        nf_log_printf("[nanofirewall] route-containment delete=REFUSED family=IPv4 defaults=%zu gateway-specific=%zu reason=%s multiple-defaults-no-per-interface-API=%u\n",
+                      before.defaults,before.gateway_specific,nf_route_preflight_name(admission),
+                      (unsigned)(admission==NF_ROUTE_PREFLIGHT_MULTIPLE_DEFAULTS));
+        c->compromised=1;
         return -1;
     }
-    if(!before.defaults)return 0;
+    if(admission==NF_ROUTE_PREFLIGHT_ABSENT)return 0;
     /*
      * A newly created default may belong to another interface than the one
      * active at startup. Recapture it before deleting, including when no
@@ -365,11 +381,16 @@ static int remove4(nf_route_containment_ps5 *c){
 static int remove6(nf_route_containment_ps5 *c){
     nf_route_default_state before={0},after={0};
     if(read_default_state(AF_INET6,&before)!=0)return -1;
-    if(before.defaults>1){
-        nf_log_printf("[nanofirewall] route-containment delete=REFUSED family=IPv6 defaults=%zu reason=multiple-defaults-no-per-interface-API\n",before.defaults);
+    nf_route_preflight_decision admission=nf_route_preflight_check(
+        before.defaults,before.gateway_specific,before.route_ifindex);
+    if(admission!=NF_ROUTE_PREFLIGHT_REMOVE&&admission!=NF_ROUTE_PREFLIGHT_ABSENT){
+        nf_log_printf("[nanofirewall] route-containment delete=REFUSED family=IPv6 defaults=%zu gateway-specific=%zu reason=%s multiple-defaults-no-per-interface-API=%u\n",
+                      before.defaults,before.gateway_specific,nf_route_preflight_name(admission),
+                      (unsigned)(admission==NF_ROUTE_PREFLIGHT_MULTIPLE_DEFAULTS));
+        c->compromised=1;
         return -1;
     }
-    if(!before.defaults)return 0;
+    if(admission==NF_ROUTE_PREFLIGHT_ABSENT)return 0;
     if(capture6(c,before.route_ifindex)!=0){
         nf_log_puts("[nanofirewall] route-containment delete family=IPv6 refused=route-identity-changed");
         return -1;
@@ -387,13 +408,24 @@ static int remove6(nf_route_containment_ps5 *c){
 int nf_route_containment_ps5_enforce(nf_route_containment_ps5 *c){
     if(!c||!c->opened||c->compromised)return -1;
     if(remove4(c)!=0||remove6(c)!=0){
+        /* Unsafe topology must not trigger an automatic route restore.
+         * The enclosing runtime keeps IPFW on an unverified recovery. */
+        if(c->compromised)return -1;
         if(nf_route_containment_ps5_restore(c)!=0)c->compromised=1;
         return -1;
     }
     nf_route_default_state v4={0},v6={0};
     if(read_default_state_ex(AF_INET,&v4,1)!=0||
-       read_default_state_ex(AF_INET6,&v6,1)!=0||
-       v4.defaults||v6.defaults){
+       read_default_state_ex(AF_INET6,&v6,1)!=0){
+        if(nf_route_containment_ps5_restore(c)!=0)c->compromised=1;
+        return -1;
+    }
+    if(v4.gateway_specific||v6.gateway_specific){
+        nf_log_puts("[nanofirewall] route-containment enforcement=UNPROVEN reason=GATEWAY_SPECIFIC_ESCAPE; retaining IPFW and route tokens");
+        c->compromised=1;
+        return -1;
+    }
+    if(v4.defaults||v6.defaults){
         if(nf_route_containment_ps5_restore(c)!=0)c->compromised=1;
         return -1;
     }
@@ -413,8 +445,13 @@ int nf_route_containment_ps5_reconcile(nf_route_containment_ps5 *c){
     if(!c||!c->opened||c->compromised)return -1;
     if(remove4(c)!=0||remove6(c)!=0){c->compromised=1;return -1;}
     nf_route_default_state v4={0},v6={0};
-    int ok=read_default_state(AF_INET,&v4)==0&&read_default_state(AF_INET6,&v6)==0&&
-           v4.defaults==0&&v6.defaults==0;
+    int observed4=read_default_state(AF_INET,&v4);
+    int observed6=read_default_state(AF_INET6,&v6);
+    int ok=observed4==0&&observed6==0&&
+           v4.defaults==0&&v6.defaults==0&&
+           v4.gateway_specific==0&&v6.gateway_specific==0;
+    if(observed4==0&&observed6==0&&(v4.gateway_specific||v6.gateway_specific))
+        nf_log_puts("[nanofirewall] route-containment reconcile=UNPROVEN reason=GATEWAY_SPECIFIC_ESCAPE; no automatic restoration");
     if(!ok)c->compromised=1;
     return ok?0:-1;
 }
