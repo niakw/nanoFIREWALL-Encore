@@ -16,6 +16,10 @@ This decision record predates the **manual dual-containment runtime**. The sourc
 
 **Historical clauses below describe the originally proposed strict controller**, not an assertion that every condition is implemented by the manual native guard. No release, autoload or global leak-free claim follows from this addendum.
 
+### Native backend shutdown correction — 2026-11-29
+
+A compromised manual route guard now refuses explicit `sceNetTerm` and context zeroing while its native route recovery obligations remain. Clean shutdown continues to restore and independently verify default routes **before** disabling managed IPFW. Failed startup admission logs `no_internet=NOT_ACTIVE` instead of representing a secure no-Internet state. These are code invariants, **not proof of crash/power-cut recovery** or guaranteed preservation of kernel hooks after process death. The separately labeled manual beta is not a production release.
+
 ## Candidate mechanisms
 
 | Mechanism | Strength | Evidence / problem | Decision |
