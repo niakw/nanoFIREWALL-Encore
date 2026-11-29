@@ -10,6 +10,7 @@
 #include <sys/sysctl.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #include <netinet/ip_fw.h>
 
 #include <errno.h>
