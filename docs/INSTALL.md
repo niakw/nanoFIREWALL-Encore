@@ -3,6 +3,12 @@
 ## Status and prerequisites
 The current ZIP is an unpublished manual active qualification candidate, not a production-qualified firewall. Use a PS5 running the exact target firmware, an already functioning payload loader, and independent WAN containment during qualification. No nanoDNS installation is required. Do not enable autoload or treat successful native calls as proof of packet filtering.
 
+## Firmware 13.60 manual beta (2026-11-29)
+
+The first preview is `v0.1.0-13.60-beta.1` with separate `no_internet` and `allow_internet_except` ZIPs; only `nanofirewall.ini` differs. This is a **prerelease** intended for manual launch, not a production-qualified firewall or autoload installation. A PlayStation page was observed inaccessible in both modes on firmware 13.60, but independent packet-level capture and current-beta interface-switch recovery remain unverified. `block_internet_except` is not being requested as a console test. See [release notes](releases/v0.1.0-13.60-beta.1.md).
+
+**If no_internet does not activate:** `no_internet=NOT_ACTIVE` means the mode did not establish isolation. If failure happens before route mutation, normal Internet may still work. If a delete or restore is ambiguous, nanoFirewall avoids unsafe native network termination and reports that reboot/network reset is required. Do not assume a failed or crashed process continues to enforce kernel IPFW rules. A clean stop restores proven defaults **before** IPFW. Do not replace the running ELF or delete its recovery files while active.
+
 ## Files and installation
 Extract the archive at the console filesystem root, preserving paths:
 ```
