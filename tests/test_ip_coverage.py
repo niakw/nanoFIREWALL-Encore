@@ -89,7 +89,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(runtime_cidr_ceiling()-target,512)
         profile="[denylist]\ndomain=*.example.test\n"
         data=("# nanoFirewall domain-ip v1\n"+
-              "".join(f"dns\th{i}.example.test\t11.0.{i//256}.{i%256}/32\n" for i in range(6))).encode()
+              "".join(f"dns\th{i}.example.test\t11.{i}.0.1/32\n" for i in range(6))).encode()
         a,ra=project_deny_database(profile,data,cfg,target=4)
         b,rb=project_deny_database(profile,data,cfg,target=4)
         self.assertEqual(a,b);self.assertEqual(ra,rb)
