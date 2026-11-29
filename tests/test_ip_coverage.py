@@ -19,6 +19,14 @@ class CoverageTests(unittest.TestCase):
         self.assertIn("if(!duplicate&&*probe_count<NF_IPFW_QUAL_SHADOW_MAX)", source)
         self.assertNotIn("if(*probe_count>=NF_IPFW_QUAL_SHADOW_MAX)return -1;", source)
 
+    def test_debug_selfprobe_is_bounded_and_rebased(self):
+        source = (ROOT/"src/runtime_main.c").read_text()
+        self.assertIn("QUALIFICATION_SELFPROBE_SUMMARY", source)
+        self.assertIn("security.jail.jailed", source)
+        self.assertIn("qualification_selfprobe(&backend);", source)
+        self.assertIn("Rebase qualification deltas after the deliberate two-packet probe", source)
+        self.assertEqual(source.count("sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT"),2)
+
     def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
         self.assertEqual(runtime_cidr_ceiling(),8192)
 

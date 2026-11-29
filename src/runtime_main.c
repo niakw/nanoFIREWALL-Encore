@@ -36,6 +36,8 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/sysctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <netinet/in.h>
@@ -76,6 +78,74 @@ static uint64_t monotonic_ms(void) {
         return 0;
     return (uint64_t)now.tv_sec * 1000u +
            (uint64_t)now.tv_nsec / 1000000u;
+}
+
+static void log_network_context(void) {
+    int jailed=-1;size_t n=sizeof(jailed);
+    errno=0;
+    int rc=sysctlbyname("security.jail.jailed",&jailed,&n,NULL,0);
+    nf_log_printf("[nanofirewall] network-context security.jail.jailed rc=%d errno=%d value=%d bytes=%zu\n",
+                  rc,errno,jailed,n);
+    const char *fib_names[]={"net.my_fibnum","net.fibnum"};
+    for(size_t i=0;i<sizeof(fib_names)/sizeof(fib_names[0]);++i){
+        int fib=-1;n=sizeof(fib);errno=0;
+        rc=sysctlbyname(fib_names[i],&fib,&n,NULL,0);
+        nf_log_printf("[nanofirewall] network-context fib-sysctl=%s rc=%d errno=%d value=%d bytes=%zu\n",
+                      fib_names[i],rc,errno,fib,n);
+    }
+}
+
+static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index) {
+    if(!backend||!backend->live||!backend->qualification_shadows_installed||
+       index>=backend->qualification_shadow_count)return -1;
+    const nf_cidr *target=&backend->qualification_shadow_targets[index];
+    if((target->family!=NF_RULE_AF_IPV4&&target->family!=NF_RULE_AF_IPV6)||
+       target->prefix_length!=(target->family==NF_RULE_AF_IPV4?32u:128u))return -1;
+    uint16_t rule=backend->qualification_shadow_rules[index];
+    uint64_t before=0,before_bytes=0,after=0,after_bytes=0;
+    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&before,&before_bytes)!=0)return -1;
+
+    int af=target->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6;
+    int fd=socket(af,SOCK_DGRAM,IPPROTO_UDP);
+    if(fd<0)return -1;
+    char ip[INET6_ADDRSTRLEN]={0};ssize_t sent=-1;int send_errno=0;
+    unsigned char payload=0x4eu;
+    if(af==AF_INET){
+        struct sockaddr_in dst={0};dst.sin_family=AF_INET;dst.sin_port=htons(443);
+        memcpy(&dst.sin_addr,target->address,4);
+        (void)inet_ntop(AF_INET,&dst.sin_addr,ip,sizeof(ip));
+        errno=0;sent=sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT,
+                            (const struct sockaddr *)&dst,sizeof(dst));send_errno=errno;
+    }else{
+        struct sockaddr_in6 dst={0};dst.sin6_family=AF_INET6;dst.sin6_port=htons(443);
+        memcpy(&dst.sin6_addr,target->address,16);
+        (void)inet_ntop(AF_INET6,&dst.sin6_addr,ip,sizeof(ip));
+        errno=0;sent=sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT,
+                            (const struct sockaddr *)&dst,sizeof(dst));send_errno=errno;
+    }
+    close(fd);
+    usleep(20000);
+    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&after,&after_bytes)!=0)return -1;
+    nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE family=%s target=%s rule=%u send-rc=%lld send-errno=%d before=%llu after=%llu verdict=%s\n",
+                  af==AF_INET?"IPv4":"IPv6",ip,(unsigned)rule,(long long)sent,send_errno,
+                  (unsigned long long)before,(unsigned long long)after,
+                  after>before?"DENY_COUNTER_INCREMENTED":"NO_DENY_COUNTER_INCREMENT");
+    return after>before?0:1;
+}
+
+static void qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
+    if(!backend||!backend->qualification_shadows_installed)return;
+    int tried4=0,tried6=0,ok4=-1,ok6=-1;
+    for(size_t i=0;i<backend->qualification_shadow_count&&(!tried4||!tried6);++i){
+        nf_rule_family f=backend->qualification_shadow_targets[i].family;
+        if(f==NF_RULE_AF_IPV4&&!tried4){tried4=1;ok4=qualification_selfprobe_one(backend,i);}
+        else if(f==NF_RULE_AF_IPV6&&!tried6){tried6=1;ok6=qualification_selfprobe_one(backend,i);}
+    }
+    nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE_SUMMARY ipv4=%s ipv6=%s interpretation=%s\n",
+                  !tried4?"NO_TARGET":ok4==0?"BLOCKED_BY_OWNED_DENY":ok4>0?"NOT_BLOCKED_BY_OWNED_DENY":"ERROR",
+                  !tried6?"NO_TARGET":ok6==0?"BLOCKED_BY_OWNED_DENY":ok6>0?"NOT_BLOCKED_BY_OWNED_DENY":"ERROR",
+                  (ok4==0||ok6==0)?"IPFW_PACKET_EFFECT_OBSERVED_IN_NANOFIREWALL_CONTEXT":
+                  "IPFW_PACKET_EFFECT_NOT_OBSERVED_IN_NANOFIREWALL_CONTEXT");
 }
 
 static int collect_route_wrapper(void *opaque,
@@ -522,6 +592,7 @@ static int run_packet_runtime(
     printf("[nanofirewall] INFO stage=backend-admission backend=ipfw mode=%s profile=%s packet-effects=%s\n",
            runtime_mode_name(policy->runtime.mode),qualified?"qualified":"manual-unqualified",
            qualified?"qualified-profile":"NOT_VERIFIED");
+    log_network_context();
     /*
      * Default and IP-table rules do not name a network interface. If the
      * platform routes IPv4/IPv6 over Wi-Fi, Ethernet, or switches between
@@ -737,6 +808,9 @@ static int run_packet_runtime(
                 (void)diagnostic_target_coverage(&backend,NULL);
                 if(qualification_counter_sample(&backend,&qualification_counters)!=0)
                     nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
+                qualification_selfprobe(&backend);
+                /* Rebase qualification deltas after the deliberate two-packet probe. */
+                (void)qualification_counter_sample(&backend,&qualification_counters);
             }
             next_sample=monotonic_ms()+counter_interval_ms;
                 }

@@ -2,6 +2,18 @@
 
 This is the remaining boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
 
+## Native packet-effect discriminator — 2026-11-29
+
+The manual debug candidate now performs at most one IPv4 and one IPv6 UDP
+self-probe after activation, each aimed at an already-owned exact DENY shadow
+target. It snapshots that exact rule counter before and after the send. A
+counter increment proves packet effect only for nanoFirewall's own network
+context; no increment means the active hook/rule path failed even for the
+resident itself. The diagnostic also records `security.jail.jailed` and
+best-effort FIB sysctls when present. Probe counters are immediately rebased so
+subsequent user traffic evidence is not polluted. This is diagnostic-only and
+does not qualify browser/system-wide interception.
+
 ## Regression evidence update — 2026-11-29, later console sessions
 
 The subsequent `allow_internet_except` sessions on `1fa3b20d` and the original
