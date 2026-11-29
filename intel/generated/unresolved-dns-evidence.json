@@ -3,15 +3,15 @@
     "1cpublishing.eu": {
       "1.1.1.1": {
         "A": "TIMEOUT",
-        "AAAA": "NOERROR_NODATA"
+        "AAAA": "TIMEOUT"
       },
       "76.76.2.0": {
-        "A": "TIMEOUT",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NOERROR_NODATA",
+        "AAAA": "TIMEOUT"
       },
       "94.140.14.140": {
         "A": "TIMEOUT",
-        "AAAA": "NOERROR_NODATA"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NOERROR_NODATA",
@@ -59,7 +59,7 @@
       },
       "76.76.2.0": {
         "A": "NXDOMAIN",
-        "AAAA": "NO_NAMESERVERS"
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -163,7 +163,7 @@
       },
       "76.76.2.0": {
         "A": "NXDOMAIN",
-        "AAAA": "NO_NAMESERVERS"
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -188,7 +188,7 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NXDOMAIN",
+        "A": "NO_NAMESERVERS",
         "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
@@ -214,8 +214,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -396,8 +396,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -500,8 +500,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -531,7 +531,7 @@
       },
       "94.140.14.140": {
         "A": "TIMEOUT",
-        "AAAA": "NO_NAMESERVERS"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NO_NAMESERVERS",
@@ -548,7 +548,7 @@
     },
     "freefiremobile.com": {
       "1.1.1.1": {
-        "A": "NOERROR_NODATA",
+        "A": "TIMEOUT",
         "AAAA": "TIMEOUT"
       },
       "76.76.2.0": {
@@ -578,7 +578,7 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NXDOMAIN",
+        "A": "NO_NAMESERVERS",
         "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
@@ -630,7 +630,7 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NOERROR_NODATA",
+        "A": "NO_NAMESERVERS",
         "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
@@ -734,8 +734,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -812,8 +812,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -864,8 +864,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1010,8 +1010,8 @@
         "AAAA": "NO_NAMESERVERS"
       },
       "system": {
-        "A": "TIMEOUT",
-        "AAAA": "TIMEOUT"
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
       }
     },
     "matchmaker.unity3d.com": {
@@ -1020,8 +1020,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -1046,8 +1046,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -1072,8 +1072,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1176,8 +1176,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1202,8 +1202,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NO_NAMESERVERS",
+        "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1306,8 +1306,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1358,7 +1358,7 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
+        "A": "NOERROR_NODATA",
         "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
@@ -1385,7 +1385,7 @@
       },
       "76.76.2.0": {
         "A": "NXDOMAIN",
-        "AAAA": "NO_NAMESERVERS"
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -1437,11 +1437,11 @@
       },
       "76.76.2.0": {
         "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
-        "AAAA": "TIMEOUT"
+        "AAAA": "NOERROR_NODATA"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NOERROR_NODATA",
@@ -1489,7 +1489,7 @@
       },
       "76.76.2.0": {
         "A": "NO_NAMESERVERS",
-        "AAAA": "NOERROR_NODATA"
+        "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1540,8 +1540,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -1566,7 +1566,7 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
+        "A": "NOERROR_NODATA",
         "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
@@ -1644,7 +1644,7 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
+        "A": "NOERROR_NODATA",
         "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
@@ -1748,7 +1748,7 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
+        "A": "NXDOMAIN",
         "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
@@ -1852,8 +1852,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1878,8 +1878,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1904,8 +1904,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1930,8 +1930,8 @@
         "AAAA": "NOERROR_NODATA"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
@@ -1982,7 +1982,7 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
+        "A": "NXDOMAIN",
         "AAAA": "NO_NAMESERVERS"
       },
       "94.140.14.140": {
@@ -2086,8 +2086,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -2138,8 +2138,8 @@
         "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
-        "A": "NO_NAMESERVERS",
-        "AAAA": "NO_NAMESERVERS"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
@@ -2471,5 +2471,5 @@
       }
     }
   },
-  "generated_at": "2026-11-29T00:49:32+00:00"
+  "generated_at": "2026-11-29T01:37:37+00:00"
 }
