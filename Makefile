@@ -28,7 +28,7 @@ RUNTIME_SOURCES := src/traffic_trace.c src/kernel_trace_ps5.c src/active_base.c 
 	src/config.c src/local_scope.c src/status_wire.c src/verify_snapshot.c \
 	src/scope_builder.c src/interface_addresses.c src/environment_builder.c \
 	src/native_abi_gate.c src/qualification_gate.c src/runtime_core.c \
-	src/sony_adapter.c src/route_containment_ps5.c src/snapshot_prepare.c src/firmware.c \
+	src/sony_adapter.c src/route_containment_ps5.c src/selective_route_ps5.c src/snapshot_prepare.c src/firmware.c \
 	src/ps5_snapshot_source.c src/ps5_runtime_io.c src/rule_engine.c src/domain_list.c src/dynamic_ipset.c src/policy_file.c src/policy_materialize.c src/ipfw_plan.c src/ipfw_transaction.c src/ipfw_dump.c src/ipfw_encode_ps5.c src/ipfw_request_ps5.c src/ipfw_verify_ps5.c src/ipfw_qualification.c src/ipfw_backend_ps5.c src/ipfw_table_plan.c src/ipfw_table_wire_ps5.c src/packet_runtime.c src/dns_packet.c src/dns_observation.c src/filter_caps.c src/policy_requirements.c src/filter_runtime.c
 
 all: $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) $(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF) \

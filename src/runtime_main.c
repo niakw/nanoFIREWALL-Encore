@@ -14,6 +14,7 @@
 #include "runtime_core.h"
 #include "sony_adapter.h"
 #include "route_containment_ps5.h"
+#include "selective_route_ps5.h"
 
 #include <ps5/kernel.h>
 #include <errno.h>
@@ -148,8 +149,8 @@ static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index
     return allow_after>allow_before?2:1;
 }
 
-static void qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
-    if(!backend||!backend->qualification_shadows_installed)return;
+static int qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
+    if(!backend||!backend->qualification_shadows_installed)return -1;
     int tried4=0,tried6=0,ok4=-1,ok6=-1;
     for(size_t i=0;i<backend->qualification_shadow_count&&(!tried4||!tried6);++i){
         nf_rule_family f=backend->qualification_shadow_targets[i].family;
@@ -162,6 +163,9 @@ static void qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
                   (ok4==0||ok6==0)?"IPFW_DENY_EFFECT_OBSERVED":
                   (ok4==2||ok6==2)?"IPFW_CHAIN_SEEN_BUT_ADDRESS_DENY_MISSED":
                   "IPFW_OWNED_CHAIN_NOT_OBSERVED");
+    if(ok4==0||ok6==0)return 0;
+    if(ok4==2||ok6==2)return 2;
+    return (tried4||tried6)?1:-1;
 }
 
 static int collect_route_wrapper(void *opaque,
@@ -639,6 +643,10 @@ static int run_packet_runtime(
     nf_route_containment_ps5 route_guard;
     memset(&route_guard,0,sizeof(route_guard));
     int route_guard_open=0,route_guard_active=0;
+    nf_selective_route_ps5 selective_routes;
+    memset(&selective_routes,0,sizeof(selective_routes));
+    selective_routes.fd=-1;
+    int selective_route_open=0,selective_route_active=0;
     nf_ipfw_backend_result opened =
         nf_ipfw_backend_ps5_open(
             &backend, qualification,
@@ -831,8 +839,27 @@ static int run_packet_runtime(
                 (void)diagnostic_target_coverage(&backend,NULL);
                 if(qualification_counter_sample(&backend,&qualification_counters)!=0)
                     nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
-                qualification_selfprobe(&backend);
-                /* Rebase qualification deltas after the deliberate two-packet probe. */
+                int probe_result=qualification_selfprobe(&backend);
+                /* If the outbound IPFW chain is not observed, switch the
+                 * same verified deny CIDRs to owned PF_ROUTE RTF_REJECT
+                 * entries. The default route remains untouched. */
+                if(probe_result>0&&backend.table.count){
+                    if(nf_selective_route_ps5_open(&selective_routes)==0){
+                        selective_route_open=1;
+                        if(nf_selective_route_ps5_enforce(
+                                &selective_routes,
+                                backend.table.entries,
+                                backend.table.count)==0){
+                            selective_route_active=1;
+                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE reason=IPFW_OUTBOUND_EFFECT_NOT_OBSERVED");
+                        }else{
+                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED; selective blocking remains unqualified");
+                        }
+                    }else{
+                        nf_log_puts("[nanofirewall] selective-route-fallback=UNAVAILABLE");
+                    }
+                }
+                /* Rebase qualification deltas after the deliberate probe. */
                 (void)qualification_counter_sample(&backend,&qualification_counters);
             }
             next_sample=monotonic_ms()+counter_interval_ms;
@@ -894,10 +921,14 @@ static int run_packet_runtime(
          * guard alone performs separately verified default deletions.
          */
         if(result==NF_PACKET_RUNTIME_OK&&monotonic_ms()>=next_topology_poll){
-            int inventory_rc=nf_ps5_network_inventory_poll(
-                &app->snapshot,&app->inventory_signature);
-            if(inventory_rc<0)
-                nf_log_puts("[nanofirewall] WARNING topology-rescan=FAILED active-rules=UNCHANGED");
+            /* Owned reject prefixes are FIB-global and intentionally expand
+             * the route table beyond the normal topology census ceiling. */
+            if(!selective_route_active){
+                int inventory_rc=nf_ps5_network_inventory_poll(
+                    &app->snapshot,&app->inventory_signature);
+                if(inventory_rc<0)
+                    nf_log_puts("[nanofirewall] WARNING topology-rescan=FAILED active-rules=UNCHANGED");
+            }
             next_topology_poll=monotonic_ms()+5000u;
         }
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
@@ -1000,6 +1031,25 @@ static int run_packet_runtime(
         nf_packet_runtime_fini(&runtime);
         nf_ipfw_backend_ps5_close(&backend);
         return 16;
+    }
+    /* Restore owned selective reject routes while IPFW is still active. */
+    if(selective_route_active){
+        if(nf_selective_route_ps5_restore(&selective_routes)!=0){
+            puts("[nanofirewall] selective-route restore failed; reboot/network reset may be required");
+            nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);
+            return 16;
+        }
+        selective_route_active=0;
+    }
+    if(selective_route_open){
+        if(nf_selective_route_ps5_close(&selective_routes)!=0){
+            puts("[nanofirewall] selective-route close reported residual state; refusing further teardown");
+            nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);
+            return 16;
+        }
+        selective_route_open=0;
     }
     /* Restore WAN routes while IPFW is still active, then remove IPFW last. */
     if(route_guard_active){
