@@ -130,3 +130,8 @@ crt.sh lookups use a configurable hard deadline (12 seconds in the shipped weekl
 ### Runtime deny projection and custom headroom
 
 The off-console observation JSON remains the complete evidence store. The runtime deny database is a deterministic projection capped at 7,680 effective CIDRs, leaving 512 entries of the 8,192-entry software ceiling for locally resolved custom exact domains. Projection priority is: holder-verified provider/ASN prefixes, critical PlayStation/history/seed evidence, explicit exact selectors, configured publisher groups, then general wildcard backlog. Provider-derived effective networks are pinned and a refresh fails rather than dropping them. The weekly pipeline publishes `projection-report.json` with raw/projected counts, retained/dropped priority buckets and a sample of omitted DNS names. This is a runtime-capacity policy only; omitted rows remain in the full off-console evidence JSON and may be reconsidered by later refreshes.
+
+
+### Startup critical CDN refresh
+
+The off-console intelligence database remains the primary official source. In default-allow deny mode only, a generated bounded list of critical exact official hostnames is additionally resolved once before IPFW activation. Only public A/AAAA addresses are accepted, converted to exact /32 or /128 deny entries, checked against existing CIDR coverage, merged into the prepared table, sorted and deduplicated. This is a monotonic startup restriction: it cannot add ALLOW state, cannot broaden an address beyond the exact DNS answer, and never mutates the table after hooks are enabled. Failure retains the already-verified static deny table.

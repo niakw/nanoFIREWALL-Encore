@@ -2,10 +2,11 @@ from pathlib import Path
 import unittest,sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from generate_official_domain_names import render
+from generate_official_domain_names import render,render_priority
 class CustomOwnership(unittest.TestCase):
     def test_catalog_matches_shipped_profiles(self):
         self.assertEqual((ROOT/"src/official_domain_names.inc").read_text(),render())
+        self.assertEqual((ROOT/"src/priority_domain_names.inc").read_text(),render_priority())
 
     def test_resident_resolves_only_custom_exact_names_at_startup(self):
         s=(ROOT/"src/runtime_main.c").read_text()
@@ -25,3 +26,13 @@ class CustomOwnership(unittest.TestCase):
         self.assertIn("*present=1",read)
         self.assertIn("/deny-custom-ip.db",io)
         self.assertIn("/allow-custom-ip.db",io)
+
+    def test_priority_official_refresh_is_startup_only_and_deny_only(self):
+        s=(ROOT/"src/runtime_main.c").read_text()
+        before=s.split("while (g_running)",1)[0]
+        loop=s.split("while (g_running)",1)[1]
+        self.assertIn("refresh_priority_denies",before)
+        self.assertIn("NF_MODE_ALLOW_INTERNET_EXCEPT",before)
+        self.assertIn("prepared_action==NF_ACTION_DENY",before)
+        self.assertNotIn("refresh_priority_denies",loop)
+        self.assertNotIn("nf_ipfw_backend_ps5_add_live_denies",s)

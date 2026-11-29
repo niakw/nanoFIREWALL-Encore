@@ -169,3 +169,8 @@ With debug enabled in allow-internet-except, the resident performs two bounded r
 ## 2026-11-29 PS5 13.60 packet-direction correction
 
 The 097c628 hardware run loaded 7,532 CIDRs and found 54.215.187.13 in the native table, but a local UDP probe to that exact address did not increment the OUT lookup rule. The table rules therefore no longer depend on O_IN/F_NOT and the hook's outgoing-interface pointer. The remote-destination lookup now requires NOT O_IP_DST_ME before O_IP_DST_LOOKUP; the remote-source lookup requires NOT O_IP_SRC_ME before O_IP_SRC_LOOKUP. FreeBSD 11.4 applies these ME predicates to both IPv4 and IPv6 local addresses. XFIND ENOENT is classified as a normal MISS rather than a backend ERROR.
+
+
+## Startup critical CDN freshness
+
+To close locality gaps demonstrated by www.playstation.com returning Akamai addresses absent from the weekly snapshot, allow_internet_except performs one bounded pre-activation refresh of the generated priority exact deny-host list. Returned public A/AAAA addresses are added as exact host prefixes only if not already covered. The refresh occurs before the prepared table is adopted by the packet runtime and before IPFW global hooks are enabled. It is DENY-only and no live mutation follows.

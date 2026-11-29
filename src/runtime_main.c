@@ -25,6 +25,7 @@
 #include "custom_startup_resolver_ps5.h"
 #include "custom_ip_cache.h"
 #include "local_dns_ps5.h"
+#include "priority_domain_names.inc"
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
 #endif
@@ -390,6 +391,77 @@ static void diagnostic_outbound_probe(nf_ipfw_backend_ps5 *backend,const nf_targ
                                   target->text,(unsigned)rule,(unsigned long long)delta);
 }
 
+static int priority_cidr_order(const void *left,const void *right){
+    const nf_cidr *a=left,*b=right;
+    if(a->family!=b->family)return a->family<b->family?-1:1;
+    int r=memcmp(a->address,b->address,16);
+    if(r)return r;
+    return (a->prefix_length>b->prefix_length)-(a->prefix_length<b->prefix_length);
+}
+static int priority_cidr_contains(const nf_cidr *a,const nf_cidr *b){
+    if(a->family!=b->family||a->prefix_length>b->prefix_length)return 0;
+    size_t bytes=a->prefix_length/8u;unsigned rem=a->prefix_length%8u;
+    if(memcmp(a->address,b->address,bytes))return 0;
+    return !rem||!((a->address[bytes]^b->address[bytes])&(0xffu<<(8u-rem)));
+}
+static int refresh_priority_denies(nf_cidr **entries,size_t *count){
+    if(!entries||!count||(*count&&!*entries))return -1;
+    nf_cidr fresh[sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0])*
+                  NF_DYNAMIC_IP_PER_DOMAIN_MAX*2u];
+    size_t fresh_count=0,resolved_names=0;
+    for(size_t h=0;h<sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0]);++h){
+        int name_resolved=0;
+        const uint16_t types[2]={1u,28u};
+        for(size_t t=0;t<2u;++t){
+            nf_dns_resolution r={0};
+            if(nf_ps5_local_dns_fallback_all(nf_priority_deny_names[h],types[t],&r,
+                                             network_worker_stopping,NULL)!=0)continue;
+            for(size_t i=0;i<r.count;++i){
+                nf_rule_family family=r.families[i];
+                if(!nf_public_ip(family,r.addresses[i]))continue;
+                nf_cidr c={0};c.family=family;
+                c.prefix_length=family==NF_RULE_AF_IPV4?32u:family==NF_RULE_AF_IPV6?128u:0u;
+                if(!c.prefix_length)continue;
+                memcpy(c.address,r.addresses[i],family==NF_RULE_AF_IPV4?4u:16u);
+                int covered=0;
+                for(size_t j=0;j<*count&&!covered;++j)covered=priority_cidr_contains(&(*entries)[j],&c);
+                for(size_t j=0;j<fresh_count&&!covered;++j)covered=priority_cidr_contains(&fresh[j],&c);
+                if(!covered){
+                    if(fresh_count>=sizeof(fresh)/sizeof(fresh[0]))return -1;
+                    fresh[fresh_count++]=c;
+                }
+                name_resolved=1;
+            }
+        }
+        if(name_resolved)++resolved_names;
+    }
+    if(!fresh_count){
+        nf_log_printf("[nanofirewall] priority-startup-refresh=NO_NEW_IP resolved-names=%zu names=%zu\n",
+                      resolved_names,sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0]));
+        return 0;
+    }
+    if(*count>NF_CIDR_TABLE_MAX_ENTRIES-fresh_count){
+        nf_log_printf("[nanofirewall] priority-startup-refresh=CAPACITY current=%zu fresh=%zu ceiling=%u\n",
+                      *count,fresh_count,(unsigned)NF_CIDR_TABLE_MAX_ENTRIES);
+        return -1;
+    }
+    nf_cidr *merged=realloc(*entries,(*count+fresh_count)*sizeof(**entries));
+    if(!merged)return -1;
+    memcpy(merged+*count,fresh,fresh_count*sizeof(*fresh));
+    size_t total=*count+fresh_count;
+    qsort(merged,total,sizeof(*merged),priority_cidr_order);
+    size_t out=0;
+    for(size_t i=0;i<total;++i){
+        if(out&&priority_cidr_order(&merged[out-1u],&merged[i])==0)continue;
+        merged[out++]=merged[i];
+    }
+    *entries=merged;*count=out;
+    nf_log_printf("[nanofirewall] priority-startup-refresh=OK names=%zu resolved-names=%zu added=%zu table-entries=%zu\n",
+                  sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0]),
+                  resolved_names,fresh_count,*count);
+    return 0;
+}
+
 static const char *runtime_mode_name(nf_mode mode) {
     switch(mode) {
     case NF_MODE_OBSERVE: return "observe";
@@ -498,6 +570,10 @@ static int run_packet_runtime(
         if(custom_saved&&nf_ps5_load_or_prepare_active_table(
                 policy,startup_wall,startup_mono,
                 &prepared,&prepared_count,&prepared_action)==0){
+            if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
+               prepared_action==NF_ACTION_DENY&&
+               refresh_priority_denies(&prepared,&prepared_count)!=0)
+                puts("[nanofirewall] priority-startup-refresh=FAILED; static verified deny table retained");
             if(nf_packet_runtime_adopt_prepared_table(
                     &runtime,&prepared,prepared_count,prepared_action)!=0){
                 free(prepared);
