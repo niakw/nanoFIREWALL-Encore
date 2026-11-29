@@ -45,7 +45,8 @@ int nf_ps5_collect_packet_scope(void *ctx,nf_runtime_snapshot *snapshot);
  * It neither creates interfaces nor removes routes; packet hook coverage
  * must be qualified separately.
  */
-int nf_ps5_network_inventory_startup(nf_ps5_snapshot_source *source);
+int nf_ps5_network_inventory_startup(nf_ps5_snapshot_source *source,
+                                     uint64_t *signature);
 
 /*
  * Read-only topology change detector. Returns 1 when interface, address,
