@@ -1,119 +1,159 @@
-# nanoFirewall-Encore
+<div align="center">
 
-Native PS5 network firewall research/runtime for exploited consoles, initially targeting firmware **13.60**. The policy engine is designed like a conventional firewall (ordered rules plus default policies); route isolation remains one enforcement backend/profile, not the whole product. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
+# nanoFirewall Encore
+### Native PS5 network firewall · IPv4 + IPv6 · Firmware 13.60
 
-**Current status (2026-11-29): manual firmware-13.60 console tests confirmed that `no_internet` prevented a PlayStation web page from loading via default-route containment and that `allow_internet_except` also prevented that page from loading while keeping the default routes. This is observed behavior, not independent packet-capture proof of complete packet filtering: the sampled IPFW DENY counters were still zero. Production qualification remains locked. There is no hardware-qualified firewall release or autoload approval. `block_internet_except` remains untested on console.**
+**Control where your console connects. Keep your local network. Make every policy auditable.**
 
-## User policy modes
+[![PS5 firmware](https://img.shields.io/badge/PS5-13.60-394965)](docs/HARDWARE_FINAL_GATE.md)
+[![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
+[![Release status](https://img.shields.io/badge/Status-Manual_preview-orange)](docs/HARDWARE_FINAL_GATE.md)
 
-The target product has three configurable production profiles:
+[**Installation**](docs/INSTALL.md) · [**Network architecture**](docs/ARCHITECTURE.md) · [**Policy modes**](docs/POLICY_MODES.md) · [**Safety & recovery**](SECURITY.md) · [**Validation**](docs/TEST_PLAN.md)
 
-1. **NO INTERNET** — default WAN deny while preserving explicitly trusted LAN.
-2. **BLOCK INTERNET EXCEPT** — default WAN deny plus configurable `domain=` allowlist; a basic-web starter profile is included.
-3. **ALLOW INTERNET EXCEPT** — default WAN allow plus configurable `domain=` denylist; a synchronized profile mirrors the current nanoDNS-Encore `nanodns4096.ini` inventory.
+</div>
 
-Both installed selective lists accept editable `domain=` and explicit `cidr=` entries; the default allowlist includes the four nanoDNS upstream IPs. Official hostname intelligence is resolved off-console and published as `allow-ip.db` / `deny-ip.db`. A genuinely custom exact hostname with no official base evidence is resolved once, with bounded DNS fallbacks, before IPFW activation and cached into the source-bound NFT1 snapshot; there is no per-packet DNS lookup or hostname-derived live mutation. Wildcards select concrete names discovered by the intelligence pipeline and are never queried as literal hostnames. The advanced `mode=rules` supports ordered IP/CIDR/protocol/port/interface rules with explicit `default_in` / `default_out`. Ordered packet rules are bounded to 4,096 entries. Database-backed generated destinations use a separate canonical IPFW table with an 8,192-entry software ceiling; this is not a qualified PS5 kernel capacity. INI/database files remain bounded to 256 KiB.
+---
 
-See [installation](docs/INSTALL.md), [architecture](docs/ARCHITECTURE.md) and [policy modes](docs/POLICY_MODES.md).
+## Your console. Your network rules.
 
-## Products
+**nanoFirewall Encore** is a standalone native network policy engine for an exploited PlayStation 5. It brings together **IPv4/IPv6 IPFW packet rules**, an independent **no-Internet route-containment layer**, and a live inventory of the console's network interfaces.
 
-- **nanoFirewall-Encore** — independent resident firewall payload with pluggable enforcement backends.
-- **nanoDNS-Encore** — independent DNS filtering payload, maintained in its own repository.
-- **nanoSuite-Encore** — packaging product containing the exact independently qualified nanoFirewall + nanoDNS bytes. It is not a third daemon.
+It is built to give console owners a choice: prevent ordinary WAN access, deny selected Internet destinations, allow only selected destinations, or inspect the network without changing it. It does **not** require nanoDNS to run, and it does **not** patch the kernel to implement its route guard.
 
-## Current manual network-safety architecture (2026-11-29)
+> **Current release boundary:** firmware **13.60**, **manually launched preview**, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in both `no_internet` and `allow_internet_except` modes. The latter result was **not independently attributed to a specific IPFW DENY counter**. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. **No autoload is installed or authorized by the package.**
 
-Every mode performs a read-only startup census of **all currently visible interfaces**, assigned IPv4/IPv6 addresses and route types before native mutation. IPFW default and destination-table rules are interface-agnostic (no hardcoded `wlan0`). Five-second read-only topology polling reports changes; the active IPFW policy remains frozen until the next launch.
+## What it offers
 
-`no_internet` additionally verifies a single routing domain, captures the exact current default gateway and route interface, removes the IPv4/IPv6 defaults, then checks their absence. During residence it recaptures the newest default gateway on a newly active interface (e.g. Ethernet after Wi-Fi), rather than insisting on the interface active at launch. It **refuses** ambiguous multiple defaults, unknown interface identity and more-specific gateway routes. Recovery tokens are captured before mutation; clean shutdown verifies restoration while IPFW remains enabled. If recovery cannot be demonstrated, IPFW is retained and manual network reset/reboot may be necessary. No code can promise zero-packet-leak continuous confinement during a route recreation race.
+| Feature | What it does |
+|---|---|
+| **No Internet** | Combines IPFW policy with removal of observed IPv4 and IPv6 default routes, without disabling the entire Wi-Fi/Ethernet interface |
+| **Selective blocklist** | Allows ordinary Internet routing while loading selected IPv4/IPv6 deny destinations into native IPFW tables |
+| **Selective allowlist** | Compiles explicit allowed destinations with a default-deny packet policy; **not tested on a real console** |
+| **Advanced rules** | Ordered IP/CIDR, direction, TCP/UDP/ICMP, port and optional interface matching |
+| **Network awareness** | Inventories Ethernet, Wi-Fi and loopback interfaces; IPv4/IPv6 addresses and `PF_ROUTE` entries before activation |
+| **Basculement réseau** | On `no_internet`, rechecks a recreated default gateway even if its owning interface changes |
+| **Lifecycle and diagnostics** | Resident state, bounded logs, IPFW counter evidence, explicit shutdown/recovery checks and boot-bound `status.bin` |
+| **Prepared IP intelligence** | Off-console domain-to-IP evidence, bounded custom exact-name startup resolution and source-bound NFA1/NFT1 snapshots |
 
-These are manually tested or CI-tested properties only. No automatic `block_internet_except` console testing is required by the current user validation plan, and the production release gate is still open.
+## How nanoFirewall works
 
-## What is implemented
+```mermaid
+flowchart TD
+    A["PS5 interfaces<br/>eth0 · wlan0 · wlan1 · lo0"] --> B["IPv4 / IPv6 network stack"]
+    I["Read-only startup inventory<br/>getifaddrs + PF_ROUTE"] --> P["nanoFirewall policy engine"]
+    P --> F["Native IPFW packet rules<br/>ALLOW / DENY · CIDR · ports"]
+    P --> R["Default-route guard<br/>no_internet only"]
+    B -. "Packets that traverse the IPFW hook" .-> F
+    B --> RT["Kernel routing table"]
+    F -. "Packet verdicts where intercepted" .-> RT
+    R -. "Remove / recheck / restore defaults" .-> RT
+    RT --> N["LAN / Internet"]
+    D["nanoDNS Encore (optional)<br/>Hostname / DNS-answer layer"] -. "DNS requests handled by nanoDNS" .-> B
 
-The resident path is no longer just a policy model. The primary selective-enforcement design is a qualification-gated **IPFW packet-filter backend**; route isolation remains the independent NO-INTERNET fallback. Implemented pieces include:
+    classDef engine fill:#e5edf8,stroke:#4c6b93,color:#15283e
+    classDef guard fill:#f0ece4,stroke:#ad823f,color:#3b2a19
+    class P,F engine
+    class R guard
+```
 
-- ordered first-match firewall rules with explicit default IN/OUT policies;
-- IPv4/IPv6 CIDR, TCP/UDP/ICMP, ports and interface constraints;
-- atomic IPFW staging/active-set transactions with binary dump verification;
-- bounded domain selectors, editable CIDRs, bundled IP intelligence and persistent NFA1/NFT1 ACTIVE snapshots; startup-only DNS fill is limited to genuinely custom exact hostnames;
-- weekly provenance-aware SIE ASN/CIDR intelligence plus an optional multi-resolver /32+/128 preseed profile;
+**Two different enforcement layers:** IPFW decides whether packets matching installed rules should pass; the route guard removes ordinary WAN defaults in `no_internet`. The route guard operates at the routing level and **does not** individually destroy `wlan0`, `wlan1` or `eth0`. The packet backend is not limited to any one named interface; that does not prove every system packet traverses its hook.
 
-- bounded IPv4/IPv6 `PF_ROUTE` snapshots with explicit FIB handling;
-- interface/address discovery without logging IP/gateway bytes;
-- explicit trusted-interface + route-prefix/address scope proof;
-- fail-closed strict planner;
-- persistent restoration tokens and route-recreation reconciliation;
-- fresh-snapshot post-mutation verification;
-- exact firmware detection from the running console;
-- singleton lock and atomic boot-bound status publication;
-- a Sony `libSceNet` Get/Del/Set adapter with exact raw-return normalization;
-- a two-layer activation gate: complete firmware-13.60 native ABI evidence **and** broader route/lifecycle qualification;
-- a resident runtime core with OBSERVE/APPLYING/VERIFYING/VERIFIED/DEGRADED/RESTORED states;
-- deterministic standalone candidate packaging and byte-preserving nanoSuite assembly;
-- host ASan/UBSan, GCC `-fanalyzer`, malformed-input/property/fault-injection tests, plus pinned PS5-SDK builds.
+All active modes perform read-only network discovery before applying a policy. A topology inventory runs every five seconds. `no_internet` additionally checks default-route recreation at the configured reconciliation interval. Active IPFW rules stay **frozen after activation**; a topology change alone does not install unreviewed new rules.
 
-The production Sony mutation adapter and production IPFW qualification profiles **remain locked**: the checked-in 13.60 evidence IDs/capabilities are not promoted to release-qualified status. A separately gated **manual resident candidate** can now use native IPFW and the dynamically resolved Sony default-route functions in `no_internet` after strict runtime preflight. The manual selective modes use IPFW; they must not claim complete packet or protocol coverage from a successful rule readback or a single page-blocking observation. `block_internet_except` has no console qualification evidence.
+## Add a second layer with nanoDNS Encore
 
-## Built artifacts
+**Recommended companion:** [**nanoDNS-Encore**](https://github.com/niakw/nanoDNS-Encore).
 
-Running `make` with the pinned PS5 payload SDK builds six deliberately distinct artifacts:
+nanoFirewall works at the **packet and routing** layers. nanoDNS adds a separate **DNS/hostname-policy** layer for DNS questions that are actually directed to it.
 
-| Artifact | Purpose | Mutates routes? | Autoload now? |
-|---|---|---:|---:|
-| `nanofirewall-diagnostic.elf` | Aggregate symbols/interfaces/FIB/route diagnostic | No | **No** |
-| `nanofirewall-calibration.elf` | Manual read-only native lifecycle/getter calibration | No | **No** |
-| `nanofirewall-runtime-candidate.elf` | Manual resident candidate; production qualification remains locked | Manual IPFW + no_internet native route confinement can mutate after preflight | **No** |
-| `nanofirewall-mutation-probe-locked.elf` | One-shot Sony default-route qualification bridge | Only after reviewed read-only evidence + one-shot arm file | **Never autoload** |
-| `nanofirewall-ipfw-probe.elf` | Read-only IPFW/sysctl/handler capability inventory | No | **No** |
-| `nanofirewall-ipfw-control-probe-locked.elf` | One-shot IPFW XADD/XDEL/SET_SWAP/SET_ENABLE control-plane qualification on reserved disabled sets | Only after reviewed read-only IPFW evidence + one-shot arm file | **Never autoload** |
+| nanoFirewall Encore | nanoDNS Encore |
+|---|---|
+| IPFW IPv4/IPv6 packet predicates | DNS hostname masks and answers |
+| Default-route confinement in `no_internet` | Local filtering of protected DNS requests |
+| Can act on direct IP destinations when IPFW matches | Cannot block direct-IP traffic by itself |
+| Does not require DNS traffic to function | Does not remove routes or enforce general packet rules |
 
-Both mutation/control probes are built only to keep their code compile-checked. They are **not uploaded as installation artifacts** and are excluded from standalone/nanoSuite packaging.
+Using the two can provide **defense in depth**, not an absolute guarantee. Encrypted DNS, alternate resolvers, privileged network paths and unobserved packet paths need separate verification. In `no_internet`, public DNS upstreams are normally unreachable; nanoDNS must tolerate this without reopening WAN. **Both payloads are independent:** no forced boot order, no shared daemon and no automatic installation of the companion.
 
-## Safety boundary
+## Choose a mode
 
-Installed manual candidates can select `mode=allow_internet_except`, `no_internet` or `block_internet_except` with explicit configuration. `qualification_observe=1` is legacy metadata and does **not** make an active mode read-only. Production/release qualification remains separately locked. The production Sony route-fallback path requires:
+```ini
+[firewall]
+mode=allow_internet_except
+debug=1
+reconcile_ms=250
+```
 
-1. the actual running firmware decodes exactly to the qualified firmware;
-2. the complete native ABI profile is hardware-qualified;
-3. raw success values are known for `sceNetInit`, `sceNetTerm` and all six IPv4/IPv6 default-route Get/Del/Set operations;
-4. route snapshot, interface mapping, mutation and restoration capability evidence is present.
+| Mode | Default effect | Extra policy |
+|---|---|---|
+| `no_internet` | Default-route WAN isolation + IPFW | Preserves detected local routes where possible |
+| `allow_internet_except` | Default packet ALLOW | `denylist.ini` domains and CIDRs projected to IPFW |
+| `block_internet_except` | Default packet DENY | `allowlist.ini` destinations; **console-untested** |
+| `rules` | User-selected | Ordered protocol, port, direction and interface rules |
+| `observe` | Read-only | Routes, interfaces and capability diagnostics |
 
-A later production **release** additionally requires lifecycle evidence and independent external packet capture.
+Domain selectors are materialized into IP addresses **before** activation. A wildcard is not a real-time per-packet hostname filter. CDN IP rotation, shared hosting and stale observations limit exact domain-level isolation; the next database update is adopted only on a **subsequent launch**.
 
-This prevents SDK stubs, emulator behavior, guessed `0 == success`, another firmware, or a green CI run from enabling the live Sony backend.
+## Safe startup and shutdown
 
-## Hardware boundary still open
+```text
+Startup
+  → Read-only interface + IPv4/IPv6 route census
+  → Validate native IPFW baseline, stage rules and verify readback
+  → no_internet: prove routing scope + capture default gateways
+  → Remove defaults and independently verify their absence
+  → Monitor default-route recreation (no_internet)
 
-The remaining work cannot honestly be proven without the user's firmware-13.60 console:
+Clean stop
+  → Stop and drain background update worker
+  → no_internet: restore gateway(s) while IPFW is still active
+  → Verify exact gateway, interface and routing state
+  → Only then disable/restore managed IPFW state
+```
 
-1. run the aggregate/native calibration and read-only IPFW probes while externally isolated;
-2. review sanitized evidence and unlock only the matching one-shot qualification profiles;
-3. run the Sony route mutation probe for the NO-INTERNET fallback and the IPFW control probe for XADD/XDEL/SET_SWAP/SET_ENABLE semantics;
-4. populate exact 13.60 production qualification profiles from observed effects only;
-5. validate resident IPFW packet policies: default ALLOW/DENY, rule order, IPv4/IPv6, TCP/UDP, ports, CIDRs, dynamic DNS sets and transaction rollback;
-6. validate the route-isolation fallback, lifecycle, duplicate launch, rest/resume and clean stop;
-7. capture traffic externally for direct-IP, DNS-bypass, cached-address and selective-policy cases;
-8. only then create a hardware-qualified standalone release/attestation and allow nanoSuite assembly.
+**What happens if `no_internet` cannot block?** It explicitly logs `no_internet=NOT_ACTIVE`, does **not** report a verified isolation state and exits the manual admission path. A failure **before** any route mutation can leave the original Internet connection working. If a native mutation or restoration is ambiguous, the backend refuses unsafe further changes, keeps IPFW state where possible and reports **network reset / reboot required**. This is deliberately not a claim that IPFW remains effective after a crash, forced termination or console power loss.
 
-See [hardware final gate](docs/HARDWARE_FINAL_GATE.md), [test plan](docs/TEST_PLAN.md) and [security model](SECURITY.md).
+The guard refuses ambiguous **multiple default routes**, **specific routes via other gateways**, unknown default-route interface identity and invalid routing-domain evidence. A successful shutdown/power-on trial was reported for an earlier manually tested configuration; the latest Ethernet/Wi-Fi switch recovery still needs real hardware validation.
 
-## Build
+## Install the manual preview
 
-Use `ps5-payload-dev/sdk` at the revision pinned in [NATIVE_API_AUDIT.md](docs/NATIVE_API_AUDIT.md):
+The artifact contains a standalone ELF and its INI/sidecars under their installed filesystem paths:
+
+```text
+/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
+/data/nanofirewall/nanofirewall.ini
+/data/nanofirewall/allowlist.ini
+/data/nanofirewall/denylist.ini
+/data/nanofirewall/*-ip.db
+/data/nanofirewall/*-official-active.db
+/data/nanofirewall/*-active.db
+```
+
+Back up personalized INIs and databases, stop the old instance cleanly, extract at the console filesystem root, then launch **manually** through your payload manager. The preview package does **not** edit `autoload.txt`, install nanoDNS, enable startup hooks or include unsafe qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
+
+## Verified observations vs. open tests
+
+| Evidence | Status |
+|---|---|
+| Firmware 13.60: manual `no_internet` blocks PlayStation page by observed route removal | **User-observed** |
+| Firmware 13.60: manual `allow_internet_except` prevents PlayStation page loading | **User-observed**; exact packet-level cause not yet attributed |
+| Linux host contract/fault tests + pinned SDK native build | **CI tested**; see workflow |
+| Recreated default route on changed `wlan0`/`wlan1`/`eth0` interface | **Code/host tested**; not reproduced on console |
+| `block_internet_except`, prolonged rest/resume, independent external packet capture | **Not console-qualified** |
+
+For the exact proof boundaries see [network recovery audit](docs/NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md), [security model](SECURITY.md) and [hardware release gate](docs/HARDWARE_FINAL_GATE.md).
+
+## Build and contribute
+
+With the pinned [PS5 SDK](docs/NATIVE_API_AUDIT.md):
 
 ```sh
 export PS5_PAYLOAD_SDK=/path/to/installed/sdk
 make clean all
+python3 -m unittest discover -s tests -v
 ```
 
-The diagnostic/calibration ELFs have CI checks that reject linked route mutators. The runtime candidate intentionally contains dynamically resolved Sony mutator names. Its manual `no_internet` path can call them after the bounded FIB/interface/gateway preflight; the production qualification gate remains locked. Never infer a release qualification from a green build.
+Source code, test fixtures, and IP intelligence are organized to keep network mutations reviewable and the runtime compatible with standalone deployment. See [architecture](docs/ARCHITECTURE.md), [contributing](CONTRIBUTING.md), [IP intelligence](intel/README.md) and [security reporting](SECURITY.md).
 
-## Scope
-
-After-exploit autoload is the intended production installation path **after hardware qualification**. nanoFirewall cannot protect the console before the exploit/payload is active or when activation fails.
-
-The intended production property is a **rule-driven packet firewall** when the IPFW backend is hardware-qualified: ordered ALLOW/DENY rules, explicit defaults, IPv4/IPv6, CIDR, protocol and ports, with independent domain-to-IP materialization and local TTL learning. The older route-isolation path remains a narrower NO-INTERNET fallback. Neither backend may claim protection before exploit/autoload or before independent hardware capture proves its real effects.
-
-See [architecture](docs/ARCHITECTURE.md), [strict enforcement strategy](docs/STRICT_ENFORCEMENT_STRATEGY.md), [offline qualification matrix](docs/OFFLINE_TEST_MATRIX.md), [native API audit](docs/NATIVE_API_AUDIT.md), [autoload contract](docs/AUTOLOAD.md), [status contract](docs/STATUS_CONTRACT.md) and [packaging contract](docs/PACKAGING.md).
+**Independent, experimental PS5 homebrew.** No affiliation with Sony Interactive Entertainment, PlayStation or any console manufacturer. **No hardware-qualified firewall release** or global zero-leak guarantee is claimed. Use only on systems you control.
