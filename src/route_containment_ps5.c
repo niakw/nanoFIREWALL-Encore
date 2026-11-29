@@ -177,6 +177,27 @@ static const char *route_interface_name(uint32_t ifindex,char buffer[IFNAMSIZ]){
     return ifindex?buffer:"NONE";
 }
 
+/*
+ * Interface index reuse after a physical network transition must not let an
+ * old recovery token target an unrelated interface. The name is an extra
+ * stability check only; route ownership still comes from PF_ROUTE.
+ */
+static int capture_route_ifname(uint32_t ifindex,char stored[32]){
+    char live[IFNAMSIZ]={0};
+    if(!ifindex||!if_indextoname(ifindex,live))return -1;
+    size_t n=strlen(live);
+    if(!n||n>=32u)return -1;
+    memset(stored,0,32u);
+    memcpy(stored,live,n+1u);
+    return 0;
+}
+static int route_ifname_still_matches(uint32_t ifindex,const char stored[32]){
+    char live[IFNAMSIZ]={0};
+    return ifindex!=0&&stored&&stored[0]!=0&&
+           if_indextoname(ifindex,live)!=NULL&&
+           strcmp(live,stored)==0;
+}
+
 static int unique_native_id(nf_route_name_to_index_fn fn,uint32_t route_ifindex,uint32_t *native){
     if(!fn||!native||!route_ifindex)return -1;
     unsigned matches=0;uint32_t found=0;
@@ -201,6 +222,7 @@ static int capture4(nf_route_containment_ps5 *c,uint32_t expected_ifindex){
     nf_route_default_state st={0};
     int ok=value!=0xa5a5a5a5u&&read_default_state(AF_INET,&st)==0&&
            st.defaults==1&&st.route_ifindex==expected_ifindex;
+    if(ok&&capture_route_ifname(expected_ifindex,c->route_ifname4)!=0)ok=0;
     if(ok){
         if(!c->initial4||c->route_ifindex4!=expected_ifindex||c->gateway4!=value)
             nf_log_printf("[nanofirewall] route-containment gateway-refresh family=IPv4 previous-ifindex=%u new-ifindex=%u interface-change=%u gateway-change=%u restore-token=REPLACED\n",
@@ -226,6 +248,7 @@ static int capture6(nf_route_containment_ps5 *c,uint32_t route_ifindex){
     int ok=memcmp(value,sentinel,16)!=0&&read_default_state(AF_INET6,&st)==0&&
            st.defaults==1&&st.route_ifindex==route_ifindex&&
            unique_native_id(c->name_to_index,route_ifindex,&new_native)==0;
+    if(ok&&capture_route_ifname(route_ifindex,c->route_ifname6)!=0)ok=0;
     if(ok){
         if(!c->initial6||c->route_ifindex6!=route_ifindex||
            memcmp(c->gateway6,value,sizeof(value))||c->native6!=new_native)
@@ -248,10 +271,11 @@ static int verify4_restored(nf_route_containment_ps5 *c){
     nf_route_default_state st;uint32_t value=0xa5a5a5a5u;
     if(!c||!c->get4)return 0;
     int raw=c->get4(&value);
-    int ok=value==c->gateway4&&read_default_state(AF_INET,&st)==0&&st.defaults==1&&
+    int ok=route_ifname_still_matches(c->route_ifindex4,c->route_ifname4)&&
+           value==c->gateway4&&read_default_state(AF_INET,&st)==0&&st.defaults==1&&
            st.route_ifindex==c->route_ifindex4;
-    nf_log_printf("[nanofirewall] route-containment restore-check family=IPv4 raw=0x%08x result=%s\n",
-                  (unsigned)raw,ok?"OK":"FAILED");
+    nf_log_printf("[nanofirewall] route-containment restore-check family=IPv4 raw=0x%08x ifindex=%u interface=%s result=%s\n",
+                  (unsigned)raw,(unsigned)c->route_ifindex4,c->route_ifname4,ok?"OK":"FAILED");
     return ok;
 }
 
@@ -259,11 +283,15 @@ static int verify6_restored(nf_route_containment_ps5 *c){
     nf_route_default_state st;uint8_t value[16];memset(value,0xa5,sizeof(value));
     if(!c||!c->get6)return 0;
     int raw=c->get6(value);
-    int ok=!memcmp(value,c->gateway6,16)&&read_default_state(AF_INET6,&st)==0&&st.defaults==1&&
+    uint32_t current_native=0;
+    int ok=route_ifname_still_matches(c->route_ifindex6,c->route_ifname6)&&
+           unique_native_id(c->name_to_index,c->route_ifindex6,&current_native)==0&&
+           current_native==c->native6&&
+           !memcmp(value,c->gateway6,16)&&read_default_state(AF_INET6,&st)==0&&st.defaults==1&&
            st.route_ifindex==c->route_ifindex6;
     nf_secure_zero(value,sizeof(value));
-    nf_log_printf("[nanofirewall] route-containment restore-check family=IPv6 raw=0x%08x result=%s\n",
-                  (unsigned)raw,ok?"OK":"FAILED");
+    nf_log_printf("[nanofirewall] route-containment restore-check family=IPv6 raw=0x%08x ifindex=%u interface=%s result=%s\n",
+                  (unsigned)raw,(unsigned)c->route_ifindex6,c->route_ifname6,ok?"OK":"FAILED");
     return ok;
 }
 
@@ -463,9 +491,17 @@ int nf_route_containment_ps5_restore(nf_route_containment_ps5 *c){
         nf_route_default_state st={0};
         if(read_default_state(AF_INET6,&st)!=0)failed=1;
         else if(st.defaults==0){
-            int raw=c->set6((int)c->native6,c->gateway6);
-            nf_log_printf("[nanofirewall] route-containment restore family=IPv6 raw=0x%08x\n",(unsigned)raw);
-            if(!verify6_restored(c))failed=1;
+            uint32_t current_native=0;
+            if(!route_ifname_still_matches(c->route_ifindex6,c->route_ifname6)||
+               unique_native_id(c->name_to_index,c->route_ifindex6,&current_native)!=0||
+               current_native!=c->native6){
+                nf_log_puts("[nanofirewall] route-containment restore family=IPv6 refused=INTERFACE_IDENTITY_CHANGED; no unsafe setter");
+                failed=1;
+            }else{
+                int raw=c->set6((int)c->native6,c->gateway6);
+                nf_log_printf("[nanofirewall] route-containment restore family=IPv6 raw=0x%08x\n",(unsigned)raw);
+                if(!verify6_restored(c))failed=1;
+            }
         }else if(st.defaults!=1||!verify6_restored(c))failed=1;
         if(!failed)c->removed6=0;
     }
@@ -474,9 +510,14 @@ int nf_route_containment_ps5_restore(nf_route_containment_ps5 *c){
         int family_failed=0;
         if(read_default_state(AF_INET,&st)!=0)family_failed=1;
         else if(st.defaults==0){
-            int raw=c->set4(&c->gateway4);
-            nf_log_printf("[nanofirewall] route-containment restore family=IPv4 raw=0x%08x\n",(unsigned)raw);
-            if(!verify4_restored(c))family_failed=1;
+            if(!route_ifname_still_matches(c->route_ifindex4,c->route_ifname4)){
+                nf_log_puts("[nanofirewall] route-containment restore family=IPv4 refused=INTERFACE_IDENTITY_CHANGED; no unsafe setter");
+                family_failed=1;
+            }else{
+                int raw=c->set4(&c->gateway4);
+                nf_log_printf("[nanofirewall] route-containment restore family=IPv4 raw=0x%08x\n",(unsigned)raw);
+                if(!verify4_restored(c))family_failed=1;
+            }
         }else if(st.defaults!=1||!verify4_restored(c))family_failed=1;
         if(family_failed)failed=1;else c->removed4=0;
     }
