@@ -307,7 +307,8 @@
       "critical_dns_budget": 256,
       "publisher_dns_budget": 320,
       "crt_attempts": 2,
-      "crt_backoff_seconds": 1.5
+      "crt_backoff_seconds": 1.5,
+      "crt_timeout_seconds": 12
     },
     "ecs_client_subnets": [
       "90.14.0.0/24",

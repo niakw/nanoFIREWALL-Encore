@@ -57,9 +57,9 @@ def majestic_names(matches):
                 names.add(name)
         return names
 
-def crt_names(mask,matches):
+def crt_names(mask,matches,timeout=30):
     query=urllib.parse.urlencode({"q":mask.replace("*","%"),"output":"json","exclude":"expired"})
-    with request(CRT+"?"+query,timeout=30) as response:
+    with request(CRT+"?"+query,timeout=timeout) as response:
         data=response.read(16*1024*1024+1)
     if len(data)>16*1024*1024:
         raise ValueError("certificate response exceeded 16 MiB")
@@ -127,11 +127,12 @@ def discover(profile, exact, previous, config, now):
     crt_workers=max(1,min(2,int(config.get("crt_workers",2)),len(queries) or 1))
     crt_attempts=max(1,min(3,int(config.get("crt_attempts",1))))
     crt_backoff=max(0.0,min(5.0,float(config.get("crt_backoff_seconds",0.0))))
+    crt_timeout=max(5.0,min(30.0,float(config.get("crt_timeout_seconds",12.0))))
     def fetch_crt(mask):
         last=None
         for attempt in range(crt_attempts):
             try:
-                return mask,crt_names(mask,matches),None,attempt+1
+                return mask,crt_names(mask,matches,crt_timeout),None,attempt+1
             except (OSError,ValueError) as exc:
                 last=exc
                 if attempt+1<crt_attempts and crt_backoff:

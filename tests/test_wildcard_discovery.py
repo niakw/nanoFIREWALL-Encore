@@ -42,6 +42,21 @@ class WildcardDiscovery(unittest.TestCase):
         self.assertTrue(got[1] in {"*.c.com","*.d.com"})
         self.assertTrue(got[2] in {"*.a.com","*.b.com","*.e.com"})
 
+
+    def test_crt_timeout_is_configurable_and_bounded(self):
+        now=datetime(2026,11,28,tzinfo=timezone.utc)
+        cfg={"priority_masks":["*.example.com"],"rotating_queries":0,
+             "new_dns_budget":1,"crt_attempts":1,"crt_timeout_seconds":7}
+        profile="[denylist]\ndomain=*.example.com\n"
+        seen=[]
+        def fake(mask,matches,timeout=30):
+            seen.append(timeout)
+            return {"api.example.com"}
+        with patch.object(w,"majestic_names",return_value=set()),patch.object(w,"crt_names",side_effect=fake):
+            selected,_=w.discover(profile,[],{},cfg,now)
+        self.assertEqual(selected,["api.example.com"])
+        self.assertEqual(seen,[7.0])
+
     def test_dns_selection_reserves_capacity_for_critical_and_publishers(self):
         now=datetime(2026,11,28,tzinfo=timezone.utc)
         profile="[denylist]\ndomain=*playstation*\ndomain=*.publisher.test\ndomain=*.other.test\n"

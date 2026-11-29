@@ -120,3 +120,8 @@ Certificate Transparency discovery is deliberately source-limited. crt.sh querie
 ### CT query pacing by publisher
 
 Certificate-transparency discovery no longer tries to query dozens of wildcard selectors for the same public service in one burst. Each configured publisher contributes one active wildcard selector per weekly run, rotating deterministically across that publisher's selectors. A smaller general wildcard rotation runs beside the always-on critical masks. The DNS-validation budget remains 768 candidates, so previously discovered backlog continues to drain quickly, while CT query concurrency is reduced to avoid turning higher query volume into HTTP 429/timeouts. Failed CT queries remain evidence-only failures and never alter enforcement.
+
+
+### CT hard deadline
+
+crt.sh lookups use a configurable hard deadline (12 seconds in the shipped weekly profile). Retries and backoff remain bounded, and the worker count remains two. This constrains the worst-case external-discovery duration while preserving the 768-candidate DNS validation budget and all enforcement safety gates.

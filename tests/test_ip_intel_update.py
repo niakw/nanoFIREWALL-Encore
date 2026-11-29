@@ -86,7 +86,7 @@ domain=api.playstation.com
         self.assertGreaterEqual(d["rotating_queries"],12)
         self.assertGreaterEqual(d["secondary_rotating_queries"],10)
         self.assertLessEqual(d["crt_workers"],2)
-        self.assertGreaterEqual(len(cfg.get("publisher_groups",[])),10)
+        self.assertLessEqual(d["crt_timeout_seconds"],12)\n        self.assertGreaterEqual(len(cfg.get("publisher_groups",[])),10)
 
 
     def test_publisher_ct_masks_cover_each_group_without_query_flood(self):
