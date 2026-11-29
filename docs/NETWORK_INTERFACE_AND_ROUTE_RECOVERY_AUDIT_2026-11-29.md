@@ -1,6 +1,6 @@
 # PS5 network interface and default-route recovery audit — 2026-11-29
 
-Status: **manual candidate; CI checked; console interface-switch recovery NOT yet qualified**. Production qualification flags are unchanged; no release or autoload.
+Status: **manual candidate; CI checked; console interface-switch recovery NOT yet qualified**. Production qualification flags are unchanged; no **production release** or autoload. A separately labeled manual beta prerelease is allowed.
 
 ## Hardware evidence available
 
@@ -76,4 +76,4 @@ The user-requested distribution is a labeled **manual beta prerelease only**. Pr
 
 ## Release boundary
 
-Only `main` is used. No additional branch, merge, production release or autoload. The user does not plan to run console tests for `block_internet_except`; no release qualification is inferred for that mode.
+Only `main` is used. No additional branch, merge, **hardware-qualified production release** or autoload. The manual beta is explicitly identified as unqualified. The user does not plan to run console tests for `block_internet_except`; no release qualification is inferred for that mode.
