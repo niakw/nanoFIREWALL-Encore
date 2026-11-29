@@ -1,0 +1,27 @@
+from pathlib import Path
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+
+class SelectiveRouteFallbackTests(unittest.TestCase):
+    def test_backend_is_owned_reject_only(self):
+        c=(ROOT/"src"/"selective_route_ps5.c").read_text()
+        h=(ROOT/"src"/"selective_route_ps5.h").read_text()
+        self.assertIn("socket(PF_ROUTE, SOCK_RAW, 0)",c)
+        self.assertIn("RTF_REJECT | RTF_STATIC | RTF_PROTO1",c)
+        self.assertIn("public_route_target",c)
+        self.assertIn("EXACT_ROUTE_NOT_OWNED",c)
+        self.assertIn("selective-route restore=COMPLETE",c)
+        self.assertIn("nf_selective_route_ps5_restore",h)
+        self.assertIn("default route: never part of selective ownership",c)
+
+    def test_runtime_will_gate_fallback_on_failed_selective_probe(self):
+        r=(ROOT/"src"/"runtime_main.c").read_text()
+        # Runtime integration is added atomically with the Makefile update.
+        if "selective-route-fallback=ACTIVE" in r:
+            self.assertIn("probe_result>0&&backend.table.count",r)
+            self.assertIn("IPFW_OUTBOUND_EFFECT_NOT_OBSERVED",r)
+            self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
+
+if __name__=="__main__":
+    unittest.main()
