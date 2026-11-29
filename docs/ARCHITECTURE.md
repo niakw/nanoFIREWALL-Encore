@@ -125,3 +125,8 @@ Certificate-transparency discovery no longer tries to query dozens of wildcard s
 ### CT hard deadline
 
 crt.sh lookups use a configurable hard deadline (12 seconds in the shipped weekly profile). Retries and backoff remain bounded, and the worker count remains two. This constrains the worst-case external-discovery duration while preserving the 768-candidate DNS validation budget and all enforcement safety gates.
+
+
+### Runtime deny projection and custom headroom
+
+The off-console observation JSON remains the complete evidence store. The runtime deny database is a deterministic projection capped at 7,680 effective CIDRs, leaving 512 entries of the 8,192-entry software ceiling for locally resolved custom exact domains. Projection priority is: holder-verified provider/ASN prefixes, critical PlayStation/history/seed evidence, explicit exact selectors, configured publisher groups, then general wildcard backlog. Provider-derived effective networks are pinned and a refresh fails rather than dropping them. The weekly pipeline publishes `projection-report.json` with raw/projected counts, retained/dropped priority buckets and a sample of omitted DNS names. This is a runtime-capacity policy only; omitted rows remain in the full off-console evidence JSON and may be reconsidered by later refreshes.

@@ -1,4 +1,6 @@
 """Deterministic hostname -> IP/CIDR index; never infer CDN ownership."""
+import bisect
+import fnmatch
 import hashlib
 import ipaddress
 import json
@@ -58,14 +60,145 @@ def database(observations, asns=(), min_resolvers=2):
                 rows.add(("provider", selector, str(net)))
     return (HEADER + "".join("\t".join(row)+"\n" for row in sorted(rows))).encode()
 
+def _db_rows(data):
+    return [tuple(line.split("\t")) for line in data.decode().splitlines()[1:] if line]
+
+def _profile_masks(profile):
+    return sorted({line.split("=",1)[1].strip().lower()
+                   for line in profile.splitlines() if line.startswith("domain=")})
+
+def _row_selected(kind,name,masks):
+    return (kind=="provider" and name in masks) or (
+        kind=="dns" and any(fnmatch.fnmatchcase(name,mask) for mask in masks))
+
+def _effective_lookup(effective):
+    by_version={}
+    for version in (4,6):
+        nets=sorted((n for n in effective if n.version==version),
+                    key=lambda n:(int(n.network_address),n.prefixlen))
+        by_version[version]=(nets,[int(n.network_address) for n in nets])
+    def locate(raw):
+        nets,starts=by_version[raw.version]
+        pos=bisect.bisect_right(starts,int(raw.network_address))-1
+        if pos>=0 and raw.subnet_of(nets[pos]):
+            return nets[pos]
+        raise ValueError("selected CIDR missing from effective projection")
+    return locate
+
+def project_deny_database(profile,data,cfg,target=None):
+    """Project only the enforceable deny DB; full JSON evidence remains intact."""
+    masks=_profile_masks(profile)
+    exact={m for m in masks if "*" not in m}
+    dns_cfg=cfg.get("dns_observation",{})
+    critical_exact={str(x).lower().rstrip(".") for x in dns_cfg.get("priority_exact_domains",[])}
+    critical_exact.update(str(x).lower().rstrip(".") for x in dns_cfg.get("deny_seed_hostnames",[]))
+    critical_masks=[str(x).lower() for x in dns_cfg.get("history_priority_masks",[])]
+    critical_masks += [str(x).lower() for x in dns_cfg.get("passive_discovery",{}).get("priority_masks",[])]
+    publisher_masks=[]
+    for group in cfg.get("publisher_groups",[]):
+        publisher_masks.extend(str(x).lower() for x in group.get("selectors",[]))
+    if target is None:
+        target=int(cfg.get("safety",{}).get("max_official_effective_cidrs",runtime_cidr_ceiling()))
+    hard=runtime_cidr_ceiling()
+    if target<1 or target>hard:
+        raise ValueError("invalid official projection target")
+
+    rows=_db_rows(data)
+    selected=[row for row in rows if _row_selected(row[0],row[1],masks)]
+    raw_effective=effective_cidrs(profile,data)
+    if len(raw_effective)<=target:
+        return data,{
+            "schema":1,"projected":False,"hard_ceiling":hard,"official_target":target,
+            "custom_headroom":hard-target,"raw_effective_cidrs":len(raw_effective),
+            "projected_effective_cidrs":len(raw_effective),"rows_before":len(rows),
+            "rows_after":len(rows),"retained_by_priority":{},"dropped_by_priority":{},
+            "dropped_dns_domains":0,"dropped_dns_domain_sample":[],
+            "evidence_retained_off_console":True}
+
+    locate=_effective_lookup(raw_effective)
+    labels=("provider","critical","exact","publisher","general")
+    meta={str(net):{"network":net,"priority":len(labels)-1,"pinned":False,"rows":0}
+          for net in raw_effective}
+    selected_mapping=[]
+    def priority(kind,name):
+        if kind=="provider":
+            return 0
+        if name in critical_exact or any(fnmatch.fnmatchcase(name,mask) for mask in critical_masks):
+            return 1
+        if name in exact:
+            return 2
+        if any(fnmatch.fnmatchcase(name,mask) for mask in publisher_masks):
+            return 3
+        return 4
+    for row in selected:
+        kind,name,cidr=row
+        raw=ipaddress.ip_network(cidr,strict=True)
+        eff=locate(raw)
+        key=str(eff);p=priority(kind,name)
+        entry=meta[key]
+        entry["priority"]=min(entry["priority"],p)
+        entry["pinned"]=entry["pinned"] or kind=="provider"
+        entry["rows"]+=1
+        selected_mapping.append((row,key))
+
+    pinned=sorted((x for x in meta.values() if x["pinned"]),
+                  key=lambda x:(x["priority"],x["network"].version,
+                                int(x["network"].network_address),x["network"].prefixlen))
+    if len(pinned)>target:
+        raise ValueError("verified provider projection alone exceeds official target")
+    ordered=sorted(meta.values(),
+                   key=lambda x:(not x["pinned"],x["priority"],x["network"].version,
+                                 int(x["network"].network_address),x["network"].prefixlen))
+    kept_keys={str(x["network"]) for x in ordered[:target]}
+    if any(str(x["network"]) not in kept_keys for x in pinned):
+        raise ValueError("verified provider projection was dropped")
+
+    selected_keys={row:key for row,key in selected_mapping}
+    kept_rows=[]
+    dropped_domains=set()
+    for row in rows:
+        if row not in selected_keys:
+            kept_rows.append(row)
+            continue
+        if selected_keys[row] in kept_keys:
+            kept_rows.append(row)
+        elif row[0]=="dns":
+            dropped_domains.add(row[1])
+    projected=(HEADER+"".join("\t".join(row)+"\n" for row in sorted(set(kept_rows)))).encode()
+    projected_effective=effective_cidrs(profile,projected)
+    if len(projected_effective)>target:
+        raise ValueError("projected deny DB still exceeds official target")
+
+    retained={label:0 for label in labels};dropped={label:0 for label in labels}
+    for entry in meta.values():
+        label=labels[entry["priority"]]
+        (retained if str(entry["network"]) in kept_keys else dropped)[label]+=1
+    return projected,{
+        "schema":1,"projected":True,"hard_ceiling":hard,"official_target":target,
+        "custom_headroom":hard-target,"raw_effective_cidrs":len(raw_effective),
+        "projected_effective_cidrs":len(projected_effective),
+        "rows_before":len(rows),"rows_after":len(kept_rows),
+        "retained_by_priority":retained,"dropped_by_priority":dropped,
+        "dropped_dns_domains":len(dropped_domains),
+        "dropped_dns_domain_sample":sorted(dropped_domains)[:100],
+        "evidence_retained_off_console":True}
+
+def build_with_projection(directory=GENERATED):
+    directory=Path(directory)
+    deny=json.loads((directory/"dns-observations.json").read_text())
+    asns=json.loads((directory/"asn-prefixes.json").read_text())
+    allow_path=directory/"allow-dns-observations.json"
+    allow=json.loads(allow_path.read_text()) if allow_path.exists() else {"observations":[]}
+    raw_deny=database(deny["observations"],asns["sources"],min_resolvers=1)
+    allow_data=database(allow["observations"])
+    cfg=json.loads((ROOT/"intel/sources.json").read_text())
+    profile=(ROOT/"profiles"/"allow-internet-except-nanodns4096-plus-weekly-preseed.ini").read_text()
+    deny_data,projection=project_deny_database(profile,raw_deny,cfg)
+    return {"deny-ip.db":deny_data,"allow-ip.db":allow_data},projection,raw_deny
+
 def build(directory=GENERATED):
-    directory = Path(directory)
-    deny = json.loads((directory/"dns-observations.json").read_text())
-    asns = json.loads((directory/"asn-prefixes.json").read_text())
-    allow_path = directory/"allow-dns-observations.json"
-    allow = json.loads(allow_path.read_text()) if allow_path.exists() else {"observations": []}
-    return {"deny-ip.db": database(deny["observations"], asns["sources"], min_resolvers=1),
-            "allow-ip.db": database(allow["observations"])}
+    files,_,_=build_with_projection(directory)
+    return files
 
 def effective_cidrs(profile, data):
     import fnmatch
@@ -186,15 +319,21 @@ def shared_ip_report(deny_data,allow_data,groups,limit=1000):
             "truncated":len(shared)>limit or len(cross)>limit or len(fanout)>limit or len(overlap)>limit}
 
 def main():
-    files = build()
+    files,projection,raw_deny = build_with_projection()
     reports = {}
-    for mode,profile in (("deny","allow-internet-except-nanodns4096-plus-weekly-preseed.ini"),("allow","block-internet-except-basic-web.ini")):
-        reports[mode] = coverage((ROOT/"profiles"/profile).read_text(),files[mode+"-ip.db"])
-        # The compact destination table is separate from ordered fixed rules.
-        # Enforce the exact shared software ceiling from rule_engine.h.
+    profiles={"deny":"allow-internet-except-nanodns4096-plus-weekly-preseed.ini",
+              "allow":"block-internet-except-basic-web.ini"}
+    for mode,profile_name in profiles.items():
+        profile=(ROOT/"profiles"/profile_name).read_text()
+        reports[mode]=coverage(profile,files[mode+"-ip.db"])
         if reports[mode]["effective_cidrs"] > runtime_cidr_ceiling():
             raise ValueError(mode+" effective IP table ceiling exceeded")
+    deny_profile=(ROOT/"profiles"/profiles["deny"]).read_text()
+    reports["deny"]["raw_effective_cidrs"]=len(effective_cidrs(deny_profile,raw_deny))
+    reports["deny"]["official_target"]=projection["official_target"]
+    reports["deny"]["custom_headroom"]=projection["custom_headroom"]
     (GENERATED/"domain-ip-coverage.json").write_text(json.dumps(reports,sort_keys=True,indent=2)+"\n")
+    (GENERATED/"projection-report.json").write_text(json.dumps(projection,sort_keys=True,indent=2)+"\n")
     print(json.dumps({mode:{k:v for k,v in report.items() if isinstance(v,int)} for mode,report in reports.items()},sort_keys=True))
 
     cfg=json.loads((ROOT/"intel/sources.json").read_text())
@@ -203,10 +342,11 @@ def main():
     asn_path=GENERATED/"asn-prefixes.json"
     asns=json.loads(asn_path.read_text()).get("sources",[]) if asn_path.exists() else []
     groups=cfg.get("publisher_groups",[])
-    deny_profile=(ROOT/"profiles"/"allow-internet-except-nanodns4096-plus-weekly-preseed.ini").read_text()
-    publisher=publisher_coverage(deny_profile,files["deny-ip.db"],groups,discovery,asns)
+    # Coverage/risk reports use complete off-console evidence, not only the
+    # bounded runtime projection.
+    publisher=publisher_coverage(deny_profile,raw_deny,groups,discovery,asns)
     (GENERATED/"publisher-coverage.json").write_text(json.dumps(publisher,sort_keys=True,indent=2)+"\n")
-    shared=shared_ip_report(files["deny-ip.db"],files["allow-ip.db"],groups)
+    shared=shared_ip_report(raw_deny,files["allow-ip.db"],groups)
     (GENERATED/"shared-ip-report.json").write_text(json.dumps(shared,sort_keys=True,indent=2)+"\n")
 
     manifest = {"schema": 1, "files": {}}

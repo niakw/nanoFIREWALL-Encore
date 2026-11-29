@@ -1,10 +1,11 @@
 from pathlib import Path
+import json
 import sys
 import unittest
 from datetime import datetime, timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling, runtime_db_byte_ceiling, publisher_coverage, shared_ip_report
+from domain_ip_database import database, coverage, resolver_count, build, effective_cidrs, runtime_cidr_ceiling, runtime_db_byte_ceiling, publisher_coverage, shared_ip_report, project_deny_database
 from update_ip_intel import retain_recent_missing, merge_priority_history, deny_extra_hosts
 class CoverageTests(unittest.TestCase):
     def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
@@ -60,6 +61,39 @@ class CoverageTests(unittest.TestCase):
         report=coverage(profile,data)
         self.assertGreater(report["unique_cidrs"],report["effective_cidrs"])
         self.assertEqual([str(x) for x in effective_cidrs(profile,data)],["8.8.8.0/24"])
+
+
+    def test_projection_preserves_provider_critical_exact_before_general(self):
+        profile="[denylist]\n"+            "domain=critical.test\n"+            "domain=exact.test\n"+            "domain=*.pub.test\n"+            "domain=*.general.test\n"
+        rows=HEADER=("# nanoFirewall domain-ip v1\n"+
+            "provider\t*.pub.test\t9.9.9.0/24\n"+
+            "dns\tcritical.test\t8.8.8.1/32\n"+
+            "dns\texact.test\t8.8.8.2/32\n"+
+            "dns\ta.pub.test\t9.9.9.9/32\n"+
+            "dns\ta.general.test\t8.8.8.4/32\n").encode()
+        cfg={"safety":{"max_official_effective_cidrs":3},
+             "dns_observation":{"priority_exact_domains":["critical.test"]},
+             "publisher_groups":[{"id":"pub","selectors":["*.pub.test"]}]}
+        projected,report=project_deny_database(profile,rows,cfg,target=3)
+        self.assertTrue(report["projected"])
+        self.assertEqual(report["projected_effective_cidrs"],3)
+        self.assertIn(b"provider\t*.pub.test\t9.9.9.0/24",projected)
+        self.assertIn(b"dns\tcritical.test\t8.8.8.1/32",projected)
+        self.assertIn(b"dns\texact.test\t8.8.8.2/32",projected)
+        self.assertNotIn(b"dns\ta.general.test\t8.8.8.4/32",projected)
+
+    def test_projection_is_deterministic_and_keeps_runtime_headroom(self):
+        cfg=json.loads((ROOT/"intel/sources.json").read_text())
+        target=cfg["safety"]["max_official_effective_cidrs"]
+        self.assertEqual(target,7680)
+        self.assertEqual(runtime_cidr_ceiling()-target,512)
+        profile="[denylist]\ndomain=*.example.test\n"
+        data=("# nanoFirewall domain-ip v1\n"+
+              "".join(f"dns\th{i}.example.test\t11.0.{i//256}.{i%256}/32\n" for i in range(6))).encode()
+        a,ra=project_deny_database(profile,data,cfg,target=4)
+        b,rb=project_deny_database(profile,data,cfg,target=4)
+        self.assertEqual(a,b);self.assertEqual(ra,rb)
+        self.assertEqual(len(effective_cidrs(profile,a)),4)
 
     def test_publisher_coverage_and_shared_ip_detection(self):
         groups=[{"id":"a","label":"A","selectors":["*.a.test"]},{"id":"b","label":"B","selectors":["*.b.test"]}]

@@ -85,6 +85,7 @@ jobs:
             intel/generated/domain-ip-coverage.json
             intel/generated/publisher-coverage.json
             intel/generated/shared-ip-report.json
+            intel/generated/projection-report.json
             intel/generated/asn-candidates.json
             intel/generated/dns-observations.json
           if-no-files-found: warn

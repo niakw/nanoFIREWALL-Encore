@@ -328,7 +328,8 @@
     "max_authoritative_churn_ratio": 0.35,
     "max_generated_profile_bytes": 262144,
     "max_consensus_observed_ips": 8192,
-    "max_preseed_profile_bytes": 262144
+    "max_preseed_profile_bytes": 262144,
+    "max_official_effective_cidrs": 7680
   },
   "allow_seed_hostnames": [
     "www.google.com",
