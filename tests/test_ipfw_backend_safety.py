@@ -15,6 +15,8 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("nf_ipfw_backend_ps5_request_link_hook",c)
         self.assertIn("policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT",m)
         self.assertIn("link-control=%s",m)
+        self.assertIn("if(i<2u&&v!=0)",c)
+        self.assertIn("for(unsigned i=0;i<3;++i)if(b->enable_touched[i])",c)
 
     def setUp(self):
         self.source=(ROOT/"src"/"ipfw_backend_ps5.c").read_text(encoding="utf-8")

@@ -744,7 +744,10 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
         }
         backend->enable_present[i]=1;backend->original_enable[i]=v;
         nf_log_printf("[nanofirewall] INFO stage=hook-baseline sysctl=%s value=%d\n",enable_names[i],v);
-        if(v!=0){nf_log_puts("[nanofirewall] baseline=already-enabled; refusing to modify existing firewall");goto refuse;}
+        /* Existing L3 activation is ambiguous and remains fail-closed.
+         * The optional L2 hook is only adopted when selective mode requests
+         * it later; preserve a pre-existing value without claiming ownership. */
+        if(i<2u&&v!=0){nf_log_puts("[nanofirewall] baseline=already-enabled; refusing to modify existing firewall");goto refuse;}
     }
     nf_log_puts("[nanofirewall] baseline=OK default-rule-only, global-disabled");
     return NF_IPFW_BACKEND_OK;
