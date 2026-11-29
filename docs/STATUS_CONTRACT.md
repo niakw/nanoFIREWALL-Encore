@@ -156,3 +156,7 @@ Startup-only custom exact-name fill uses the same four public DNS endpoints expl
 ## Selective-list packaging contract
 
 Packaging preserves both `domain=` and `cidr=` records from either selective sidecar. Packaging never converts generated database intelligence into thousands of ordered CIDR lines, but an explicit user/static CIDR is not discarded based on whether the list action is ALLOW or DENY. This matches the runtime parser and bidirectional fixed-rule materializer.
+
+## Hardware packet-evidence summary
+
+Debug qualification records the first owned-rule ALLOW observation and the first owned-rule DENY observation independently, from either validated IPFW counters or native O_LOG evidence. Once both exist in the same resident session it emits `HARDWARE_SAMPLE_ALLOW_AND_BLOCK_VERIFIED`. Shutdown also emits a one-line `HARDWARE_EVIDENCE_SUMMARY`. This proves only that sampled traffic reached both owned action paths; it deliberately reports global hook coverage as `NOT_PROVEN` and does not turn firmware 13.60 into a qualified/autoload profile automatically.

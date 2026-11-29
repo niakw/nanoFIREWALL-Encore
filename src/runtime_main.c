@@ -255,12 +255,21 @@ static void emit_rejected_rule(void *ctx,const nf_ipfw_plan_rule *r,uint64_t pac
 
 static void record_packet_evidence(unsigned bits,unsigned *state,const char *source){
     if(!state)return;
-    unsigned fresh=bits&~*state;
+    unsigned before=*state;
+    unsigned fresh=bits&~before;
     if(fresh&NF_KERNEL_EVIDENCE_ALLOW)
         nf_log_printf("[nanofirewall] HARDWARE_TRAVERSAL_VERIFIED source=%s; owned IPFW rule counter/log observed\n",source);
     if(fresh&NF_KERNEL_EVIDENCE_BLOCK)
         nf_log_printf("[nanofirewall] HARDWARE_BLOCK_PATH_VERIFIED source=%s; owned DENY rule counter/log observed\n",source);
-    *state|=bits;
+    unsigned after=before|bits;
+    if((after&(NF_KERNEL_EVIDENCE_ALLOW|NF_KERNEL_EVIDENCE_BLOCK))==
+             (NF_KERNEL_EVIDENCE_ALLOW|NF_KERNEL_EVIDENCE_BLOCK) &&
+       (before&(NF_KERNEL_EVIDENCE_ALLOW|NF_KERNEL_EVIDENCE_BLOCK))!=
+             (NF_KERNEL_EVIDENCE_ALLOW|NF_KERNEL_EVIDENCE_BLOCK)){
+        nf_log_puts("[nanofirewall] HARDWARE_SAMPLE_ALLOW_AND_BLOCK_VERIFIED; owned IPFW ALLOW and DENY paths both observed; global hook coverage still NOT_PROVEN");
+        nf_reject_log_printf("HARDWARE_SAMPLE_ALLOW_AND_BLOCK_VERIFIED source=%s global_hook_coverage=NOT_PROVEN",source);
+    }
+    *state=after;
 }
 static int sample_reject_counters(nf_ipfw_backend_ps5 *backend,
                                   const nf_packet_runtime *runtime,
@@ -549,6 +558,13 @@ static int run_packet_runtime(
         if(evidence)record_packet_evidence(evidence,&packet_evidence,"IPFW_O_LOG");
     }
     nf_kernel_trace_stop();
+    nf_log_printf("[nanofirewall] HARDWARE_EVIDENCE_SUMMARY allow=%s deny=%s global-hook-coverage=NOT_PROVEN\n",
+                  (packet_evidence&NF_KERNEL_EVIDENCE_ALLOW)?"OBSERVED":"NOT_OBSERVED",
+                  (packet_evidence&NF_KERNEL_EVIDENCE_BLOCK)?"OBSERVED":"NOT_OBSERVED");
+    if(policy->runtime.debug)
+        nf_reject_log_printf("HARDWARE_EVIDENCE_SUMMARY allow=%s deny=%s global_hook_coverage=NOT_PROVEN",
+                             (packet_evidence&NF_KERNEL_EVIDENCE_ALLOW)?"OBSERVED":"NOT_OBSERVED",
+                             (packet_evidence&NF_KERNEL_EVIDENCE_BLOCK)?"OBSERVED":"NOT_OBSERVED");
     atomic_store_explicit(&worker_stop,1,memory_order_release);
     puts("[nanofirewall] shutdown: stopping update worker");
     /* Native getaddrinfo has no controllable deadline in the pinned SDK.
