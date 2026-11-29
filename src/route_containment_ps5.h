@@ -30,6 +30,10 @@ typedef struct {
     uint32_t native6;
     uint32_t route_ifindex4;
     uint32_t route_ifindex6;
+    /* Extra identity check across interface reuse during Wi-Fi/Ethernet
+     * changes. Names do not establish trusted-LAN scope by themselves. */
+    char route_ifname4[32];
+    char route_ifname6[32];
     uint8_t initial4;
     uint8_t initial6;
     uint8_t net_initialized;
