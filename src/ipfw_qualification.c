@@ -69,10 +69,12 @@ int nf_ipfw_qualification_allows_autoload(
            (profile->capabilities&extra)==extra;
 }
 
-/* Explicitly requested manual active resident test, based on observed
- * 13.60 read-only ABI. Never changes qualification or autoload evidence. */
-int nf_ipfw_allows_manual_resident(uint16_t major,uint16_t minor){
-    return major==13&&minor==60;
+/* Manual resident admission is firmware-agnostic. Compatibility is proven
+ * at runtime by read-only baseline discovery plus transactional staging and
+ * exact readback before global hooks are activated. This never changes the
+ * versioned release/autoload qualification profile. */
+int nf_ipfw_allows_manual_resident(void){
+    return 1;
 }
 nf_filter_backend_caps nf_ipfw_manual_caps(void){
     return (nf_filter_backend_caps){NF_FILTER_CAP_INBOUND|NF_FILTER_CAP_OUTBOUND|
