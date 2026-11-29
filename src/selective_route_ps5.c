@@ -417,6 +417,8 @@ static int extract_route(const uint8_t *msg,
         }
         if (mask_prefix(mask_bytes, bytes, &out->prefix_length))
             return -1;
+        if (out->prefix_length == 0)
+            return 1; /* default route: never part of selective ownership */
         for (size_t i = 0; i < bytes; ++i)
             out->address[i] &= mask_bytes[i];
     }
