@@ -361,9 +361,15 @@ static int diagnostic_target_coverage(nf_ipfw_backend_ps5 *backend,nf_target_pro
 
 static void diagnostic_outbound_probe(nf_ipfw_backend_ps5 *backend,const nf_target_probe_ip *target){
     if(!backend||!target||target->family!=NF_RULE_AF_IPV4||!backend->table.count)return;
-    uint16_t rule=backend->table.lookup_number;
-    uint64_t before_p=0,before_b=0,after_p=0,after_b=0;
-    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&before_p,&before_b)!=0){
+    uint16_t lookup_rule=backend->table.lookup_number;
+    uint16_t shadow_rule=backend->qualification_shadow_installed?backend->qualification_shadow_rule:0u;
+    uint16_t default_rule=NF_IPFW_RULE_MAX;
+    uint64_t lookup_before=0,lookup_bytes=0,lookup_after=0,lookup_after_bytes=0;
+    uint64_t shadow_before=0,shadow_bytes=0,shadow_after=0,shadow_after_bytes=0;
+    uint64_t default_before=0,default_bytes=0,default_after=0,default_after_bytes=0;
+    if(nf_ipfw_backend_ps5_rule_counter(backend,lookup_rule,&lookup_before,&lookup_bytes)!=0||
+       nf_ipfw_backend_ps5_rule_counter(backend,default_rule,&default_before,&default_bytes)!=0||
+       (shadow_rule&&nf_ipfw_backend_ps5_rule_counter(backend,shadow_rule,&shadow_before,&shadow_bytes)!=0)){
         nf_log_puts("[nanofirewall] PAYLOAD_OUTBOUND_PROBE result=COUNTER_UNAVAILABLE");
         return;
     }
@@ -378,17 +384,29 @@ static void diagnostic_outbound_probe(nf_ipfw_backend_ps5 *backend,const nf_targ
     errno=0;ssize_t sent=sendto(fd,&byte,1,0,(struct sockaddr *)&peer,sizeof(peer));int send_errno=errno;
     close(fd);
     struct timespec d={.tv_sec=0,.tv_nsec=200000000L};(void)nanosleep(&d,NULL);
-    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&after_p,&after_b)!=0){
+    if(nf_ipfw_backend_ps5_rule_counter(backend,lookup_rule,&lookup_after,&lookup_after_bytes)!=0||
+       nf_ipfw_backend_ps5_rule_counter(backend,default_rule,&default_after,&default_after_bytes)!=0||
+       (shadow_rule&&nf_ipfw_backend_ps5_rule_counter(backend,shadow_rule,&shadow_after,&shadow_after_bytes)!=0)){
         nf_log_printf("[nanofirewall] PAYLOAD_OUTBOUND_PROBE target=%s send_rc=%zd send_errno=%d result=COUNTER_READBACK_FAILED\n",
                       target->text,sent,send_errno);return;
     }
-    uint64_t delta=after_p>=before_p?after_p-before_p:0;
-    nf_log_printf("[nanofirewall] PAYLOAD_OUTBOUND_PROBE target=%s rule=%u send_rc=%zd send_errno=%d counter_before=%llu counter_after=%llu delta=%llu result=%s\n",
-                  target->text,(unsigned)rule,sent,send_errno,
-                  (unsigned long long)before_p,(unsigned long long)after_p,(unsigned long long)delta,
-                  delta?"PAYLOAD_OUTBOUND_HOOK_OBSERVED":"NO_HOOK_EVIDENCE");
-    if(delta)nf_reject_log_printf("PAYLOAD_OUTBOUND_HOOK_OBSERVED target=%s rule=%u counter_delta=%llu global_hook_coverage=NOT_PROVEN",
-                                  target->text,(unsigned)rule,(unsigned long long)delta);
+    uint64_t lookup_delta=lookup_after>=lookup_before?lookup_after-lookup_before:0;
+    uint64_t shadow_delta=shadow_after>=shadow_before?shadow_after-shadow_before:0;
+    uint64_t default_delta=default_after>=default_before?default_after-default_before:0;
+    const char *result=shadow_delta?"DIRECT_MATCH_VERIFIED":
+                       lookup_delta?"TABLE_LOOKUP_VERIFIED":
+                       default_delta?"TABLE_LOOKUP_MISS_CONFIRMED":"NO_HOOK_EVIDENCE";
+    nf_log_printf("[nanofirewall] PAYLOAD_OUTBOUND_PROBE target=%s send_rc=%zd send_errno=%d shadow-rule=%u shadow-delta=%llu lookup-rule=%u lookup-delta=%llu default-rule=%u default-delta=%llu result=%s\n",
+                  target->text,sent,send_errno,(unsigned)shadow_rule,
+                  (unsigned long long)shadow_delta,(unsigned)lookup_rule,
+                  (unsigned long long)lookup_delta,(unsigned)default_rule,
+                  (unsigned long long)default_delta,result);
+    if(shadow_delta)nf_reject_log_printf("QUALIFICATION_DIRECT_MATCH_VERIFIED target=%s rule=%u counter_delta=%llu",
+                                         target->text,(unsigned)shadow_rule,(unsigned long long)shadow_delta);
+    else if(lookup_delta)nf_reject_log_printf("QUALIFICATION_TABLE_LOOKUP_VERIFIED target=%s rule=%u counter_delta=%llu",
+                                              target->text,(unsigned)lookup_rule,(unsigned long long)lookup_delta);
+    else if(default_delta)nf_reject_log_printf("QUALIFICATION_TABLE_LOOKUP_MISS_CONFIRMED target=%s lookup-rule=%u default-rule=%u default-delta=%llu",
+                                               target->text,(unsigned)lookup_rule,(unsigned)default_rule,(unsigned long long)default_delta);
 }
 
 static int priority_cidr_order(const void *left,const void *right){
@@ -404,8 +422,9 @@ static int priority_cidr_contains(const nf_cidr *a,const nf_cidr *b){
     if(memcmp(a->address,b->address,bytes))return 0;
     return !rem||!((a->address[bytes]^b->address[bytes])&(0xffu<<(8u-rem)));
 }
-static int refresh_priority_denies(nf_cidr **entries,size_t *count){
+static int refresh_priority_denies(nf_cidr **entries,size_t *count,nf_cidr *probe_target){
     if(!entries||!count||(*count&&!*entries))return -1;
+    if(probe_target)memset(probe_target,0,sizeof(*probe_target));
     nf_cidr fresh[sizeof(nf_priority_deny_names)/sizeof(nf_priority_deny_names[0])*
                   NF_DYNAMIC_IP_PER_DOMAIN_MAX*2u];
     size_t fresh_count=0,resolved_names=0;
@@ -423,6 +442,8 @@ static int refresh_priority_denies(nf_cidr **entries,size_t *count){
                 c.prefix_length=family==NF_RULE_AF_IPV4?32u:family==NF_RULE_AF_IPV6?128u:0u;
                 if(!c.prefix_length)continue;
                 memcpy(c.address,r.addresses[i],family==NF_RULE_AF_IPV4?4u:16u);
+                if(probe_target&&!probe_target->prefix_length&&family==NF_RULE_AF_IPV4)
+                    *probe_target=c;
                 int covered=0;
                 for(size_t j=0;j<*count&&!covered;++j)covered=priority_cidr_contains(&(*entries)[j],&c);
                 for(size_t j=0;j<fresh_count&&!covered;++j)covered=priority_cidr_contains(&fresh[j],&c);
@@ -543,6 +564,7 @@ static int run_packet_runtime(
     }
 
     uint64_t startup_wall=(uint64_t)time(NULL),startup_mono=monotonic_ms();
+    nf_cidr qualification_probe_target={0};
     size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
     int custom_saved=1;
     if(custom_count){
@@ -572,7 +594,7 @@ static int run_packet_runtime(
                 &prepared,&prepared_count,&prepared_action)==0){
             if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
                prepared_action==NF_ACTION_DENY&&
-               refresh_priority_denies(&prepared,&prepared_count)!=0)
+               refresh_priority_denies(&prepared,&prepared_count,&qualification_probe_target)!=0)
                 puts("[nanofirewall] priority-startup-refresh=FAILED; static verified deny table retained");
             if(nf_packet_runtime_adopt_prepared_table(
                     &runtime,&prepared,prepared_count,prepared_action)!=0){
@@ -582,6 +604,15 @@ static int run_packet_runtime(
         }else{
             puts("[nanofirewall] active-table=unavailable-or-custom-unsaved; compact in-memory fallback");
         }
+    }
+    if(policy->runtime.debug&&qualification_probe_target.family==NF_RULE_AF_IPV4&&
+       qualification_probe_target.prefix_length==32u){
+        int shadow_rc=nf_ipfw_backend_ps5_set_qualification_shadow(&backend,&qualification_probe_target);
+        char target_text[INET_ADDRSTRLEN]={0};
+        if(!inet_ntop(AF_INET,qualification_probe_target.address,target_text,sizeof(target_text)))
+            strcpy(target_text,"?");
+        nf_log_printf("[nanofirewall] qualification-shadow-request target=%s result=%s\n",
+                      target_text,shadow_rc==0?"READY":"REFUSED");
     }
     uint64_t next_official_prepare=monotonic_ms()+30000u;
     uint64_t next_status=0;
@@ -633,6 +664,11 @@ static int run_packet_runtime(
                 if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&backend.table.action==NF_ACTION_DENY){
                     nf_target_probe_ip target={0};
                     (void)diagnostic_target_coverage(&backend,&target);
+                    if(backend.qualification_shadow_installed){
+                        target.family=backend.qualification_shadow_target.family;
+                        memcpy(target.address,backend.qualification_shadow_target.address,4);
+                        if(!inet_ntop(AF_INET,target.address,target.text,sizeof(target.text)))strcpy(target.text,"?");
+                    }
                     diagnostic_outbound_probe(&backend,&target);
                 }
                 next_sample=monotonic_ms()+counter_interval_ms;
