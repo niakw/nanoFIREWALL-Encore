@@ -194,7 +194,7 @@ static int tx_snapshot(void *opaque, nf_ipfw_tx_snapshot *snapshot) {
 static int execute_range_request(nf_ipfw_backend_ps5 *backend,
                                  uint8_t *request,
                                  size_t request_size) {
-    if (!backend || backend->live || backend->fd < 0 || !request || !request_size)
+    if (!backend || backend->fd < 0 || !request || !request_size)
         return -1;
     size_t length = request_size;
     unsigned opcode=((ip_fw3_opheader *)request)->opcode;
@@ -208,6 +208,11 @@ static int tx_set_state(void *opaque,
                         uint32_t disable_mask,
                         uint32_t enable_mask) {
     nf_ipfw_backend_ps5 *backend = opaque;
+    const uint32_t managed=((uint32_t)1u<<NF_IPFW_STAGING_SET)|
+                           ((uint32_t)1u<<NF_IPFW_ACTIVE_SET);
+    if(!backend||((disable_mask|enable_mask)&~managed)||
+       (disable_mask&enable_mask))
+        return -1;
     uint8_t request[sizeof(ipfw_range_header)];
     size_t request_size = 0;
     if (nf_ipfw_build_set_enable_request_ps5(
@@ -252,7 +257,7 @@ static int table_namespace_ok(nf_ipfw_backend_ps5 *b){
     return 0;
 }
 static int table_set(nf_ipfw_backend_ps5 *b,void *buf,size_t n){
-    if(!b||b->live||b->fd<0||!table_namespace_ok(b)||n>UINT32_MAX)return -1;
+    if(!b||b->fd<0||!table_namespace_ok(b)||n>UINT32_MAX)return -1;
     unsigned op=((ip_fw3_opheader *)buf)->opcode;
     nf_log_printf("[nanofirewall] table-set begin opcode=%u bytes=%zu\n",op,n);
     errno=0;int rc=setsockopt(b->fd,IPPROTO_IP,IP_FW3,buf,(socklen_t)n);
@@ -325,7 +330,7 @@ static int table_lookup_selftest(nf_ipfw_backend_ps5 *b) {
 }
 static int table_load(nf_ipfw_backend_ps5 *b){
     if(!b){nf_log_puts("[nanofirewall] table-load=FAILED reason=null-backend");return -1;}
-    if(b->live||b->table_owned||!b->table.count){
+    if(b->table_owned||!b->table.count){
         nf_log_printf("[nanofirewall] table-load=FAILED reason=precondition live=%u owned=%u entries=%zu\n",
                       b->live,b->table_owned,b->table.count);
         return -1;
@@ -334,13 +339,28 @@ static int table_load(nf_ipfw_backend_ps5 *b){
         nf_log_puts("[nanofirewall] table-load=FAILED reason=namespace");
         return -1;
     }
-    /* Reject unsupported hooks/baseline before the first table mutation. */
-    for(unsigned j=0;j<2;++j)if(b->enable_present[j]){
-        int value=-1;
-        if(read_enable(j,&value)||value!=0){
-            nf_log_printf("[nanofirewall] table-load=FAILED reason=hook-enabled index=%u value=%d errno=%d\n",j,value,errno);
-            return -1;
-        }
+    /*
+     * Early-hook contract: hooks may already be globally enabled, but startup
+     * writes are confined to an empty disabled staging set. The active set
+     * remains enabled and empty until the final atomic swap.
+     */
+    dump_owner guard;
+    if(get_dump(b,&guard,0)!=0){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=staging-guard-dump");
+        return -1;
+    }
+    const uint32_t staging_bit=(uint32_t)1u<<NF_IPFW_STAGING_SET;
+    const uint32_t active_bit=(uint32_t)1u<<NF_IPFW_ACTIVE_SET;
+    int staging_safe=
+        nf_ipfw_dump_count_set(&guard.dump,NF_IPFW_STAGING_SET)==0 &&
+        nf_ipfw_dump_count_set(&guard.dump,NF_IPFW_ACTIVE_SET)==0 &&
+        (guard.dump.enabled_set_mask&staging_bit)==0 &&
+        (guard.dump.enabled_set_mask&active_bit)!=0 &&
+        (!b->live||global_enabled(b));
+    dump_owner_free(&guard);
+    if(!staging_safe){
+        nf_log_puts("[nanofirewall] table-load=FAILED reason=staging-not-isolated");
+        return -1;
     }
     _Alignas(8) uint8_t control[sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)];
     size_t n=0;
@@ -478,8 +498,13 @@ static int tx_add_plan(void *opaque,
     nf_ipfw_backend_ps5 *backend = opaque;
     if (!backend || !plan || plan->count == 0)
         return -1;
-    /* Native writes are permitted only before activation or after deactivation. */
-    if(backend->live||set!=NF_IPFW_STAGING_SET)return -1;
+    /* Startup writes are allowed only into the disabled staging set. */
+    if(set!=NF_IPFW_STAGING_SET)return -1;
+    nf_ipfw_tx_snapshot staging_guard;
+    if(tx_snapshot(backend,&staging_guard)!=0||
+       staging_guard.staging_rule_count!=0||
+       (staging_guard.enabled_mask&((uint32_t)1u<<NF_IPFW_STAGING_SET))!=0)
+        return -1;
     /* The generated suffix must be represented by a table; no per-IP fallback. */
     nf_action action=plan->table_count?plan->table_action:NF_ACTION_DENY;
     if(!plan->table_count)for(size_t i=0;i<plan->count;++i)
@@ -538,6 +563,10 @@ static int tx_swap_sets(void *opaque,
                         uint8_t first_set,
                         uint8_t second_set) {
     nf_ipfw_backend_ps5 *backend = opaque;
+    if(!backend||
+       first_set!=NF_IPFW_STAGING_SET||
+       second_set!=NF_IPFW_ACTIVE_SET)
+        return -1;
     uint8_t request[sizeof(ipfw_range_header)];
     size_t request_size = 0;
     if (nf_ipfw_build_set_swap_request_ps5(
@@ -556,6 +585,8 @@ static int tx_swap_sets(void *opaque,
 
 static int tx_delete_set(void *opaque, uint8_t set) {
     nf_ipfw_backend_ps5 *backend = opaque;
+    if(!backend||(set!=NF_IPFW_ACTIVE_SET&&set!=NF_IPFW_STAGING_SET))
+        return -1;
     uint8_t request[sizeof(ipfw_range_header)];
     size_t request_size = 0;
     if (nf_ipfw_build_delete_set_request_ps5(
@@ -748,7 +779,7 @@ void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend) {
 }
 
 int nf_ipfw_backend_ps5_set_qualification_shadows(nf_ipfw_backend_ps5 *b,const nf_cidr *targets,size_t count){
-    if(!b||!targets||!count||count>NF_IPFW_QUAL_SHADOW_MAX||b->live||b->fd<0||
+    if(!b||!targets||!count||count>NF_IPFW_QUAL_SHADOW_MAX||b->fd<0||
        b->qualification.evidence_id!=0)return -1;
     for(size_t i=0;i<count;++i){
         unsigned bits=targets[i].family==NF_RULE_AF_IPV4?32u:targets[i].family==NF_RULE_AF_IPV6?128u:0u;
