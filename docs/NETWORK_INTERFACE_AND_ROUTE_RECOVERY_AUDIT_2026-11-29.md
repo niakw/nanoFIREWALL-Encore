@@ -64,6 +64,16 @@ The active IPFW policy is frozen after initial activation. A topology change is 
 | P2 | No native interface-specific parameter for IPv4 restore | Require independent post-set route-owner verification |
 | P2 | Security alert dashboards (CodeQL / Dependabot) not independently inspected by this audit | Do not claim zero alerts |
 
+## Shutdown-specific code audit — manual beta
+
+The `no_internet` native guard does not use a firmware shutdown hook or rely on background rescue after process death. Its explicit stop path first drains the update worker, then attempts native IPv4/IPv6 route restoration while managed IPFW rules are still enabled. It verifies each restored gateway and route owner, checks the current interface name and the native IPv6 interface ID, and then restores IPFW.
+
+If preflight fails before any route deletion, it logs `no_internet=NOT_ACTIVE` and may restore the original IPFW state; **Internet can still be reachable**, so this is an **admission failure**, not a secure WAN-deny state. If deletion/reconciliation/restoration is ambiguous, it reports a compromised state and preserves IPFW control wherever possible. `nf_route_containment_ps5_close()` now **refuses `sceNetTerm` and does not zero the in-process tokens** while `removed4`, `removed6` or `compromised` is set. This prevents an explicit unsafe teardown but does **not** guarantee hooks survive OS process death. Reboot or external network reset may be required.
+
+The full no-Internet failure/resume/shutdown matrix is not proved on physical hardware; CI tests verify structure and portable decision cases, not the native kernel's actual failure injection behavior.
+
+The user-requested distribution is a labeled **manual beta prerelease only**. Production/nanoSuite/autoload qualification still requires the hardware gates described in [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md).
+
 ## Release boundary
 
 Only `main` is used. No additional branch, merge, production release or autoload. The user does not plan to run console tests for `block_internet_except`; no release qualification is inferred for that mode.
