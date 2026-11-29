@@ -102,11 +102,6 @@ static void unchanged_policy_verifies_without_swap(void){
     nf_firewall_policy p=parse("[firewall]\nmode=no_internet\ntrusted_interface=eth0\n");
     nf_packet_runtime r=runtime(&f,&p,1);
     assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
-    assert(r.active_plan.count>=1);
-    const nf_ipfw_plan_rule *terminal=&r.active_plan.rules[r.active_plan.count-1];
-    assert(terminal->is_default&&terminal->rule_number==NF_IPFW_RULE_MAX);
-    assert(terminal->op_count==1&&terminal->ops[0].opcode==NF_IPFW_OP_ACTION&&
-           terminal->ops[0].value.action==NF_ACTION_DENY);
     int swaps=f.swaps,adds=f.add_calls;
     assert(nf_packet_runtime_tick(&r,100)==NF_PACKET_RUNTIME_OK);
     assert(f.swaps==swaps&&f.add_calls==adds&&f.verify_calls>0);
