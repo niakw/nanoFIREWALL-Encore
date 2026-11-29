@@ -19,6 +19,12 @@ Stubs are link-time symbol declarations, NOT a typed SDK API or proof of access.
 Next hardware boundary: validate the read-only diagnostic on firmware 13.60, including symbol visibility, interface identity mapping and PF_ROUTE inventory. Live native mutations remain disabled. No hard-coded kernel offsets.
 
 
+## Manual 13.60 native guard update — 2026-11-29
+
+The original guarded Sony adapter and qualification tables below retain their historical meaning; **production profile enabling flags remain zero**. A separately controlled manual `no_internet` resident candidate now dynamically resolves native Get/Del/Set default-route functions after read-only PF_ROUTE/FIB and interface admission. The observed `net.fibs` name is ENOENT; independent 7-field FIB0/FIB1/invalid-selector probes are used instead of treating ENOENT as one FIB. Get/Del/Set raw return values are diagnostic, with live route snapshots used to verify effects. A restored route requires matching gateway and owner, and IPv6 must still resolve the original native interface ID. Compromised state refuses `sceNetTerm` in the explicit close path.
+
+This **does not** qualify native packet effects, forced termination, reboot persistence or Wi-Fi/Ethernet physical switchover. It is described in [network recovery audit](NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md).
+
 ## Typed ABI evidence update — 2026-11-27
 
 A second independent public source was reviewed: [AnyPS5 libSceNet Net.hpp](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/core/libs/prx/libSceNet/include/Net.hpp) and its [libSceNet reverse-engineering debt notes](https://github.com/boykopovar/AnyPS5/blob/fdf873a7d2a6603333d846c1d84b34a4281a9e4b/docs/dev/debt/libSceNet.md). This is stronger evidence than untyped SDK stubs, but it is still reverse-engineered public evidence rather than a firmware-13.60 hardware contract.
