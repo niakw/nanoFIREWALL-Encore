@@ -102,6 +102,15 @@ static void unchanged_policy_verifies_without_swap(void){
     nf_firewall_policy p=parse("[firewall]\nmode=no_internet\ntrusted_interface=eth0\n");
     nf_packet_runtime r=runtime(&f,&p,1);
     assert(nf_packet_runtime_start(&r,0)==NF_PACKET_RUNTIME_OK);
+    assert(r.active_plan.count>=2);
+    const nf_ipfw_plan_rule *def_in=&r.active_plan.rules[r.active_plan.count-2];
+    const nf_ipfw_plan_rule *def_out=&r.active_plan.rules[r.active_plan.count-1];
+    assert(def_in->is_default&&def_out->is_default);
+    assert(def_in->op_count==2&&def_out->op_count==2);
+    assert(def_in->ops[0].opcode==NF_IPFW_OP_DIRECTION&&def_in->ops[0].value.direction==NF_DIR_IN);
+    assert(def_out->ops[0].opcode==NF_IPFW_OP_DIRECTION&&def_out->ops[0].value.direction==NF_DIR_OUT);
+    assert(def_in->ops[1].opcode==NF_IPFW_OP_ACTION&&def_in->ops[1].value.action==NF_ACTION_DENY);
+    assert(def_out->ops[1].opcode==NF_IPFW_OP_ACTION&&def_out->ops[1].value.action==NF_ACTION_DENY);
     int swaps=f.swaps,adds=f.add_calls;
     assert(nf_packet_runtime_tick(&r,100)==NF_PACKET_RUNTIME_OK);
     assert(f.swaps==swaps&&f.add_calls==adds&&f.verify_calls>0);
