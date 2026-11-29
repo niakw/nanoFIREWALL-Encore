@@ -1,95 +1,25 @@
 # Accessibility
 
-<!-- 
-Include a brief statement describing why accessibility matters to your
-project, who should be able to use and contribute to it, and what this
-document covers, such as your accessibility commitments, contributor
-expectations, and issue-reporting process.
-
-Write for people who may read this after encountering a barrier. Use plain
-language and describe user experiences rather than relying on legal
-language, technical jargon, or standards codes.
--->
+nanoFirewall Encore is currently a **command-line/native PS5 payload and a documentation repository**. It has no project-owned graphical application or web interface. Our accessibility priorities therefore concern **clear documentation, understandable runtime logs, and bug-reporting workflows**.
 
 ## Priorities
 
-<!--
-Describe the outcomes the project prioritizes and how it works toward them.
-If you name a WCAG level as an accessibility target, make clear that it is
-an aspirational goal rather than a verified conformance claim. Only claim
-conformance after an evaluation, and identify the evaluated scope, date,
-method, and evaluator. Also describe the areas you prioritize, such as
-keyboard, screen reader, content, or language support.
--->
+- Explain policy modes and risks in plain language, alongside the exact technical names developers need.
+- Use text labels (for example `NOT_ACTIVE`, `REFUSED`, `RESTORED`) rather than color alone to describe the network state.
+- Provide architecture and shutdown sequences in readable Markdown text as well as diagrams.
+- Keep firmware/version, error stage and recovery instructions visible without requiring screenshots.
+- Avoid claiming conformance to standards we have not independently evaluated.
 
 ## Contributor expectations
 
-<!--
-Describe the accessibility guardrails that apply to contributions,
-including relevant testing, documentation, and continuous integration
-checks. Name specific tools only when the project uses them, and explain
-what evidence contributors should include with user-facing changes.
--->
+When changing a README diagram or user-facing status, include an accompanying text explanation, descriptive headings and accessible link titles. Maintain text equivalents for the architecture diagram. Avoid unexplained icon-only signals and overly verbose console output containing private network data.
 
-## Reporting accessibility issues
+## Reporting an accessibility barrier
 
-<!--
-Provide a direct, accessible way to report a barrier or request help.
-Invite useful context such as the affected task, URL, observed behavior,
-browser, operating system, and assistive technology. Make screenshots or
-recordings optional and do not require disability disclosure.
--->
-
-### Severity
-
-<!--
-If your project uses severity levels, define them and give practical
-examples based on how strongly a barrier affects a user's ability to
-complete a task. Keep labels consistent with your issue template and
-resolution targets if those processes exist. Maintainers can assign or
-confirm severity during triage; reporters do not need to.
--->
-
-### How we respond
-
-<!--
-Explain what reporters can expect after submitting an accessibility issue,
-including acknowledgement, status updates, workarounds, expected timelines,
-and opportunities to verify a fix. Use commitments your project can
-consistently uphold.
--->
-
-## Ownership and maintenance
-
-<!--
-Identify the team, role, or maintainer responsible for accessibility and
-describe their responsibilities to the project. Include the review cadence
-and how ownership transfers when responsibilities change.
--->
-
-## Supported environments
-
-<!--
-List the platforms, devices, browsers, input methods, and assistive
-technologies the project supports or has tested. Include versions where
-useful, note partial support, and avoid implying support for combinations
-that have not been evaluated.
--->
+Use a [GitHub issue](https://github.com/niakw/nanoFIREWALL-Encore/issues) for documentation or user-experience barriers. Describe which page or task is difficult, the preferred alternative format, and optionally the operating system/browser/assistive technology involved. Screenshots are optional; no disability disclosure is required. Do not post identifiable console or network data.
 
 ## Known limitations
 
-<!--
-Describe known barriers in terms of the affected user experience, such as
-"videos do not have captions," rather than standards codes. Include
-available workarounds or equivalent access and link to tracked issues. If
-no limitations are currently documented, describe what has been tested
-instead of claiming that no barriers exist.
--->
+The console's payload manager interface is not controlled by this repository, and the project cannot claim screen-reader support or native graphical accessibility on PS5. Mermaid diagrams may not be rendered by every Markdown reader, so the README also describes its architecture in plain text. The project has not undertaken a formal accessibility audit.
 
-## Feedback and improvements
-
-<!--
-Explain how users and contributors can suggest improvements to this
-statement or the project's accessibility practices. Direct active
-accessibility barriers to the reporting process above.
--->
+The documentation is maintained by repository contributors. Feedback can be filed using the issue tracker; there is no guaranteed response time.
