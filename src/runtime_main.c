@@ -389,14 +389,19 @@ static int qualification_counter_sample(nf_ipfw_backend_ps5 *backend,nf_qualific
     uint64_t sd=shadow>=state->shadow_packets?shadow-state->shadow_packets:0;
     uint64_t ld=lookup>=state->lookup_packets?lookup-state->lookup_packets:0;
     uint64_t dd=def>=state->default_packets?def-state->default_packets:0;
-    if(sd||ld||dd){
-        const char *verdict=sd?"DIRECT_DENY_OBSERVED":ld?"TABLE_DENY_OBSERVED":"DEFAULT_ALLOW_OBSERVED";
-        nf_log_printf("[nanofirewall] QUALIFICATION_TRAFFIC shadow-delta=%llu lookup-delta=%llu default-delta=%llu shadow-total=%llu lookup-total=%llu default-total=%llu verdict=%s\n",
-                      (unsigned long long)sd,(unsigned long long)ld,(unsigned long long)dd,
-                      (unsigned long long)shadow,(unsigned long long)lookup,(unsigned long long)def,verdict);
-        nf_reject_log_printf("QUALIFICATION_TRAFFIC shadow_delta=%llu lookup_delta=%llu default_delta=%llu verdict=%s",
-                             (unsigned long long)sd,(unsigned long long)ld,(unsigned long long)dd,verdict);
-    }
+    /*
+     * Report negative observations as well: with an allow-by-default
+     * policy, a silent counter journal could mask that NO packet has
+     * reached any owned IPFW rule. Counter silence alone does not prove
+     * the destination was requested or that the platform bypassed IPFW.
+     */
+    const char *verdict=sd?"DIRECT_DENY_OBSERVED":ld?"TABLE_DENY_OBSERVED":
+                        dd?"DEFAULT_ALLOW_OBSERVED":"NO_RULE_TRAFFIC_OBSERVED";
+    nf_log_printf("[nanofirewall] QUALIFICATION_TRAFFIC shadow-delta=%llu lookup-delta=%llu default-delta=%llu shadow-total=%llu lookup-total=%llu default-total=%llu verdict=%s page-request=NOT_OBSERVED global-hook-coverage=NOT_PROVEN\n",
+                  (unsigned long long)sd,(unsigned long long)ld,(unsigned long long)dd,
+                  (unsigned long long)shadow,(unsigned long long)lookup,(unsigned long long)def,verdict);
+    nf_reject_log_printf("QUALIFICATION_TRAFFIC shadow_delta=%llu lookup_delta=%llu default_delta=%llu verdict=%s page_request=NOT_OBSERVED global_hook_coverage=NOT_PROVEN",
+                         (unsigned long long)sd,(unsigned long long)ld,(unsigned long long)dd,verdict);
     state->shadow_packets=shadow;state->lookup_packets=lookup;state->default_packets=def;
     return 0;
 }
