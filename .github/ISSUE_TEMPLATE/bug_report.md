@@ -1,38 +1,35 @@
 ---
 name: Bug report
-about: Create a report to help us improve
-title: ''
+about: Report a reproducible nanoFirewall crash, networking or recovery defect
+title: "[Bug] "
 labels: ''
 assignees: ''
-
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## Environment
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+- PS5 firmware (e.g. 13.60):
+- ELF build SHA:
+- Selected `mode=`:
+- Launch method: manual / other
+- Relevant interface: Ethernet / Wi-Fi / unknown
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## Expected versus observed
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+Describe what you expected and what occurred. Include whether Internet connectivity, LAN access or the console's shutdown/power-on sequence was affected. A website that does not load is not by itself proof of a packet-level DENY.
 
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Browser [e.g. chrome, safari]
- - Version [e.g. 22]
+## Reproduction
 
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Browser [e.g. stock browser, safari]
- - Version [e.g. 22]
+1. Preparation (redact private details):
+2. Launch and mode:
+3. Action or network change:
+4. Stop / shutdown / recovery:
+5. Observed result:
 
-**Additional context**
-Add any other context about the problem here.
+## Sanitized diagnostics
+
+If available, include pertinent `nanofirewall.log`, `network-rejected.log`, `status.bin` decoded status and the first failing stage. **Do not upload private IPs, passwords, Wi-Fi names, IDs, tokens or personal account information.**
+
+## Recovery outcome
+
+Did an explicit stop restore the default routes? Was reboot/network reset required? Was `no_internet=NOT_ACTIVE` logged? If the console crashed, do not assume native hooks survived the process.
