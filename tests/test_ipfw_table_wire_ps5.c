@@ -65,21 +65,19 @@ int main(void){
     ipfw_obj_ctlv *r=(void *)(name+1);
     struct ip_fw_rule *rule=(void *)(r+1);
     assert(op->opcode==IP_FW_XADD&&c->head.type==IPFW_TLV_TBLNAME_LIST);
-    assert(r->count==1&&rule->cmd_len==3&&rule->act_ofs==2);
-    assert(rule->cmd[1].opcode==O_IP_DST_LOOKUP&&rule->cmd[1].arg1==name->idx);
-    assert(rule->cmd[2].opcode==O_DENY);
-    assert(rule->cmd[0].opcode==O_IP_DST_ME&&rule->cmd[0].len==(1|F_NOT));
+    assert(r->count==1&&rule->cmd_len==2&&rule->act_ofs==1);
+    assert(rule->cmd[0].opcode==O_IP_DST_LOOKUP&&rule->cmd[0].arg1==name->idx);
+    assert(rule->cmd[1].opcode==O_DENY);
     assert(!nf_ipfw_table_lookup_direction_wire_log(29,51000,NF_ACTION_DENY,NF_DIR_OUT,64,buf,sizeof(buf),&n));
-    assert(rule->act_ofs==2&&rule->cmd_len==3+F_INSN_SIZE(ipfw_insn_log));
-    ipfw_insn_log *lg=(void *)(rule->cmd+2);
+    assert(rule->act_ofs==1&&rule->cmd_len==2+F_INSN_SIZE(ipfw_insn_log));
+    ipfw_insn_log *lg=(void *)(rule->cmd+1);
     assert(lg->o.opcode==O_LOG&&lg->max_log==64&&lg->log_left==64);
     assert(rule->cmd[rule->cmd_len-1].opcode==O_DENY);
     for(unsigned a=NF_ACTION_ALLOW;a<=NF_ACTION_DENY;++a){
         assert(!nf_ipfw_table_lookup_direction_wire(29,51001,(nf_action)a,NF_DIR_IN,buf,sizeof(buf),&n));
-        assert(rule->cmd_len==3&&rule->act_ofs==2);
-        assert(rule->cmd[0].opcode==O_IP_SRC_ME&&rule->cmd[0].len==(1|F_NOT));
-        assert(rule->cmd[1].opcode==O_IP_SRC_LOOKUP&&rule->cmd[1].arg1==name->idx);
-        assert(rule->cmd[2].opcode==(a==NF_ACTION_DENY?O_DENY:O_ACCEPT));
+        assert(rule->cmd_len==2&&rule->act_ofs==1);
+        assert(rule->cmd[0].opcode==O_IP_SRC_LOOKUP&&rule->cmd[0].arg1==name->idx);
+        assert(rule->cmd[1].opcode==(a==NF_ACTION_DENY?O_DENY:O_ACCEPT));
     }
     assert(nf_ipfw_table_lookup_direction_wire(29,51001,NF_ACTION_DENY,(nf_direction)0,buf,sizeof(buf),&n)!=0);
     const size_t big_count=NF_RULE_MAX_ENTRIES+1u;
