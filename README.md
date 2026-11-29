@@ -23,6 +23,10 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 > **Current release boundary:** firmware **13.60**, **manually launched preview**, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in both `no_internet` and `allow_internet_except` modes. The latter result was **not independently attributed to a specific IPFW DENY counter**. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. **No autoload is installed or authorized by the package.**
 
+## First manual beta · v0.1.0-13.60-beta.1
+
+The initial **PS5 13.60 manual preview** packages `no_internet` and `allow_internet_except` separately. They share one native ELF, with an explicit INI-selected mode. Read the [release notes](docs/releases/v0.1.0-13.60-beta.1.md) for verified behavior, recovery limitations and SHA-256 artifacts. **This is a prerelease, not a production or autoload certificate.**
+
 ## What it offers
 
 | Feature | What it does |
@@ -32,7 +36,7 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 | **Selective allowlist** | Compiles explicit allowed destinations with a default-deny packet policy; **not tested on a real console** |
 | **Advanced rules** | Ordered IP/CIDR, direction, TCP/UDP/ICMP, port and optional interface matching |
 | **Network awareness** | Inventories Ethernet, Wi-Fi and loopback interfaces; IPv4/IPv6 addresses and `PF_ROUTE` entries before activation |
-| **Basculement réseau** | On `no_internet`, rechecks a recreated default gateway even if its owning interface changes |
+| **Network switching** | On `no_internet`, rechecks a recreated default gateway even if its owning interface changes |
 | **Lifecycle and diagnostics** | Resident state, bounded logs, IPFW counter evidence, explicit shutdown/recovery checks and boot-bound `status.bin` |
 | **Prepared IP intelligence** | Off-console domain-to-IP evidence, bounded custom exact-name startup resolution and source-bound NFA1/NFT1 snapshots |
 
