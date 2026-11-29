@@ -186,7 +186,8 @@ static int verify4_restored(nf_route_containment_ps5 *c){
     nf_route_default_state st;uint32_t value=0xa5a5a5a5u;
     if(!c||!c->get4)return 0;
     int raw=c->get4(&value);
-    int ok=value==c->gateway4&&read_default_state(AF_INET,&st)==0&&st.defaults==1;
+    int ok=value==c->gateway4&&read_default_state(AF_INET,&st)==0&&st.defaults==1&&
+           st.route_ifindex==c->route_ifindex4;
     nf_log_printf("[nanofirewall] route-containment restore-check family=IPv4 raw=0x%08x result=%s\n",
                   (unsigned)raw,ok?"OK":"FAILED");
     return ok;
@@ -196,7 +197,8 @@ static int verify6_restored(nf_route_containment_ps5 *c){
     nf_route_default_state st;uint8_t value[16];memset(value,0xa5,sizeof(value));
     if(!c||!c->get6)return 0;
     int raw=c->get6(value);
-    int ok=!memcmp(value,c->gateway6,16)&&read_default_state(AF_INET6,&st)==0&&st.defaults==1;
+    int ok=!memcmp(value,c->gateway6,16)&&read_default_state(AF_INET6,&st)==0&&st.defaults==1&&
+           st.route_ifindex==c->route_ifindex6;
     nf_secure_zero(value,sizeof(value));
     nf_log_printf("[nanofirewall] route-containment restore-check family=IPv6 raw=0x%08x result=%s\n",
                   (unsigned)raw,ok?"OK":"FAILED");
@@ -233,7 +235,13 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
                       !!c->get6,!!c->del6,!!c->set6,!!c->name_to_index);
         dlclose(c->module);memset(c,0,sizeof(*c));return -1;
     }
-    int init_raw=c->net_init();c->net_initialized=1;
+    int init_raw=c->net_init();
+    if(init_raw<0){
+        nf_log_printf("[nanofirewall] route-containment open=FAILED stage=sceNetInit raw=0x%08x; refusing getters or route mutations\n",
+                      (unsigned)init_raw);
+        dlclose(c->module);memset(c,0,sizeof(*c));return -1;
+    }
+    c->net_initialized=1;
     nf_route_default_state v4={0},v6={0};
     if(read_default_state(AF_INET,&v4)!=0||read_default_state(AF_INET6,&v6)!=0||
        v4.defaults>1||v6.defaults>1){
