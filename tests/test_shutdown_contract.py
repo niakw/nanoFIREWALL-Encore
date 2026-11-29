@@ -24,6 +24,24 @@ class ShutdownContract(unittest.TestCase):
         self.assertNotIn("pthread_cancel",s)
         self.assertIn("NF_STOP_WORKER_WAIT_MS 500u",s)
 
+    def test_no_internet_activation_failure_and_shutdown_are_explicit(self):
+        runtime=(ROOT/"src/runtime_main.c").read_text()
+        route=(ROOT/"src/route_containment_ps5.c").read_text()
+        self.assertIn("no_internet=NOT_ACTIVE reason=NO_VERIFIED_ROUTE_GUARD",runtime)
+        self.assertIn("no_internet=NOT_ACTIVE reason=NO_VERIFIED_ROUTE_CONTAINMENT",runtime)
+        self.assertIn("WAN BLOCKING NOT GUARANTEED",runtime)
+        self.assertIn("shutdown=COMPROMISED recovery=NOT_PROVEN",runtime)
+        shutdown=runtime.split("shutdown: update worker drained",1)[1]
+        self.assertLess(shutdown.index("if(route_guard_open&&route_guard.compromised)"),
+                        shutdown.index("if(route_guard_active){"))
+        self.assertLess(shutdown.index("nf_route_containment_ps5_restore(&route_guard)"),
+                        shutdown.index("nf_ipfw_backend_ps5_deactivate(&backend)"))
+        close=route.split("int nf_route_containment_ps5_close(",1)[1]
+        self.assertLess(close.index("if(residual){"),close.index("c->net_term()"))
+        self.assertLess(close.index("if(residual){"),close.index("dlclose(c->module)"))
+        self.assertIn("native-term=SKIPPED recovery=REBOOT_OR_NETWORK_RESET",close)
+        self.assertIn("return -1;",close.split("if(residual){",1)[1].split("int term_raw",1)[0])
+
     def test_startup_dns_is_bounded_and_not_a_resident_worker(self):
         mk=(ROOT/"Makefile").read_text().split("RUNTIME_SOURCES :=",1)[1].split("\n\n",1)[0]
         self.assertIn("local_dns_fallback_ps5.c",mk)
