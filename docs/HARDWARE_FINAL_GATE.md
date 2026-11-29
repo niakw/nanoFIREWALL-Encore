@@ -4,15 +4,18 @@ This is the remaining boundary after the offline/software gates. **Do not skip s
 
 ## Native packet-effect discriminator — 2026-11-29
 
-The manual debug candidate now performs at most one IPv4 and one IPv6 UDP
+The manual debug candidate performs at most one IPv4 and one IPv6 UDP
 self-probe after activation, each aimed at an already-owned exact DENY shadow
-target. It snapshots that exact rule counter before and after the send. A
-counter increment proves packet effect only for nanoFirewall's own network
-context; no increment means the active hook/rule path failed even for the
-resident itself. The diagnostic also records `security.jail.jailed` and
-best-effort FIB sysctls when present. Probe counters are immediately rebased so
-subsequent user traffic evidence is not polluted. This is diagnostic-only and
-does not qualify browser/system-wide interception.
+target. For each packet it snapshots three ordered counters: the exact shadow
+DENY, the outbound table DENY and the outbound default ALLOW. This classifies
+the packet as `SHADOW_DENY`, `TABLE_DENY`, `DEFAULT_ALLOW` or
+`NO_OWNED_RULE`. A default-allow increment proves the packet traversed the
+owned chain but both address-based deny mechanisms missed it; no owned-rule
+increment instead points to output-hook/context bypass. The diagnostic also
+records `security.jail.jailed` and best-effort FIB sysctls when present.
+Probe counters are immediately rebased so later user-traffic evidence is not
+polluted. This is diagnostic-only and does not qualify browser/system-wide
+interception.
 
 ## Regression evidence update — 2026-11-29, later console sessions
 

@@ -103,7 +103,11 @@ static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index
        target->prefix_length!=(target->family==NF_RULE_AF_IPV4?32u:128u))return -1;
     uint16_t rule=backend->qualification_shadow_rules[index];
     uint64_t before=0,before_bytes=0,after=0,after_bytes=0;
-    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&before,&before_bytes)!=0)return -1;
+    uint64_t table_before=0,table_before_bytes=0,table_after=0,table_after_bytes=0;
+    uint64_t allow_before=0,allow_before_bytes=0,allow_after=0,allow_after_bytes=0;
+    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&before,&before_bytes)!=0||
+       nf_ipfw_backend_ps5_rule_counter(backend,backend->table.lookup_number,&table_before,&table_before_bytes)!=0||
+       nf_ipfw_backend_ps5_rule_counter(backend,NF_IPFW_RULE_MAX,&allow_before,&allow_before_bytes)!=0)return -1;
 
     int af=target->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6;
     int fd=socket(af,SOCK_DGRAM,IPPROTO_UDP);
@@ -124,13 +128,24 @@ static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index
                             (const struct sockaddr *)&dst,sizeof(dst));send_errno=errno;
     }
     close(fd);
-    usleep(20000);
-    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&after,&after_bytes)!=0)return -1;
-    nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE family=%s target=%s rule=%u send-rc=%lld send-errno=%d before=%llu after=%llu verdict=%s\n",
+    usleep(50000);
+    if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&after,&after_bytes)!=0||
+       nf_ipfw_backend_ps5_rule_counter(backend,backend->table.lookup_number,&table_after,&table_after_bytes)!=0||
+       nf_ipfw_backend_ps5_rule_counter(backend,NF_IPFW_RULE_MAX,&allow_after,&allow_after_bytes)!=0)return -1;
+    const char *path=after>before?"SHADOW_DENY":
+                     table_after>table_before?"TABLE_DENY":
+                     allow_after>allow_before?"DEFAULT_ALLOW":
+                     "NO_OWNED_RULE";
+    nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE family=%s target=%s rule=%u send-rc=%lld send-errno=%d shadow=%llu->%llu table-out=%llu->%llu allow-out=%llu->%llu path=%s verdict=%s\n",
                   af==AF_INET?"IPv4":"IPv6",ip,(unsigned)rule,(long long)sent,send_errno,
                   (unsigned long long)before,(unsigned long long)after,
-                  after>before?"DENY_COUNTER_INCREMENTED":"NO_DENY_COUNTER_INCREMENT");
-    return after>before?0:1;
+                  (unsigned long long)table_before,(unsigned long long)table_after,
+                  (unsigned long long)allow_before,(unsigned long long)allow_after,path,
+                  (after>before||table_after>table_before)?"DENY_EFFECT_OBSERVED":
+                  allow_after>allow_before?"ADDRESS_DENY_MISSED":
+                  "PACKET_BYPASSED_OWNED_CHAIN");
+    if(after>before||table_after>table_before)return 0;
+    return allow_after>allow_before?2:1;
 }
 
 static void qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
@@ -142,10 +157,11 @@ static void qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
         else if(f==NF_RULE_AF_IPV6&&!tried6){tried6=1;ok6=qualification_selfprobe_one(backend,i);}
     }
     nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE_SUMMARY ipv4=%s ipv6=%s interpretation=%s\n",
-                  !tried4?"NO_TARGET":ok4==0?"BLOCKED_BY_OWNED_DENY":ok4>0?"NOT_BLOCKED_BY_OWNED_DENY":"ERROR",
-                  !tried6?"NO_TARGET":ok6==0?"BLOCKED_BY_OWNED_DENY":ok6>0?"NOT_BLOCKED_BY_OWNED_DENY":"ERROR",
-                  (ok4==0||ok6==0)?"IPFW_PACKET_EFFECT_OBSERVED_IN_NANOFIREWALL_CONTEXT":
-                  "IPFW_PACKET_EFFECT_NOT_OBSERVED_IN_NANOFIREWALL_CONTEXT");
+                  !tried4?"NO_TARGET":ok4==0?"BLOCKED_BY_OWNED_DENY":ok4==2?"FELL_THROUGH_TO_ALLOW":ok4>0?"BYPASSED_OWNED_CHAIN":"ERROR",
+                  !tried6?"NO_TARGET":ok6==0?"BLOCKED_BY_OWNED_DENY":ok6==2?"FELL_THROUGH_TO_ALLOW":ok6>0?"BYPASSED_OWNED_CHAIN":"ERROR",
+                  (ok4==0||ok6==0)?"IPFW_DENY_EFFECT_OBSERVED":
+                  (ok4==2||ok6==2)?"IPFW_CHAIN_SEEN_BUT_ADDRESS_DENY_MISSED":
+                  "IPFW_OWNED_CHAIN_NOT_OBSERVED");
 }
 
 static int collect_route_wrapper(void *opaque,

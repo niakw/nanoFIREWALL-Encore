@@ -26,6 +26,10 @@ class CoverageTests(unittest.TestCase):
         self.assertIn("qualification_selfprobe(&backend);", source)
         self.assertIn("Rebase qualification deltas after the deliberate two-packet probe", source)
         self.assertEqual(source.count("sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT"),2)
+        self.assertIn('path=%s verdict=%s', source)
+        self.assertIn('"DEFAULT_ALLOW"', source)
+        self.assertIn('"TABLE_DENY"', source)
+        self.assertIn('"NO_OWNED_RULE"', source)
 
     def test_runtime_cidr_ceiling_is_shared_with_native_table(self):
         self.assertEqual(runtime_cidr_ceiling(),8192)
