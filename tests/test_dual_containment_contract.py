@@ -17,6 +17,12 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn('sysctlbyname("net.fibs"',route)
         self.assertIn("NET_RT_DUMP",route)
         self.assertIn("effect=DEFAULT_REMOVED",route)
+        self.assertIn("case NF_ROUTE_GATEWAY_SPECIFIC:++found.gateway_specific;",route)
+        self.assertIn("case NF_ROUTE_OTHER:++found.other;",route)
+        self.assertIn("route-inventory phase=before family=IPv4",route)
+        self.assertIn("route-inventory phase=after family=IPv6",route)
+        self.assertIn("WAN_ISOLATION_NOT_PROVEN",route)
+        self.assertIn("no claim of all-egress isolation",route)
         self.assertIn("restore-check family=IPv4",route)
         self.assertIn("restore-check family=IPv6",route)
 
