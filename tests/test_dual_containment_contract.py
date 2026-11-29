@@ -67,6 +67,33 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("nf_ps5_probe_snapshot_readonly(&app->snapshot)",runtime)
         self.assertIn("route-containment recovery=NOT_VERIFIED; IPFW retained",runtime)
 
+    def test_shared_startup_inventory_precedes_every_active_policy(self):
+        runtime=(ROOT/"src/runtime_main.c").read_text()
+        snapshot=(ROOT/"src/ps5_snapshot_source.c").read_text()
+        header=(ROOT/"src/ps5_snapshot_source.h").read_text()
+        main=runtime.split("int main(void) {",1)[1]
+        self.assertIn("nf_ps5_network_inventory_startup(",main)
+        self.assertLess(main.index("nf_ps5_network_inventory_startup("),
+                        main.index("run_packet_runtime(&app, &policy, &firmware)"))
+        self.assertLess(main.index("nf_ps5_network_inventory_startup("),
+                        main.index("run_observe_runtime(&app,&policy)"))
+        self.assertIn("incomplete-snapshot filter=NOT_ACTIVE no-route-mutation",main)
+        self.assertIn("if(inventory_rc!=0&&policy.runtime.mode!=NF_MODE_OBSERVE)",main)
+        self.assertIn("nf_ps5_network_inventory_poll(",runtime)
+        self.assertIn("next_topology_poll=monotonic_ms()+5000u",runtime)
+        self.assertIn("nf_ps5_network_inventory_startup",header)
+        self.assertIn("network-inventory phase=%s interfaces=%zu addresses=%zu routes=%zu",snapshot)
+        self.assertIn("network-interface phase=%s name=%s ifindex=%u",snapshot)
+        self.assertIn("gateway4=%zu gateway6=%zu",snapshot)
+        self.assertIn("trusted-lan4=%zu trusted-lan6=%zu",snapshot)
+        self.assertIn("source=PF_ROUTE+getifaddrs mutation=NONE",snapshot)
+        self.assertIn("active-ipfw-rules=FROZEN",snapshot)
+        self.assertIn("network_inventory_signature",snapshot)
+        # Pure topology enumeration does not write to the routing table.
+        inventory=snapshot.split("static uint64_t inventory_hash_bytes(",1)[1].split("int nf_ps5_verify_route_isolation(",1)[0]
+        for unsafe in ("setsockopt(", "sysctlbyname(", "sceNetConfigDel", "socket(AF_ROUTE", "socket(PF_ROUTE"):
+            self.assertNotIn(unsafe,inventory)
+
     def test_route_containment_is_firmware_agnostic_and_never_writes_pf_route_socket(self):
         route=(ROOT/"src/route_containment_ps5.c").read_text()
         header=(ROOT/"src/route_containment_ps5.h").read_text()
