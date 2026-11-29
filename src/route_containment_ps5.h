@@ -28,6 +28,10 @@ typedef struct {
     uint32_t gateway4;
     uint8_t gateway6[16];
     uint32_t native6;
+    uint32_t route_ifindex4;
+    uint32_t route_ifindex6;
+    uint8_t initial4;
+    uint8_t initial6;
     uint8_t net_initialized;
     uint8_t opened;
     uint8_t removed4;
