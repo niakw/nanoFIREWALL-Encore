@@ -521,22 +521,21 @@ static int tx_delete_set(void *opaque, uint8_t set) {
     return rc;
 }
 
-/* XGET exports object kernel indices and named TLVs. Verify both the
- * name binding and the exact three lookup instructions, never raw user idx 1. */
+/* XGET exports object kernel indices and named TLVs. Verify the name
+ * binding and direct lookup instruction, never raw user idx 1. */
 static int table_lookup_ok(const nf_ipfw_dump *d,uint8_t set,const nf_ipfw_backend_ps5 *b){
     if(!b->table_verified||!b->table_owned||b->table_rule_set!=set)return 0;
     for(unsigned i=0;i<2;++i){
         const nf_ipfw_dump_rule_view *r=nf_ipfw_dump_find(d,set,(uint16_t)(b->table.lookup_number+i));
-        size_t words=3u+(b->log_quota?F_INSN_SIZE(ipfw_insn_log):0u);
-        if(!r||r->flags||r->act_ofs!=2||r->cmd_len!=words||r->command_bytes!=words*sizeof(ipfw_insn))return 0;
-        ipfw_insn cmd[2];memcpy(cmd,r->commands,sizeof(cmd));
+        size_t words=2u+(b->log_quota?F_INSN_SIZE(ipfw_insn_log):0u);
+        if(!r||r->flags||r->act_ofs!=1||r->cmd_len!=words||r->command_bytes!=words*sizeof(ipfw_insn))return 0;
+        ipfw_insn cmd;memcpy(&cmd,r->commands,sizeof(cmd));
         ipfw_insn terminal;memcpy(&terminal,r->commands+(words-1)*sizeof(ipfw_insn),sizeof(terminal));
         if(b->log_quota){
-            ipfw_insn_log log;memcpy(&log,r->commands+2*sizeof(ipfw_insn),sizeof(log));
+            ipfw_insn_log log;memcpy(&log,r->commands+sizeof(ipfw_insn),sizeof(log));
             if(log.o.opcode!=O_LOG||log.o.len!=F_INSN_SIZE(ipfw_insn_log)||log.o.arg1||log.max_log!=b->log_quota||log.log_left>b->log_quota)return 0;
         }
-        if(cmd[0].opcode!=(i?O_IP_SRC_ME:O_IP_DST_ME)||cmd[0].len!=(1|F_NOT)||cmd[0].arg1||
-           cmd[1].opcode!=(i?O_IP_SRC_LOOKUP:O_IP_DST_LOOKUP)||cmd[1].len!=1||cmd[1].arg1!=b->table_index||
+        if(cmd.opcode!=(i?O_IP_SRC_LOOKUP:O_IP_DST_LOOKUP)||cmd.len!=1||cmd.arg1!=b->table_index||
            terminal.opcode!=(b->table.action==NF_ACTION_DENY?O_DENY:O_ACCEPT)||terminal.len!=1||terminal.arg1)return 0;
     }
     size_t off=sizeof(ipfw_cfg_lheader);
