@@ -106,3 +106,8 @@ ASN candidate evidence is annotated with the number of publisher groups observed
 ### Raw DB staging memory
 
 The C selector may temporarily hold more raw CIDR rows than survive canonical compaction. Its staging ceiling is therefore derived from the 1 MiB domain-IP database byte ceiling, not the 256 KiB user-configuration ceiling. The final installed table remains independently capped at 8,192 canonical CIDRs. This prevents a valid evidence database with many duplicate/covered rows from failing before compaction while preserving the native-table safety limit.
+
+
+### NFA1-to-NFT1 source sizing
+
+NFT1 hashes the complete NFA1 prepared source. Because NFA1 capacity is intentionally independent from the 256 KiB user-INI ceiling, NFT1 source validation accepts up to `NF_ACTIVE_BASE_MAX`. The encoded NFT1 itself remains bounded by `NF_ACTIVE_TABLE_MAX`, and the canonical destination count remains capped at 8,192 CIDRs. This removes an obsolete 256 KiB coupling without enlarging the installed packet table.

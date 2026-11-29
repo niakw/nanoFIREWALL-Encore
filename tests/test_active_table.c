@@ -1,4 +1,5 @@
 #include "../src/active_table.h"
+#include "../src/active_base.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +41,23 @@ int main(void){
         official,sizeof(official)-1,custom,sizeof(custom)-1,1,
         wall+100,data,size,&decoded,&count,&action)!=0);
     data[size-1]^=1;free(data);data=NULL;
+
+
+    /* NFA1 is generated state and may legitimately exceed the user INI cap.
+     * NFT1 only hashes this source; its own output still stays under
+     * NF_ACTIVE_TABLE_MAX. */
+    size_t large_official_size=NF_CONFIG_MAX_BYTES+1u;
+    assert(large_official_size<=NF_ACTIVE_BASE_MAX);
+    unsigned char *large_official=malloc(large_official_size);assert(large_official);
+    memset(large_official,0x5a,large_official_size);
+    assert(nf_active_table_encode(NF_MODE_ALLOW_INTERNET_EXCEPT,
+        large_official,large_official_size,NULL,0,0,
+        wall,0,entries,2,&data,&size)==0);
+    assert(nf_active_table_decode(NF_MODE_ALLOW_INTERNET_EXCEPT,
+        large_official,large_official_size,NULL,0,0,
+        wall+1,data,size,&decoded,&count,&action)==0);
+    assert(count==2&&action==NF_ACTION_DENY);
+    free(decoded);decoded=NULL;free(data);data=NULL;free(large_official);
 
     nf_cidr reversed[2]={entries[1],entries[0]};
     assert(nf_active_table_encode(NF_MODE_ALLOW_INTERNET_EXCEPT,

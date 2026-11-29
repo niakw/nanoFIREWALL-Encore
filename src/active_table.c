@@ -1,4 +1,5 @@
 #include "active_table.h"
+#include "active_base.h"
 #include "third_party/sha256/sha256.h"
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +54,7 @@ static int encode_cidr(const nf_cidr *cidr,unsigned char *k){
 }
 static int source_args(const void *official,size_t official_size,
                        const void *custom,size_t custom_size,int custom_present){
-    if(!official||!official_size||official_size>NF_CONFIG_MAX_BYTES)return 0;
+    if(!official||!official_size||official_size>NF_ACTIVE_BASE_MAX)return 0;
     if(custom_present!=0&&custom_present!=1)return 0;
     if(custom_present)return custom&&custom_size&&custom_size<=NF_CONFIG_MAX_BYTES;
     return !custom&&custom_size==0;
