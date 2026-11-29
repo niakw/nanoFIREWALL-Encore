@@ -101,7 +101,7 @@ static int fib_is_exactly_one(int diagnostic){
     return accepted;
 }
 
-static int read_default_state(int family,nf_route_default_state *state){
+static int read_default_state_ex(int family,nf_route_default_state *state,int inventory){
     if(!state)return -1;
     if(!fib_is_exactly_one(0)){
         nf_log_printf("[nanofirewall] route-snapshot=FAILED family=%d stage=fib-not-proven\n",family);
@@ -141,6 +141,17 @@ static int read_default_state(int family,nf_route_default_state *state){
     nf_family wanted=family==AF_INET?NF_AF_IPV4:NF_AF_IPV6;
     for(size_t i=0;i<count;++i){
         if(routes[i].family!=wanted)continue;
+        if(inventory){
+            char ifname[IFNAMSIZ]={0};
+            const char *device=routes[i].interface_id&&
+                if_indextoname(routes[i].interface_id,ifname)?ifname:"UNKNOWN";
+            const char *kind=routes[i].kind==NF_ROUTE_DEFAULT?"DEFAULT":
+                routes[i].kind==NF_ROUTE_GATEWAY_SPECIFIC?"GATEWAY_SPECIFIC":
+                routes[i].kind==NF_ROUTE_CONNECTED?"CONNECTED":"OTHER";
+            nf_log_printf("[nanofirewall] route-interface family=%s ifindex=%u interface=%s type=%s action=INVENTORY_ONLY\n",
+                          family==AF_INET?"IPv4":"IPv6",
+                          (unsigned)routes[i].interface_id,device,kind);
+        }
         switch(routes[i].kind){
         case NF_ROUTE_DEFAULT:
             ++found.defaults;found.route_ifindex=routes[i].interface_id;
@@ -152,6 +163,10 @@ static int read_default_state(int family,nf_route_default_state *state){
         }
     }
     free(routes);*state=found;return 0;
+}
+
+static int read_default_state(int family,nf_route_default_state *state){
+    return read_default_state_ex(family,state,0);
 }
 
 static const char *route_interface_name(uint32_t ifindex,char buffer[IFNAMSIZ]){
@@ -287,7 +302,8 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
     }
     c->net_initialized=1;
     nf_route_default_state v4={0},v6={0};
-    if(read_default_state(AF_INET,&v4)!=0||read_default_state(AF_INET6,&v6)!=0||
+    if(read_default_state_ex(AF_INET,&v4,1)!=0||
+       read_default_state_ex(AF_INET6,&v6,1)!=0||
        v4.defaults>1||v6.defaults>1){
         nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x result=ROUTE_STATE_UNSAFE\n",(unsigned)init_raw);
         (void)nf_route_containment_ps5_close(c);return -1;
@@ -375,7 +391,8 @@ int nf_route_containment_ps5_enforce(nf_route_containment_ps5 *c){
         return -1;
     }
     nf_route_default_state v4={0},v6={0};
-    if(read_default_state(AF_INET,&v4)!=0||read_default_state(AF_INET6,&v6)!=0||
+    if(read_default_state_ex(AF_INET,&v4,1)!=0||
+       read_default_state_ex(AF_INET6,&v6,1)!=0||
        v4.defaults||v6.defaults){
         if(nf_route_containment_ps5_restore(c)!=0)c->compromised=1;
         return -1;
