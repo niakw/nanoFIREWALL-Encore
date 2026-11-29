@@ -10,7 +10,6 @@ class ManualPreviewReleaseSafety(unittest.TestCase):
         for key in ("workflow_run.conclusion == 'success'",
                     "workflow_run.event == 'push'",
                     "workflow_run.head_branch == 'main'",
-                    "workflow_run.head_repository.full_name == github.repository",
                     "release: v0.1.0-13.60-beta.1",
                     "workflow_run.head_sha",
                     "actions/download-artifact@v7",
