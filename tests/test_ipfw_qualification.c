@@ -41,8 +41,7 @@ int main(void) {
     const nf_ipfw_qualification_profile *current=
         nf_ipfw_qualification_current();
     assert(!nf_ipfw_qualification_allows_runtime(current,13,60));
-    assert(nf_ipfw_allows_manual_resident(13,60));
-    assert(!nf_ipfw_allows_manual_resident(13,59));
+    assert(nf_ipfw_allows_manual_resident());
     assert(!nf_ipfw_qualification_allows_autoload(current,13,60));
 
     nf_ipfw_qualification_profile p=complete(0);
