@@ -24,14 +24,25 @@ class StartupOnly(unittest.TestCase):
         self.assertIn("next_sample=monotonic_ms()+counter_interval_ms",packet)
         self.assertIn("reject-counter-interval-ms=",packet)
         before_loop=packet.split("while (g_running)",1)[0]
+        self.assertIn("nf_ipfw_backend_ps5_activate(&backend)",before_loop)
+        self.assertLess(before_loop.index("nf_ipfw_backend_ps5_activate(&backend)"),
+                        before_loop.index("nf_packet_runtime_init("))
+        self.assertLess(before_loop.index("nf_ipfw_backend_ps5_activate(&backend)"),
+                        before_loop.index("nf_custom_startup_resolve("))
+        self.assertLess(before_loop.index("nf_ipfw_backend_ps5_activate(&backend)"),
+                        before_loop.index("nf_packet_runtime_start("))
         self.assertIn("nf_ps5_load_or_prepare_active_table(",before_loop)
         self.assertIn("nf_packet_runtime_adopt_prepared_table(",before_loop)
         self.assertNotIn("nf_ps5_load_or_prepare_active_table(",loop)
         self.assertNotIn("nf_packet_runtime_adopt_prepared_table(",loop)
-    def test_backend_blocks_live_writes(self):
+    def test_backend_confines_early_live_writes_to_staging(self):
         s=(ROOT/"src/ipfw_backend_ps5.c").read_text()
-        self.assertIn("!backend || backend->live || backend->fd < 0",s)
-        self.assertIn("if(backend->live||set!=NF_IPFW_STAGING_SET)return -1;",s)
+        self.assertNotIn("!backend || backend->live || backend->fd < 0",s)
+        self.assertIn("if(set!=NF_IPFW_STAGING_SET)return -1;",s)
+        self.assertIn("staging_guard.staging_rule_count!=0",s)
+        self.assertIn("NF_IPFW_STAGING_SET",s)
+        self.assertIn("first_set!=NF_IPFW_STAGING_SET",s)
+        self.assertIn("second_set!=NF_IPFW_ACTIVE_SET",s)
         self.assertNotIn("nf_ipfw_backend_ps5_apply_delta",s)
         t=(ROOT/"src/packet_runtime.c").read_text().split("nf_packet_runtime_result nf_packet_runtime_tick(",1)[1].split("nf_dns_observation_result nf_packet_runtime_observe_dns(",1)[0]
         self.assertNotIn("build_effective(",t)
