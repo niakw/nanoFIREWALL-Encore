@@ -20,6 +20,21 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("restore-check family=IPv4",route)
         self.assertIn("restore-check family=IPv6",route)
 
+    def test_failure_proof_and_route_rollback_contract(self):
+        route=(ROOT/"src/route_containment_ps5.c").read_text()
+        runtime=(ROOT/"src/runtime_main.c").read_text()
+        self.assertIn("stage=fib-count",route)
+        self.assertIn("stage=module-load",route)
+        self.assertIn("stage=symbols",route)
+        self.assertIn("stage=dump-size",route)
+        self.assertIn("stage=dump-read",route)
+        self.assertIn("stage=parse",route)
+        self.assertLess(route.index("c->removed4=1;"),route.index("int raw=c->del4();"))
+        self.assertLess(route.index("c->removed6=1;"),route.index("int raw=c->del6();"))
+        self.assertIn("route-identity-changed",route)
+        self.assertIn("nf_ps5_probe_snapshot_readonly(&app->snapshot)",runtime)
+        self.assertIn("route-containment recovery=NOT_VERIFIED; IPFW retained",runtime)
+
     def test_route_containment_is_firmware_agnostic_and_never_writes_pf_route_socket(self):
         route=(ROOT/"src/route_containment_ps5.c").read_text()
         header=(ROOT/"src/route_containment_ps5.h").read_text()
