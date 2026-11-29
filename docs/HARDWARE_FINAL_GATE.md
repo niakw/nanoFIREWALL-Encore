@@ -256,3 +256,27 @@ PS5 13.60 observer: thread naming success PID 114; 1719 deny selectors, 1457 loc
 
 ## User-directed manual active resident (2026-11-28)
 The user explicitly requested normal active mode without a separate arm file. Exact firmware 13.60 and outbound denylist only for this unpublished trial. The production evidence profile remains zero; no certified packet-filter status or autoload. Baseline must be single reserved default rule, both available global hooks initially disabled. Native XADD one rule per request (FreeBSD releng/11.4 add_rules rejects count != 1); stage disabled, read back complete set, swap, then activate sysctl hooks and reverify. If IPv6 enable sysctl is absent, coverage is unproven, not assumed. Clean stop restores global state before removing owned rules; if hook restoration fails retain managed rules and require reboot. No arm file used by the normal resident. Incoming default allow preserves existing inbound behavior and return traffic in denylist mode. Other unqualified modes still refused. Actual packet effects and HTTPS remain unqualified.
+
+
+## Selective PF_ROUTE fallback candidate — 2026-11-29
+
+PS5 firmware 13.60 hardware evidence at build \`38534c78\` showed that
+\`net.link.ether.ipfw\` is absent and that bounded IPv4/IPv6 outbound
+self-probes touched neither the exact DENY shadow, the table DENY, nor the
+outbound default ALLOW rule. The IPFW control plane therefore remains useful
+for readback/diagnostics but cannot currently be treated as the selective
+egress enforcement authority.
+
+The current candidate adds a bounded fallback for
+\`allow_internet_except\`: after the self-probe proves missing outbound IPFW
+effect, the already-verified deny table is installed as FIB-0
+\`RTF_REJECT|RTF_STATIC|RTF_PROTO1\` routes through \`PF_ROUTE\`. The default
+route is not changed. Only public canonical CIDRs are admitted; any exact
+pre-existing route collision fails the fallback before bulk mutation. Every
+created prefix is read back after installation. Shutdown re-reads exact prefix
+ownership and deletes only routes still carrying nanoFirewall's reject
+ownership flags. A changed or foreign exact route is never deleted
+automatically.
+
+This remains a hardware candidate until one console run proves both selective
+blocking and complete route restoration.
