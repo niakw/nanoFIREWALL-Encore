@@ -45,15 +45,61 @@ static nf_route_wire_layout native_layout(void){
     };
 }
 
-static int fib_is_exactly_one(void){
-    int fibs=0;size_t n=sizeof(fibs);
-    return sysctlbyname("net.fibs",&fibs,&n,NULL,0)==0&&
-           n==sizeof(fibs)&&fibs==1;
+/* A missing net.fibs name is common on the observed PS5 firmware. This
+ * fallback only accepts proof that the explicit PF_ROUTE FIB selector is
+ * actually enforced AND FIB 1 is invalid for both IP families.
+ * An ignored selector or permissions error is never treated as one FIB.
+ * All operations here are size-only, read-only sysctl queries. */
+static int route_dump_size(int family,int fib,size_t *bytes,int *error){
+    int mib[]={CTL_NET,PF_ROUTE,0,family,NET_RT_DUMP,0,fib};
+    size_t n=0;
+    errno=0;
+    int rc=sysctl(mib,7u,NULL,&n,NULL,0);
+    int saved_errno=errno;
+    if(bytes)*bytes=n;
+    if(error)*error=rc==0?0:saved_errno;
+    return rc;
+}
+
+static int fib_is_exactly_one(int diagnostic){
+    int fibs=-1;size_t n=sizeof(fibs);
+    errno=0;
+    int count_rc=sysctlbyname("net.fibs",&fibs,&n,NULL,0);
+    int count_errno=errno;
+    if(count_rc==0){
+        int ok=n==sizeof(fibs)&&fibs==1;
+        if(diagnostic)nf_log_printf("[nanofirewall] fib-scope source=net.fibs rc=0 value=%d valid=%u\n",fibs,(unsigned)ok);
+        return ok;
+    }
+    if(count_errno!=ENOENT){
+        if(diagnostic)nf_log_printf("[nanofirewall] fib-scope=REFUSED source=net.fibs errno=%d reason=unexpected-sysctl-failure\n",count_errno);
+        return 0;
+    }
+    const int families[]={AF_INET,AF_INET6};
+    int accepted=1;
+    for(size_t i=0;i<sizeof(families)/sizeof(families[0]);++i){
+        size_t bytes0=0,bytes1=0,bytes_invalid=0;
+        int err0=0,err1=0,err_invalid=0;
+        int rc0=route_dump_size(families[i],0,&bytes0,&err0);
+        int rc1=route_dump_size(families[i],1,&bytes1,&err1);
+        int rc_invalid=route_dump_size(families[i],32767,&bytes_invalid,&err_invalid);
+        int family_ok=rc0==0&&rc1==-1&&err1==EINVAL&&
+                      rc_invalid==-1&&err_invalid==EINVAL;
+        if(diagnostic)nf_log_printf(
+            "[nanofirewall] fib-scope family=%d explicit-fib0=rc%d/errno%d/bytes%zu fib1=rc%d/errno%d/bytes%zu fib32767=rc%d/errno%d/bytes%zu qualification=%s\n",
+            families[i],rc0,err0,bytes0,rc1,err1,bytes1,
+            rc_invalid,err_invalid,bytes_invalid,family_ok?"FIB0_ONLY":"UNPROVEN");
+        if(!family_ok)accepted=0;
+    }
+    if(diagnostic)nf_log_printf(
+        "[nanofirewall] fib-scope source=PF_ROUTE-selector result=%s; no sysctl or kernel flags changed\n",
+        accepted?"ONE_VISIBLE_FIB":"REFUSED");
+    return accepted;
 }
 
 static int read_default_state(int family,nf_route_default_state *state){
     if(!state)return -1;
-    if(!fib_is_exactly_one()){
+    if(!fib_is_exactly_one(0)){
         nf_log_printf("[nanofirewall] route-snapshot=FAILED family=%d stage=fib-not-proven\n",family);
         return -1;
     }
@@ -160,12 +206,8 @@ static int verify6_restored(nf_route_containment_ps5 *c){
 int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
     if(!c)return -1;
     memset(c,0,sizeof(*c));
-    int fibs=-1;size_t fib_size=sizeof(fibs);
-    errno=0;
-    int fib_rc=sysctlbyname("net.fibs",&fibs,&fib_size,NULL,0);
-    if(fib_rc!=0||fib_size!=sizeof(fibs)||fibs!=1){
-        nf_log_printf("[nanofirewall] route-containment open=FAILED stage=fib-count rc=%d errno=%d size=%zu value=%d required=1\n",
-                      fib_rc,errno,fib_size,fibs);
+    if(!fib_is_exactly_one(1)){
+        nf_log_puts("[nanofirewall] route-containment open=FAILED stage=fib-scope-unproven; refusing route mutations");
         return -1;
     }
     c->module=dlopen("libSceNet.sprx",RTLD_LAZY|RTLD_LOCAL);
