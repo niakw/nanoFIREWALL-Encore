@@ -9,26 +9,6 @@ static int companion_available(const nf_packet_runtime *runtime) {
     return runtime->ops.dns_companion_available(runtime->ops.ctx) == 1;
 }
 
-static int collapse_no_internet_defaults(nf_ipfw_plan *plan){
-    if(!plan||!plan->rules||plan->table_count||plan->count<2)return -1;
-    nf_ipfw_plan_rule *in=&plan->rules[plan->count-2u];
-    nf_ipfw_plan_rule *out=&plan->rules[plan->count-1u];
-    if(!in->is_default||!out->is_default||in->op_count!=2u||out->op_count!=2u||
-       in->ops[0].opcode!=NF_IPFW_OP_DIRECTION||out->ops[0].opcode!=NF_IPFW_OP_DIRECTION||
-       in->ops[0].value.direction!=NF_DIR_IN||out->ops[0].value.direction!=NF_DIR_OUT||
-       in->ops[1].opcode!=NF_IPFW_OP_ACTION||out->ops[1].opcode!=NF_IPFW_OP_ACTION||
-       in->ops[1].value.action!=NF_ACTION_DENY||out->ops[1].value.action!=NF_ACTION_DENY)
-        return -1;
-    memset(in,0,sizeof(*in));
-    in->rule_number=NF_IPFW_RULE_MAX;
-    in->is_default=1;
-    in->op_count=1;
-    in->ops[0].opcode=NF_IPFW_OP_ACTION;
-    in->ops[0].value.action=NF_ACTION_DENY;
-    --plan->count;
-    return 0;
-}
-
 static nf_packet_runtime_result build_effective(
     nf_packet_runtime *runtime,
     uint64_t now_ms,
@@ -138,10 +118,6 @@ static nf_packet_runtime_result build_effective(
         return NF_PACKET_RUNTIME_PLAN_FAILED;
     if(nf_ipfw_plan_pin_dynamic(plan,static_count,NULL)!=0)
         return NF_PACKET_RUNTIME_PLAN_FAILED;
-    if(runtime->policy->runtime.mode==NF_MODE_NO_INTERNET&&
-       collapse_no_internet_defaults(plan)!=0)
-        return NF_PACKET_RUNTIME_PLAN_FAILED;
-
     return NF_PACKET_RUNTIME_OK;
 }
 
