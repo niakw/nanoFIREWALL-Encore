@@ -691,7 +691,7 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     if (!backend || !qualification ||
         (!nf_ipfw_qualification_allows_runtime(
             qualification, firmware_major, firmware_minor)&&
-         !nf_ipfw_allows_manual_resident(firmware_major,firmware_minor)))
+         !nf_ipfw_allows_manual_resident()))
         return NF_IPFW_BACKEND_UNQUALIFIED;
 
     memset(backend, 0, sizeof(*backend));
