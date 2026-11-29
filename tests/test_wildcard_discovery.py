@@ -27,8 +27,10 @@ class WildcardDiscovery(unittest.TestCase):
             self.assertEqual(report["never_attempted"],1)
             self.assertEqual(report["sources"][-1]["status"],"error")
             selected,next_report=w.discover(profile,[],report,cfg,now)
-            self.assertEqual(selected,["api.example.com"])
-            self.assertEqual(next_report["never_attempted"],0)
+            # With a one-slot budget explicitly reserved for a critical mask,
+            # the critical PlayStation candidate is intentionally retried.
+            self.assertEqual(selected,["playstation.co.jp"])
+            self.assertEqual(next_report["never_attempted"],1)
     def test_rotation(self):
         masks=["*playstation*","*.a.com","*.b.com","*.c.com","*.d.com","*.e.com"]
         self.assertEqual(w.plan_queries(masks,["*playstation*"],0,1),["*playstation*","*.a.com"])
