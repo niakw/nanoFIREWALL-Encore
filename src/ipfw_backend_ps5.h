@@ -25,6 +25,9 @@ typedef struct {
     uint32_t table_index;
     uint8_t table_owned,table_rule_set,table_verified;
     uint8_t table_namespace_checked,table_namespace_allowed,table_namespace_observed;
+    nf_cidr qualification_shadow_target;
+    uint16_t qualification_shadow_rule;
+    uint8_t qualification_shadow_requested,qualification_shadow_installed;
 } nf_ipfw_backend_ps5;
 
 /* Qualification is checked before any socket/control-plane access. */
@@ -35,6 +38,7 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     uint16_t firmware_minor);
 
 int nf_ipfw_backend_ps5_enable_trace(nf_ipfw_backend_ps5 *);
+int nf_ipfw_backend_ps5_set_qualification_shadow(nf_ipfw_backend_ps5 *,const nf_cidr *);
 int nf_ipfw_backend_ps5_activate(nf_ipfw_backend_ps5 *);
 int nf_ipfw_backend_ps5_deactivate(nf_ipfw_backend_ps5 *);
 void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend);
