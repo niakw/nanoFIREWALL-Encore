@@ -2,7 +2,7 @@
 
 Native PS5 network firewall research/runtime for exploited consoles, initially targeting firmware **13.60**. The policy engine is designed like a conventional firewall (ordered rules plus default policies); route isolation remains one enforcement backend/profile, not the whole product. Part of **nanoSuite-Encore**, alongside [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).
 
-**Current status (2026-11-29): manual firmware-13.60 console tests confirmed that `no_internet` prevented a PlayStation web page from loading via default-route containment and that `allow_internet_except` also prevented that page from loading while keeping the default routes. This is observed behavior, not independent packet-capture proof of complete packet filtering: the sampled IPFW DENY counters were still zero. Production qualification remains locked. There is no hardware-qualified release or autoload approval. `block_internet_except` remains untested on console.**
+**Current status (2026-11-29): manual firmware-13.60 console tests confirmed that `no_internet` prevented a PlayStation web page from loading via default-route containment and that `allow_internet_except` also prevented that page from loading while keeping the default routes. This is observed behavior, not independent packet-capture proof of complete packet filtering: the sampled IPFW DENY counters were still zero. Production qualification remains locked. There is no hardware-qualified firewall release or autoload approval. `block_internet_except` remains untested on console.**
 
 ## User policy modes
 
