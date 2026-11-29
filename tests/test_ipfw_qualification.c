@@ -2,10 +2,10 @@
 #include <assert.h>
 #include <stdio.h>
 
-static nf_ipfw_qualification_profile complete(uint32_t extra) {
+static nf_ipfw_qualification_profile complete_for(uint16_t major,uint16_t minor,uint32_t extra) {
     return (nf_ipfw_qualification_profile){
         .schema=NF_IPFW_QUAL_SCHEMA,
-        .firmware_major=13,.firmware_minor=60,
+        .firmware_major=major,.firmware_minor=minor,
         .evidence_id=0x1360,
         .capabilities=
             NF_IPFW_QUAL_READ_SYSCTLS |
@@ -44,7 +44,7 @@ int main(void) {
     assert(nf_ipfw_allows_manual_resident());
     assert(!nf_ipfw_qualification_allows_autoload(current,13,60));
 
-    nf_ipfw_qualification_profile p=complete(0);
+    nf_ipfw_qualification_profile p=complete_for(13,60,0);
     assert(nf_ipfw_qualification_allows_runtime(&p,13,60));
     assert(!nf_ipfw_qualification_allows_runtime(&p,13,59));
     assert(!nf_ipfw_qualification_allows_autoload(&p,13,60));
@@ -55,6 +55,10 @@ int main(void) {
 
     p.filter_caps.capabilities&=~NF_FILTER_CAP_IPV6;
     assert(!nf_ipfw_qualification_allows_runtime(&p,13,60));
+
+    nf_ipfw_qualification_profile future=complete_for(14,20,0);
+    assert(nf_ipfw_qualification_allows_runtime(&future,14,20));
+    assert(!nf_ipfw_qualification_allows_runtime(&future,13,60));
 
     puts("ipfw qualification tests: PASS");
     return 0;
