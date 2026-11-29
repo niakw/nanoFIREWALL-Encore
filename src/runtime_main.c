@@ -854,6 +854,11 @@ static int run_packet_runtime(
                             nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE reason=IPFW_OUTBOUND_EFFECT_NOT_OBSERVED");
                         }else{
                             nf_log_puts("[nanofirewall] selective-route-fallback=FAILED; selective blocking remains unqualified");
+                            if(selective_routes.active||selective_routes.compromised){
+                                nf_log_puts("[nanofirewall] selective-route-fallback=COMPROMISED; owned route recovery state retained");
+                                result=NF_PACKET_RUNTIME_COMPROMISED;
+                                g_running=0;
+                            }
                         }
                     }else{
                         nf_log_puts("[nanofirewall] selective-route-fallback=UNAVAILABLE");

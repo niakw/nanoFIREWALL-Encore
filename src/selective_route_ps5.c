@@ -591,8 +591,11 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
 rollback:
     if (c->owned_count) {
         c->active = 1;
-        if (nf_selective_route_ps5_restore(c) != 0)
+        if (nf_selective_route_ps5_restore(c) != 0) {
             c->compromised = 1;
+            /* Preserve the exact owned-prefix list for later recovery. */
+            return -1;
+        }
     }
 fail:
     free(c->owned);
