@@ -1,0 +1,706 @@
+#include "selective_route_ps5.h"
+#include "runtime_log.h"
+
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/sysctl.h>
+#include <net/route.h>
+#include <netinet/in.h>
+
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define NF_ROUTE_DUMP_MAX (8u * 1024u * 1024u)
+#define NF_ROUTE_OWNER_FLAGS (RTF_REJECT | RTF_STATIC | RTF_PROTO1)
+
+static size_t sa_span(size_t n) {
+    size_t a = sizeof(long);
+    if (!n)
+        return a;
+    return (n + a - 1u) & ~(a - 1u);
+}
+
+static int route_dump_size(int family, int fib, size_t *bytes, int *error) {
+    int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0, fib};
+    size_t n = 0;
+    errno = 0;
+    int rc = sysctl(mib, 7u, NULL, &n, NULL, 0);
+    int e = errno;
+    if (bytes)
+        *bytes = n;
+    if (error)
+        *error = rc == 0 ? 0 : e;
+    return rc;
+}
+
+static int fib_is_exactly_one(void) {
+    int fibs = -1;
+    size_t n = sizeof(fibs);
+    errno = 0;
+    if (sysctlbyname("net.fibs", &fibs, &n, NULL, 0) == 0)
+        return n == sizeof(fibs) && fibs == 1;
+    if (errno != ENOENT)
+        return 0;
+
+    const int families[] = {AF_INET, AF_INET6};
+    for (size_t i = 0; i < sizeof(families) / sizeof(families[0]); ++i) {
+        size_t b0 = 0, b1 = 0, bx = 0;
+        int e0 = 0, e1 = 0, ex = 0;
+        if (route_dump_size(families[i], 0, &b0, &e0) != 0 ||
+            route_dump_size(families[i], 1, &b1, &e1) != -1 ||
+            e1 != EINVAL ||
+            route_dump_size(families[i], 32767, &bx, &ex) != -1 ||
+            ex != EINVAL)
+            return 0;
+    }
+    return 1;
+}
+
+static int prefix_mask(uint8_t *out, size_t bytes, uint8_t prefix) {
+    if (!out || prefix > bytes * 8u)
+        return -1;
+    memset(out, 0, bytes);
+    unsigned bits = prefix;
+    for (size_t i = 0; i < bytes; ++i) {
+        unsigned use = bits >= 8u ? 8u : bits;
+        out[i] = use ? (uint8_t)(0xffu << (8u - use)) : 0u;
+        bits = bits > use ? bits - use : 0u;
+    }
+    return 0;
+}
+
+static int canonical(const nf_cidr *c) {
+    if (!c || c->any)
+        return 0;
+    size_t bytes = c->family == NF_RULE_AF_IPV4 ? 4u :
+                   c->family == NF_RULE_AF_IPV6 ? 16u : 0u;
+    unsigned bits = (unsigned)bytes * 8u;
+    if (!bytes || !c->prefix_length || c->prefix_length > bits)
+        return 0;
+    uint8_t mask[16] = {0};
+    if (prefix_mask(mask, bytes, c->prefix_length))
+        return 0;
+    for (size_t i = 0; i < bytes; ++i)
+        if ((c->address[i] & mask[i]) != c->address[i])
+            return 0;
+    return 1;
+}
+
+static int cidr_overlap(const nf_cidr *c, nf_rule_family family,
+                        const uint8_t *network, uint8_t prefix) {
+    if (!c || c->family != family || !network)
+        return 0;
+    uint8_t common = c->prefix_length < prefix ? c->prefix_length : prefix;
+    size_t full = common / 8u;
+    unsigned rem = common % 8u;
+    if (full && memcmp(c->address, network, full))
+        return 0;
+    if (rem && ((c->address[full] ^ network[full]) &
+                (uint8_t)(0xffu << (8u - rem))))
+        return 0;
+    return 1;
+}
+
+static int public_route_target(const nf_cidr *c) {
+    if (!canonical(c))
+        return 0;
+    if (c->family == NF_RULE_AF_IPV4) {
+        static const struct {
+            uint8_t a[4];
+            uint8_t p;
+        } bad[] = {
+            {{0, 0, 0, 0}, 8},
+            {{10, 0, 0, 0}, 8},
+            {{100, 64, 0, 0}, 10},
+            {{127, 0, 0, 0}, 8},
+            {{169, 254, 0, 0}, 16},
+            {{172, 16, 0, 0}, 12},
+            {{192, 168, 0, 0}, 16},
+            {{224, 0, 0, 0}, 4},
+            {{240, 0, 0, 0}, 4},
+        };
+        for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
+            if (cidr_overlap(c, NF_RULE_AF_IPV4, bad[i].a, bad[i].p))
+                return 0;
+        return 1;
+    }
+
+    static const struct {
+        uint8_t a[16];
+        uint8_t p;
+    } bad6[] = {
+        {{0}, 128},
+        {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 128},
+        {{0xfc}, 7},
+        {{0xfe, 0x80}, 10},
+        {{0xff}, 8},
+    };
+    for (size_t i = 0; i < sizeof(bad6) / sizeof(bad6[0]); ++i)
+        if (cidr_overlap(c, NF_RULE_AF_IPV6, bad6[i].a, bad6[i].p))
+            return 0;
+    return 1;
+}
+
+static int cidr_cmp(const void *ap, const void *bp) {
+    const nf_cidr *a = ap;
+    const nf_cidr *b = bp;
+    if (a->family != b->family)
+        return a->family < b->family ? -1 : 1;
+    size_t n = a->family == NF_RULE_AF_IPV4 ? 4u : 16u;
+    int cmp = memcmp(a->address, b->address, n);
+    if (cmp)
+        return cmp;
+    return (a->prefix_length > b->prefix_length) -
+           (a->prefix_length < b->prefix_length);
+}
+
+static ssize_t cidr_find(const nf_selective_route_ps5 *c,
+                         const nf_cidr *key) {
+    size_t lo = 0, hi = c->owned_count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2u;
+        int cmp = cidr_cmp(&c->owned[mid], key);
+        if (cmp < 0)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+    if (lo < c->owned_count && cidr_cmp(&c->owned[lo], key) == 0)
+        return (ssize_t)lo;
+    return -1;
+}
+
+static int append_sockaddr(uint8_t *buf, size_t cap, size_t *off,
+                           const void *sa, size_t logical) {
+    size_t span = sa_span(logical);
+    if (!buf || !off || !sa || *off > cap || span > cap - *off)
+        return -1;
+    memcpy(buf + *off, sa, logical);
+    if (span > logical)
+        memset(buf + *off + logical, 0, span - logical);
+    *off += span;
+    return 0;
+}
+
+static int build_route_message(nf_selective_route_ps5 *c,
+                               const nf_cidr *cidr,
+                               int type,
+                               uint8_t *buf,
+                               size_t cap,
+                               size_t *used) {
+    if (used)
+        *used = 0;
+    if (!c || !cidr || !buf || !used || !public_route_target(cidr) ||
+        cap < sizeof(struct rt_msghdr))
+        return -1;
+
+    memset(buf, 0, cap);
+    struct rt_msghdr *rtm = (struct rt_msghdr *)buf;
+    rtm->rtm_version = RTM_VERSION;
+    rtm->rtm_type = (uint8_t)type;
+    rtm->rtm_flags = RTF_UP | RTF_STATIC | RTF_REJECT | RTF_PROTO1;
+    rtm->rtm_addrs = RTA_DST;
+    rtm->rtm_pid = getpid();
+    rtm->rtm_seq = (int)++c->sequence;
+
+    size_t off = sizeof(*rtm);
+    unsigned bits = cidr->family == NF_RULE_AF_IPV4 ? 32u : 128u;
+    int host = cidr->prefix_length == bits;
+    if (host)
+        rtm->rtm_flags |= RTF_HOST;
+
+    if (cidr->family == NF_RULE_AF_IPV4) {
+        struct sockaddr_in dst;
+        memset(&dst, 0, sizeof(dst));
+        dst.sin_len = sizeof(dst);
+        dst.sin_family = AF_INET;
+        memcpy(&dst.sin_addr, cidr->address, 4);
+        if (append_sockaddr(buf, cap, &off, &dst, sizeof(dst)))
+            return -1;
+        if (!host) {
+            struct sockaddr_in mask;
+            memset(&mask, 0, sizeof(mask));
+            mask.sin_len = sizeof(mask);
+            mask.sin_family = AF_INET;
+            if (prefix_mask((uint8_t *)&mask.sin_addr, 4,
+                            cidr->prefix_length))
+                return -1;
+            rtm->rtm_addrs |= RTA_NETMASK;
+            if (append_sockaddr(buf, cap, &off, &mask, sizeof(mask)))
+                return -1;
+        }
+    } else if (cidr->family == NF_RULE_AF_IPV6) {
+        struct sockaddr_in6 dst;
+        memset(&dst, 0, sizeof(dst));
+        dst.sin6_len = sizeof(dst);
+        dst.sin6_family = AF_INET6;
+        memcpy(&dst.sin6_addr, cidr->address, 16);
+        if (append_sockaddr(buf, cap, &off, &dst, sizeof(dst)))
+            return -1;
+        if (!host) {
+            struct sockaddr_in6 mask;
+            memset(&mask, 0, sizeof(mask));
+            mask.sin6_len = sizeof(mask);
+            mask.sin6_family = AF_INET6;
+            if (prefix_mask((uint8_t *)&mask.sin6_addr, 16,
+                            cidr->prefix_length))
+                return -1;
+            rtm->rtm_addrs |= RTA_NETMASK;
+            if (append_sockaddr(buf, cap, &off, &mask, sizeof(mask)))
+                return -1;
+        }
+    } else {
+        return -1;
+    }
+
+    if (off > UINT16_MAX)
+        return -1;
+    rtm->rtm_msglen = (uint16_t)off;
+    *used = off;
+    return 0;
+}
+
+static int send_route(nf_selective_route_ps5 *c,
+                      const nf_cidr *cidr,
+                      int type) {
+    uint8_t buf[sizeof(struct rt_msghdr) +
+                2u * sizeof(struct sockaddr_in6) + 32u];
+    size_t n = 0;
+    if (build_route_message(c, cidr, type, buf, sizeof(buf), &n))
+        return -1;
+
+    ssize_t written;
+    do {
+        errno = 0;
+        written = write(c->fd, buf, n);
+    } while (written < 0 && errno == EINTR);
+    int saved = errno;
+    memset(buf, 0, sizeof(buf));
+    if (written != (ssize_t)n) {
+        nf_log_printf("[nanofirewall] selective-route write type=%d rc=%lld errno=%d\n",
+                      type, (long long)written, saved);
+        return -1;
+    }
+    return 0;
+}
+
+static int dump_family(int family, uint8_t **out, size_t *bytes) {
+    if (out)
+        *out = NULL;
+    if (bytes)
+        *bytes = 0;
+    if (!out || !bytes)
+        return -1;
+
+    for (unsigned attempt = 0; attempt < 4; ++attempt) {
+        size_t n = 0;
+        int error = 0;
+        if (route_dump_size(family, 0, &n, &error) != 0 ||
+            !n || n > NF_ROUTE_DUMP_MAX)
+            return -1;
+        uint8_t *buf = malloc(n);
+        if (!buf)
+            return -1;
+        int mib[] = {CTL_NET, PF_ROUTE, 0, family, NET_RT_DUMP, 0, 0};
+        size_t actual = n;
+        errno = 0;
+        if (sysctl(mib, 7u, buf, &actual, NULL, 0) == 0) {
+            if (actual > n) {
+                free(buf);
+                return -1;
+            }
+            *out = buf;
+            *bytes = actual;
+            return 0;
+        }
+        int saved = errno;
+        free(buf);
+        if (saved != ENOMEM)
+            return -1;
+    }
+    return -1;
+}
+
+static int mask_prefix(const uint8_t *mask, size_t bytes, uint8_t *prefix) {
+    unsigned count = 0;
+    int saw_zero = 0;
+    for (size_t i = 0; i < bytes; ++i) {
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            int one = (mask[i] & (uint8_t)(0x80u >> bit)) != 0;
+            if (one) {
+                if (saw_zero)
+                    return -1;
+                ++count;
+            } else {
+                saw_zero = 1;
+            }
+        }
+    }
+    *prefix = (uint8_t)count;
+    return 0;
+}
+
+static int extract_route(const uint8_t *msg,
+                         size_t len,
+                         nf_cidr *out,
+                         uint32_t *flags) {
+    if (!msg || len < sizeof(struct rt_msghdr) || !out || !flags)
+        return -1;
+
+    const struct rt_msghdr *rtm = (const struct rt_msghdr *)msg;
+    if (rtm->rtm_version != RTM_VERSION ||
+        rtm->rtm_msglen > len ||
+        rtm->rtm_msglen < sizeof(*rtm) ||
+        !(rtm->rtm_addrs & RTA_DST))
+        return -1;
+
+    const struct sockaddr *dst = NULL;
+    const struct sockaddr *mask = NULL;
+    size_t off = sizeof(*rtm);
+
+    for (unsigned bit = 0; bit < RTAX_MAX; ++bit) {
+        uint32_t flag = (uint32_t)1u << bit;
+        if (!(rtm->rtm_addrs & flag))
+            continue;
+        if (off + 2u > rtm->rtm_msglen)
+            return -1;
+        const struct sockaddr *sa =
+            (const struct sockaddr *)(msg + off);
+        size_t span = sa_span(sa->sa_len);
+        if (span > rtm->rtm_msglen - off)
+            return -1;
+        if (flag == RTA_DST)
+            dst = sa;
+        else if (flag == RTA_NETMASK)
+            mask = sa;
+        off += span;
+    }
+
+    if (!dst)
+        return -1;
+
+    memset(out, 0, sizeof(*out));
+    size_t bytes = 0;
+    size_t addr_off = 0;
+    if (dst->sa_family == AF_INET) {
+        out->family = NF_RULE_AF_IPV4;
+        bytes = 4u;
+        addr_off = offsetof(struct sockaddr_in, sin_addr);
+    } else if (dst->sa_family == AF_INET6) {
+        out->family = NF_RULE_AF_IPV6;
+        bytes = 16u;
+        addr_off = offsetof(struct sockaddr_in6, sin6_addr);
+    } else {
+        return 1;
+    }
+
+    if (dst->sa_len < addr_off + bytes)
+        return -1;
+    memcpy(out->address, (const uint8_t *)dst + addr_off, bytes);
+
+    if (rtm->rtm_flags & RTF_HOST) {
+        out->prefix_length = (uint8_t)(bytes * 8u);
+    } else {
+        if (!mask)
+            return 1;
+        uint8_t mask_bytes[16] = {0};
+        if (mask->sa_len > addr_off) {
+            size_t available = mask->sa_len - addr_off;
+            size_t copy = available < bytes ? available : bytes;
+            memcpy(mask_bytes, (const uint8_t *)mask + addr_off, copy);
+            if (available > bytes)
+                return -1;
+        }
+        if (mask_prefix(mask_bytes, bytes, &out->prefix_length))
+            return -1;
+        for (size_t i = 0; i < bytes; ++i)
+            out->address[i] &= mask_bytes[i];
+    }
+
+    out->any = 0;
+    *flags = (uint32_t)rtm->rtm_flags;
+    return canonical(out) ? 0 : -1;
+}
+
+/* 0 absent, 1 exact nanoFirewall-owned reject, 2 exact foreign route. */
+static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
+    if (!c || (!state && c->owned_count))
+        return -1;
+    memset(state, 0, c->owned_count);
+
+    const int families[] = {AF_INET, AF_INET6};
+    for (size_t f = 0; f < 2; ++f) {
+        uint8_t *buf = NULL;
+        size_t bytes = 0;
+        if (dump_family(families[f], &buf, &bytes))
+            return -1;
+
+        size_t off = 0;
+        while (off < bytes) {
+            if (bytes - off < sizeof(struct rt_msghdr)) {
+                free(buf);
+                return -1;
+            }
+            const struct rt_msghdr *rtm =
+                (const struct rt_msghdr *)(buf + off);
+            if (rtm->rtm_msglen < sizeof(*rtm) ||
+                rtm->rtm_msglen > bytes - off) {
+                free(buf);
+                return -1;
+            }
+
+            nf_cidr cidr;
+            uint32_t flags = 0;
+            int parsed = extract_route(buf + off, rtm->rtm_msglen,
+                                       &cidr, &flags);
+            if (parsed == 0) {
+                ssize_t index = cidr_find(c, &cidr);
+                if (index >= 0) {
+                    uint32_t need = NF_ROUTE_OWNER_FLAGS;
+                    state[index] = ((flags & need) == need) ? 1u : 2u;
+                }
+            } else if (parsed < 0) {
+                free(buf);
+                return -1;
+            }
+            off += rtm->rtm_msglen;
+        }
+        free(buf);
+    }
+    return 0;
+}
+
+int nf_selective_route_ps5_open(nf_selective_route_ps5 *c) {
+    if (!c)
+        return -1;
+    memset(c, 0, sizeof(*c));
+    c->fd = -1;
+
+    if (!fib_is_exactly_one()) {
+        nf_log_puts("[nanofirewall] selective-route open=REFUSED reason=FIB_SCOPE_UNPROVEN");
+        return -1;
+    }
+
+    int fd = socket(PF_ROUTE, SOCK_RAW, 0);
+    if (fd < 0) {
+        nf_log_printf("[nanofirewall] selective-route open=FAILED errno=%d\n",
+                      errno);
+        return -1;
+    }
+    c->fd = fd;
+
+    if (shutdown(fd, SHUT_RD) != 0) {
+        nf_log_printf("[nanofirewall] selective-route open=FAILED stage=shutdown-read errno=%d\n",
+                      errno);
+        close(fd);
+        c->fd = -1;
+        return -1;
+    }
+
+    nf_log_puts("[nanofirewall] selective-route open=READY transport=PF_ROUTE fib=0");
+    return 0;
+}
+
+int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
+                                   const nf_cidr *entries,
+                                   size_t count) {
+    if (!c || c->fd < 0 || c->active || c->owned_count ||
+        !entries || !count || count > NF_CIDR_TABLE_MAX_ENTRIES)
+        return -1;
+
+    c->owned = calloc(count, sizeof(*c->owned));
+    if (!c->owned)
+        return -1;
+    c->owned_capacity = count;
+
+    for (size_t i = 0; i < count; ++i) {
+        if (!public_route_target(&entries[i])) {
+            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED index=%zu reason=NON_PUBLIC_OR_NONCANONICAL\n",
+                          i);
+            goto fail;
+        }
+        c->owned[i] = entries[i];
+    }
+
+    qsort(c->owned, count, sizeof(*c->owned), cidr_cmp);
+    size_t unique = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (unique &&
+            cidr_cmp(&c->owned[unique - 1u], &c->owned[i]) == 0)
+            continue;
+        c->owned[unique++] = c->owned[i];
+    }
+    c->owned_count = unique;
+
+    uint8_t *state = calloc(unique, 1u);
+    if (!state)
+        goto fail;
+    if (scan_owned(c, state) != 0) {
+        free(state);
+        goto fail;
+    }
+    for (size_t i = 0; i < unique; ++i) {
+        if (state[i] != 0) {
+            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=%u\n",
+                          i, (unsigned)state[i]);
+            free(state);
+            goto fail;
+        }
+    }
+    free(state);
+
+    size_t intended = unique;
+    c->owned_count = 0;
+    for (size_t i = 0; i < intended; ++i) {
+        if (send_route(c, &c->owned[i], RTM_ADD) != 0) {
+            nf_log_printf("[nanofirewall] selective-route add=FAILED index=%zu installed=%zu\n",
+                          i, c->owned_count);
+            goto rollback;
+        }
+        c->owned_count = i + 1u;
+        if ((i & 255u) == 0u)
+            nf_log_printf("[nanofirewall] selective-route add progress=%zu/%zu\n",
+                          i + 1u, intended);
+    }
+
+    state = calloc(c->owned_count, 1u);
+    if (!state)
+        goto rollback;
+    int scan_rc = scan_owned(c, state);
+    int ok = scan_rc == 0;
+    for (size_t i = 0; ok && i < c->owned_count; ++i)
+        if (state[i] != 1u)
+            ok = 0;
+    free(state);
+    if (!ok) {
+        nf_log_puts("[nanofirewall] selective-route verify=FAILED after-add; rolling back");
+        goto rollback;
+    }
+
+    c->active = 1;
+    nf_log_printf("[nanofirewall] selective-route=ACTIVE reject-prefixes=%zu owner=RTF_PROTO1 default-route=UNCHANGED\n",
+                  c->owned_count);
+    return 0;
+
+rollback:
+    if (c->owned_count) {
+        c->active = 1;
+        if (nf_selective_route_ps5_restore(c) != 0)
+            c->compromised = 1;
+    }
+fail:
+    free(c->owned);
+    c->owned = NULL;
+    c->owned_count = 0;
+    c->owned_capacity = 0;
+    return -1;
+}
+
+int nf_selective_route_ps5_verify(nf_selective_route_ps5 *c) {
+    if (!c || !c->active || !c->owned_count)
+        return -1;
+    uint8_t *state = calloc(c->owned_count, 1u);
+    if (!state)
+        return -1;
+    int rc = scan_owned(c, state);
+    if (rc == 0) {
+        for (size_t i = 0; i < c->owned_count; ++i) {
+            if (state[i] != 1u) {
+                rc = -1;
+                break;
+            }
+        }
+    }
+    free(state);
+    if (rc != 0)
+        c->compromised = 1;
+    return rc;
+}
+
+int nf_selective_route_ps5_restore(nf_selective_route_ps5 *c) {
+    if (!c || c->fd < 0)
+        return -1;
+    if (!c->owned_count) {
+        c->active = 0;
+        return 0;
+    }
+
+    uint8_t *state = calloc(c->owned_count, 1u);
+    if (!state)
+        return -1;
+    if (scan_owned(c, state) != 0) {
+        free(state);
+        c->compromised = 1;
+        return -1;
+    }
+
+    int failed = 0;
+    for (size_t i = c->owned_count; i > 0; --i) {
+        size_t index = i - 1u;
+        if (state[index] == 0u)
+            continue;
+        if (state[index] != 1u) {
+            failed = 1;
+            nf_log_printf("[nanofirewall] selective-route restore=REFUSED index=%zu reason=EXACT_ROUTE_NOT_OWNED\n",
+                          index);
+            continue;
+        }
+        if (send_route(c, &c->owned[index], RTM_DELETE) != 0) {
+            failed = 1;
+            nf_log_printf("[nanofirewall] selective-route delete=FAILED index=%zu\n",
+                          index);
+        }
+    }
+    free(state);
+
+    state = calloc(c->owned_count, 1u);
+    if (!state) {
+        c->compromised = 1;
+        return -1;
+    }
+    if (scan_owned(c, state) != 0) {
+        failed = 1;
+    } else {
+        for (size_t i = 0; i < c->owned_count; ++i)
+            if (state[i] == 1u)
+                failed = 1;
+    }
+    free(state);
+
+    if (failed) {
+        c->compromised = 1;
+        nf_log_puts("[nanofirewall] selective-route restore=FAILED residual-or-foreign-route; reboot/network-reset may be required");
+        return -1;
+    }
+
+    nf_log_printf("[nanofirewall] selective-route restore=COMPLETE removed-prefixes=%zu\n",
+                  c->owned_count);
+    c->active = 0;
+    c->owned_count = 0;
+    free(c->owned);
+    c->owned = NULL;
+    c->owned_capacity = 0;
+    return 0;
+}
+
+int nf_selective_route_ps5_close(nf_selective_route_ps5 *c) {
+    if (!c)
+        return -1;
+    if (c->active || c->owned_count || c->compromised) {
+        nf_log_printf("[nanofirewall] selective-route close=REFUSED active=%u owned=%zu compromised=%u\n",
+                      (unsigned)c->active, c->owned_count,
+                      (unsigned)c->compromised);
+        return -1;
+    }
+    if (c->fd >= 0)
+        close(c->fd);
+    free(c->owned);
+    memset(c, 0, sizeof(*c));
+    c->fd = -1;
+    nf_log_puts("[nanofirewall] selective-route close=COMPLETE");
+    return 0;
+}
