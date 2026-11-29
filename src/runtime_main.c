@@ -661,6 +661,8 @@ static int run_packet_runtime(
                 if(policy->runtime.mode==NF_MODE_NO_INTERNET){
                     if(nf_route_containment_ps5_open(&route_guard)!=0){
                         puts("[nanofirewall] ERROR route-containment=open-failed; no_internet requires IPFW+route containment");
+                        puts("[nanofirewall] route-containment diagnostic=READ_ONLY startup admission failure details follow");
+                        nf_ps5_probe_snapshot_readonly(&app->snapshot);
                         int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
                         nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
                         nf_kernel_trace_stop();
@@ -670,9 +672,25 @@ static int run_packet_runtime(
                     }
                     route_guard_open=1;
                     if(nf_route_containment_ps5_enforce(&route_guard)!=0){
-                        puts("[nanofirewall] ERROR route-containment=enforce-failed; rolling back startup");
-                        (void)nf_route_containment_ps5_restore(&route_guard);
-                        (void)nf_route_containment_ps5_close(&route_guard);
+                        puts("[nanofirewall] ERROR route-containment=enforce-failed; checking recovery before any IPFW teardown");
+                        /*
+                         * Enforce already attempted an exact route rollback.
+                         * A failed or ambiguous restoration must NEVER disable
+                         * the IPFW hooks or discard the only recovery evidence.
+                         */
+                        if(route_guard.removed4||route_guard.removed6||route_guard.compromised){
+                            puts("[nanofirewall] route-containment recovery=NOT_VERIFIED; IPFW retained; reboot/network reset required");
+                            nf_kernel_trace_stop();
+                            nf_packet_runtime_fini(&runtime);
+                            nf_ipfw_backend_ps5_close(&backend);
+                            return 16;
+                        }
+                        if(nf_route_containment_ps5_close(&route_guard)!=0){
+                            puts("[nanofirewall] route-containment close=FAILED; IPFW retained");
+                            nf_packet_runtime_fini(&runtime);
+                            nf_ipfw_backend_ps5_close(&backend);
+                            return 16;
+                        }
                         route_guard_open=0;
                         int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
                         nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
