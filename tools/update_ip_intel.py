@@ -322,6 +322,18 @@ def publisher_asn_candidates(dns_results, groups, configured_sources, budget=48,
             for group in groups:
                 if selector in group.get("selectors",[]):
                     configured.setdefault(group["id"],set()).add(int(source["asn"]))
+    # Build address -> publisher-group evidence first. A candidate ASN that is
+    # seen only through addresses shared by several publishers is especially
+    # unsuitable for automatic widening.
+    address_groups={}
+    for item in dns_results:
+        name=str(item.get("domain","")).lower()
+        matched={g["id"] for g in groups
+                 if any(fnmatch.fnmatchcase(name,str(s).lower()) for s in g.get("selectors",[]))}
+        for answer in item.get("addresses",[]):
+            address=str(answer.get("address",""))
+            if address:
+                address_groups.setdefault(address,set()).update(matched)
     remaining=max(0,int(budget))
     out={}
     holder_cache={}
@@ -364,14 +376,22 @@ def publisher_asn_candidates(dns_results, groups, configured_sources, budget=48,
                         holder_cache[asn]=str(overview.get("data",{}).get("holder",""))
                     except (OSError,ValueError,TypeError):
                         holder_cache[asn]=""
-                candidate=candidates.setdefault(asn,{"asn":asn,"holder":holder_cache[asn],"hits":0,"samples":[],"prefixes":[]})
+                candidate=candidates.setdefault(asn,{"asn":asn,"holder":holder_cache[asn],"hits":0,
+                    "samples":[],"prefixes":[],"shared_sample_ips":[],"max_groups_per_sample_ip":0})
                 candidate["hits"]+=1
                 if address not in candidate["samples"]:
                     candidate["samples"].append(address)
+                group_count=len(address_groups.get(address,set()))
+                candidate["max_groups_per_sample_ip"]=max(candidate["max_groups_per_sample_ip"],group_count)
+                if group_count>1 and address not in candidate["shared_sample_ips"]:
+                    candidate["shared_sample_ips"].append(address)
                 if prefix and prefix not in candidate["prefixes"]:
                     candidate["prefixes"].append(prefix)
+        for candidate in candidates.values():
+            candidate["shared_observation_risk"]=bool(candidate["shared_sample_ips"])
+            candidate["review_status"]="shared-origin-review" if candidate["shared_observation_risk"] else "holder-review-required"
         out[gid]={"label":group.get("label",gid),"sampled_ips":attempted,
-                  "candidates":sorted(candidates.values(),key=lambda x:(-x["hits"],x["asn"]))}
+                  "candidates":sorted(candidates.values(),key=lambda x:(x["shared_observation_risk"],-x["hits"],x["asn"]))}
     return {"query_budget":int(budget),"queries_used":int(budget)-remaining,
             "note":"Evidence only. No ASN is enforced until explicitly configured with holder validation.",
             "publishers":out}

@@ -142,3 +142,25 @@ class AsnCandidateDiscoveryTests(unittest.TestCase):
         with patch.object(intel,"fetch_json",side_effect=AssertionError("network must not be used")):
             got=intel.publisher_asn_candidates(dns,groups,configured,budget=4,per_group=2)
         self.assertNotIn("example",got["publishers"])
+
+    def test_shared_address_candidate_is_flagged_for_review(self):
+        dns=[
+          {"domain":"api.a.test","addresses":[{"address":"8.8.8.8","resolvers":["x"]}]},
+          {"domain":"api.b.test","addresses":[{"address":"8.8.8.8","resolvers":["x"]}]},
+        ]
+        groups=[
+          {"id":"a","label":"A","selectors":["*.a.test"]},
+          {"id":"b","label":"B","selectors":["*.b.test"]},
+        ]
+        def fake(url,timeout=20.0,attempts=3):
+            if "network-info" in url:
+                return {"data":{"prefix":"8.8.8.0/24","asns":[15169]}}
+            if "as-overview" in url:
+                return {"data":{"holder":"GOOGLE - Google LLC"}}
+            raise AssertionError(url)
+        with patch.object(intel,"fetch_json",side_effect=fake):
+            got=intel.publisher_asn_candidates(dns,groups,[],budget=2,per_group=1)
+        candidate=got["publishers"]["a"]["candidates"][0]
+        self.assertTrue(candidate["shared_observation_risk"])
+        self.assertEqual(candidate["max_groups_per_sample_ip"],2)
+        self.assertEqual(candidate["review_status"],"shared-origin-review")

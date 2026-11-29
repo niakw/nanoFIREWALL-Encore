@@ -96,3 +96,8 @@ The DNS-admission budget is not a single FIFO anymore. Each weekly run reserves 
 ### Prepared-base capacity
 
 NFA1 has an independent compile-time bound derived from the 8,192-CIDR table ceiling plus the 4,096 exact-name inventory and 253-byte domain bound. It is no longer constrained by the unrelated 256 KiB user-INI limit. Resident reads and atomic replacement use this NFA1-specific bound. NFT1 remains a compact CIDR-only artifact and keeps its smaller bound. Exact-name ownership metadata is therefore retained even as off-console intelligence grows.
+
+
+### Shared-origin guard for ASN candidates
+
+ASN candidate evidence is annotated with the number of publisher groups observed on each sampled IP. If the same IP appears under multiple publisher groups, the candidate is marked `shared-origin-review` and sorted behind non-shared evidence. This remains advisory only; no candidate alters the firewall until it is manually configured with holder validation and subsequently passes the existing RIPE announced-prefix checks.
