@@ -94,6 +94,39 @@ class DualContainmentContractTests(unittest.TestCase):
         for unsafe in ("setsockopt(", "sysctlbyname(", "sceNetConfigDel", "socket(AF_ROUTE", "socket(PF_ROUTE"):
             self.assertNotIn(unsafe,inventory)
 
+    def test_switch_recovery_and_gateway_specific_bypass_fail_closed(self):
+        route=(ROOT/"src/route_containment_ps5.c").read_text()
+        preflight=(ROOT/"src/route_preflight.h").read_text()
+        workflow=(ROOT/".github/workflows/diagnostic.yml").read_text()
+        self.assertIn('#include "route_preflight.h"',route)
+        self.assertIn("NF_ROUTE_PREFLIGHT_ESCAPING_GATEWAY",preflight)
+        self.assertIn("NF_ROUTE_PREFLIGHT_MULTIPLE_DEFAULTS",preflight)
+        self.assertIn("NF_ROUTE_PREFLIGHT_UNKNOWN_INTERFACE",preflight)
+        self.assertIn("if (gateway_specific_count)",preflight)
+        self.assertIn("if (default_count > 1u)",preflight)
+        self.assertIn("if (!default_ifindex)",preflight)
+        self.assertIn(".rtf_lldata=RTF_LLDATA",route)
+        self.assertIn(".af_link=AF_LINK",route)
+        self.assertIn("nf_route_preflight_check(",route)
+        self.assertIn("no-route-mutations",route)
+        self.assertIn("no automatic restoration",route)
+        self.assertIn("GATEWAY_SPECIFIC_ESCAPE; retaining IPFW",route)
+        self.assertIn("v4.gateway_specific==0&&v6.gateway_specific==0",route)
+        self.assertIn("if(c->compromised)return -1;",route)
+        self.assertIn("tests/test_route_preflight.c",workflow)
+        # Fresh route interface is recaptured before every native deletion,
+        # even when the route token previously belonged to another interface.
+        for family in (4,6):
+            func=route.split(f"static int remove{family}(",1)[1].split(
+                "int nf_route_containment_ps5_",1)[0]
+            self.assertIn(f"capture{family}(c,before.route_ifindex)",func)
+            self.assertIn(f"c->removed{family}=1;",func)
+            self.assertIn(f"c->del{family}();",func)
+            self.assertLess(func.index(f"capture{family}(c,before.route_ifindex)"),
+                            func.index(f"c->removed{family}=1;"))
+            self.assertLess(func.index(f"c->removed{family}=1;"),
+                            func.index(f"c->del{family}();"))
+
     def test_route_containment_is_firmware_agnostic_and_never_writes_pf_route_socket(self):
         route=(ROOT/"src/route_containment_ps5.c").read_text()
         header=(ROOT/"src/route_containment_ps5.h").read_text()
