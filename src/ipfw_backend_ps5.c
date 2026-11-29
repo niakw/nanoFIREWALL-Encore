@@ -421,41 +421,54 @@ static int add_log_action(uint8_t *request,size_t cap,size_t *n,uint32_t quota){
     memset(request+prefix+raw+sizeof(log),0,next-prefix-raw-sizeof(log));
     ctl->head.length=(uint32_t)(next-sizeof(ip_fw3_opheader));*n=next;return 0;
 }
-static int cidr_contains_exact_v4(const nf_cidr *network,const nf_cidr *host){
-    if(!network||!host||network->family!=NF_RULE_AF_IPV4||host->family!=NF_RULE_AF_IPV4||
-       host->prefix_length!=32u||network->prefix_length>32u)return 0;
+static int cidr_contains_exact(const nf_cidr *network,const nf_cidr *host){
+    if(!network||!host||network->family!=host->family||network->any||host->any)return 0;
+    unsigned bits=host->family==NF_RULE_AF_IPV4?32u:host->family==NF_RULE_AF_IPV6?128u:0u;
+    if(!bits||host->prefix_length!=bits||network->prefix_length>bits)return 0;
     size_t full=network->prefix_length/8u;unsigned rem=network->prefix_length%8u;
     if(full&&memcmp(network->address,host->address,full))return 0;
     return !rem||!((network->address[full]^host->address[full])&(0xffu<<(8u-rem)));
 }
-static int prepare_qualification_shadow(nf_ipfw_backend_ps5 *backend){
-    if(!backend||!backend->qualification_shadow_requested||
-       backend->qualification.evidence_id!=0||!backend->table.count||
-       backend->table.action!=NF_ACTION_DENY)return 0;
-    const nf_cidr *target=&backend->qualification_shadow_target;
-    if(target->family!=NF_RULE_AF_IPV4||target->prefix_length!=32u||target->any)return -1;
-    int covered=0;
-    for(size_t i=0;i<backend->table.count&&!covered;++i)
-        covered=cidr_contains_exact_v4(&backend->table.entries[i],target);
-    if(!covered||backend->table.lookup_number==0)return -1;
-    uint16_t number=(uint16_t)(backend->table.lookup_number-1u);
+static int prepare_qualification_shadows(nf_ipfw_backend_ps5 *backend){
+    if(!backend||!backend->qualification_shadows_requested||!backend->qualification_shadow_count)return 0;
+    if(backend->qualification.evidence_id!=0||!backend->table.count||
+       backend->table.action!=NF_ACTION_DENY||
+       backend->qualification_shadow_count>NF_IPFW_QUAL_SHADOW_MAX||
+       backend->qualification_shadow_count>=backend->table.lookup_number)return -1;
     nf_ipfw_plan *fixed=&backend->table.fixed;
-    size_t pos=0;
-    while(pos<fixed->count&&fixed->rules[pos].rule_number<number)++pos;
-    if(pos<fixed->count&&fixed->rules[pos].rule_number==number)return -1;
-    nf_ipfw_plan_rule *next=realloc(fixed->rules,(fixed->count+1u)*sizeof(*next));
-    if(!next)return -1;
-    fixed->rules=next;fixed->capacity=fixed->count+1u;
-    memmove(next+pos+1u,next+pos,(fixed->count-pos)*sizeof(*next));
-    nf_ipfw_plan_rule *r=&next[pos];memset(r,0,sizeof(*r));r->rule_number=number;
-    r->ops[r->op_count++]=(nf_ipfw_plan_op){.opcode=NF_IPFW_OP_FAMILY,.value.family=NF_RULE_AF_IPV4};
-    r->ops[r->op_count++]=(nf_ipfw_plan_op){.opcode=NF_IPFW_OP_DESTINATION,.value.cidr=*target};
-    r->ops[r->op_count++]=(nf_ipfw_plan_op){.opcode=NF_IPFW_OP_ACTION,.value.action=NF_ACTION_DENY};
-    fixed->count++;
-    backend->qualification_shadow_rule=number;
-    backend->qualification_shadow_installed=1;
-    nf_log_printf("[nanofirewall] qualification-shadow rule=%u target=%u.%u.%u.%u action=DENY source=already-covered-table-entry\n",
-                  (unsigned)number,target->address[0],target->address[1],target->address[2],target->address[3]);
+    uint16_t first=(uint16_t)(backend->table.lookup_number-backend->qualification_shadow_count);
+    for(size_t t=0;t<backend->qualification_shadow_count;++t){
+        const nf_cidr *target=&backend->qualification_shadow_targets[t];
+        unsigned bits=target->family==NF_RULE_AF_IPV4?32u:target->family==NF_RULE_AF_IPV6?128u:0u;
+        if(!bits||target->prefix_length!=bits||target->any)return -1;
+        int covered=0;
+        for(size_t i=0;i<backend->table.count&&!covered;++i)
+            covered=cidr_contains_exact(&backend->table.entries[i],target);
+        if(!covered)return -1;
+        uint16_t number=(uint16_t)(first+t);
+        size_t pos=0;
+        while(pos<fixed->count&&fixed->rules[pos].rule_number<number)++pos;
+        if(pos<fixed->count&&fixed->rules[pos].rule_number==number)return -1;
+        nf_ipfw_plan_rule *next=realloc(fixed->rules,(fixed->count+1u)*sizeof(*next));
+        if(!next)return -1;
+        fixed->rules=next;fixed->capacity=fixed->count+1u;
+        memmove(next+pos+1u,next+pos,(fixed->count-pos)*sizeof(*next));
+        nf_ipfw_plan_rule *r=&next[pos];memset(r,0,sizeof(*r));r->rule_number=number;
+        r->ops[r->op_count++]=(nf_ipfw_plan_op){.opcode=NF_IPFW_OP_FAMILY,.value.family=target->family};
+        r->ops[r->op_count++]=(nf_ipfw_plan_op){.opcode=NF_IPFW_OP_DESTINATION,.value.cidr=*target};
+        r->ops[r->op_count++]=(nf_ipfw_plan_op){.opcode=NF_IPFW_OP_ACTION,.value.action=NF_ACTION_DENY};
+        fixed->count++;
+        backend->qualification_shadow_rules[t]=number;
+        char text[INET6_ADDRSTRLEN]={0};
+        int af=target->family==NF_RULE_AF_IPV4?AF_INET:AF_INET6;
+        if(!inet_ntop(af,target->address,text,sizeof(text)))strcpy(text,"?");
+        nf_log_printf("[nanofirewall] qualification-shadow rule=%u target=%s/%u action=DENY source=already-covered-table-entry\n",
+                      (unsigned)number,text,(unsigned)target->prefix_length);
+    }
+    backend->qualification_shadows_installed=1;
+    nf_log_printf("[nanofirewall] qualification-shadows installed=%zu first-rule=%u last-rule=%u\n",
+                  backend->qualification_shadow_count,(unsigned)first,
+                  (unsigned)(backend->table.lookup_number-1u));
     return 0;
 }
 static int tx_add_plan(void *opaque,
@@ -477,7 +490,7 @@ static int tx_add_plan(void *opaque,
     if(nf_ipfw_table_plan_build(plan,action,&backend->table))return -1;
     if(backend->table.count){
         if(table_load(backend))return -1;
-        if(prepare_qualification_shadow(backend))return -1;
+        if(prepare_qualification_shadows(backend))return -1;
     }
     plan=&backend->table.fixed;
     if(backend->trace_enabled){
@@ -733,13 +746,22 @@ void nf_ipfw_backend_ps5_close(nf_ipfw_backend_ps5 *backend) {
     backend->fd = -1;
 }
 
-int nf_ipfw_backend_ps5_set_qualification_shadow(nf_ipfw_backend_ps5 *b,const nf_cidr *target){
-    if(!b||!target||b->live||b->fd<0||b->qualification.evidence_id!=0||
-       target->family!=NF_RULE_AF_IPV4||target->prefix_length!=32u||target->any)return -1;
-    b->qualification_shadow_target=*target;
-    b->qualification_shadow_requested=1;
-    b->qualification_shadow_installed=0;
-    b->qualification_shadow_rule=0;
+int nf_ipfw_backend_ps5_set_qualification_shadows(nf_ipfw_backend_ps5 *b,const nf_cidr *targets,size_t count){
+    if(!b||!targets||!count||count>NF_IPFW_QUAL_SHADOW_MAX||b->live||b->fd<0||
+       b->qualification.evidence_id!=0)return -1;
+    for(size_t i=0;i<count;++i){
+        unsigned bits=targets[i].family==NF_RULE_AF_IPV4?32u:targets[i].family==NF_RULE_AF_IPV6?128u:0u;
+        if(!bits||targets[i].prefix_length!=bits||targets[i].any)return -1;
+        for(size_t j=0;j<i;++j)
+            if(targets[i].family==targets[j].family&&
+               !memcmp(targets[i].address,targets[j].address,targets[i].family==NF_RULE_AF_IPV4?4u:16u))
+                return -1;
+    }
+    memcpy(b->qualification_shadow_targets,targets,count*sizeof(*targets));
+    memset(b->qualification_shadow_rules,0,sizeof(b->qualification_shadow_rules));
+    b->qualification_shadow_count=count;
+    b->qualification_shadows_requested=1;
+    b->qualification_shadows_installed=0;
     return 0;
 }
 
