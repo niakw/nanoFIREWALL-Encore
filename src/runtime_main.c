@@ -549,18 +549,6 @@ static int run_packet_runtime(
         else {nf_kernel_trace_stop();puts("[nanofirewall] native-log=UNAVAILABLE; counters only");}
     }
 
-    /*
-     * Early-hook invariant: once the native baseline is known safe, enable
-     * IPFW immediately. Policy construction then writes only to disabled
-     * staging and becomes effective by one atomic set swap.
-     */
-    if(nf_ipfw_backend_ps5_activate(&backend)!=0){
-        puts("[nanofirewall] ERROR stage=early-ipfw-enable reason=activation-failed; no policy installed");
-        nf_kernel_trace_stop();
-        nf_ipfw_backend_ps5_close(&backend);
-        return 13;
-    }
-    puts("[nanofirewall] ipfw=EARLY_ACTIVE phase=backend-open; policy-staging=pending");
     nf_ipfw_tx_backend tx =
         nf_ipfw_backend_ps5_transaction_ops(&backend);
     nf_packet_runtime_ops ops = {
@@ -574,7 +562,6 @@ static int run_packet_runtime(
             &runtime, policy, effective_caps, 1,
             &tx, &ops) != 0) {
         puts("[nanofirewall] packet-runtime=init-failed");
-        (void)nf_ipfw_backend_ps5_deactivate(&backend);
         nf_kernel_trace_stop();
         nf_ipfw_backend_ps5_close(&backend);
         return 14;
@@ -649,7 +636,6 @@ static int run_packet_runtime(
     unsigned packet_evidence=0;
     uint64_t sequence = 1;
     if(!g_running) {
-        (void)nf_ipfw_backend_ps5_deactivate(&backend);
         nf_packet_runtime_fini(&runtime);
         nf_kernel_trace_stop();
         nf_ipfw_backend_ps5_close(&backend);
@@ -658,14 +644,17 @@ static int run_packet_runtime(
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
     if(result==NF_PACKET_RUNTIME_OK && g_running){
-        result=nf_packet_runtime_tick(&runtime,monotonic_ms());
-        if(result==NF_PACKET_RUNTIME_OK){
-            printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; hooks were enabled before staging\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
-            printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
-                   backend.enable_present[0]?"present":"absent",
-                   backend.enable_present[1]?"present":"absent");
-            puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen after first atomic swap");
-            /* Seed counter identities immediately after verified policy swap. */
+        if(nf_ipfw_backend_ps5_activate(&backend)!=0)
+            result=NF_PACKET_RUNTIME_APPLY_FAILED;
+        else {
+            result=nf_packet_runtime_tick(&runtime,monotonic_ms());
+            if(result==NF_PACKET_RUNTIME_OK){
+                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; policy was staged before hook activation\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
+                printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
+                       backend.enable_present[0]?"present":"absent",
+                       backend.enable_present[1]?"present":"absent");
+                puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen after activation");
+                /* Seed counter identities immediately after verified activation. */
             if(policy->runtime.debug){
             int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
             counters_available=initial_counter_rc==0;
@@ -684,6 +673,7 @@ static int run_packet_runtime(
                     nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
             }
             next_sample=monotonic_ms()+counter_interval_ms;
+                }
             }
         }
     }
@@ -694,9 +684,9 @@ static int run_packet_runtime(
         printf("[nanofirewall] packet-runtime-start=%s\n",
                nf_packet_runtime_result_name(result));
         /*
-         * If the first policy never committed and the transaction is not
-         * ambiguous, undo the early global-hook enable immediately. A
-         * compromised or post-swap failure still retains state for safety.
+         * If startup fails before a committed generation and the transaction
+         * is not ambiguous, restore any hook state and owned sets immediately.
+         * A compromised or post-swap failure still retains state for safety.
          */
         if(runtime.tx_session.generation==0 &&
            !runtime.tx_session.recovery_compromised) {
@@ -706,7 +696,7 @@ static int run_packet_runtime(
             nf_packet_runtime_fini(&runtime);
             nf_ipfw_backend_ps5_close(&backend);
             if(hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED) {
-                puts("[nanofirewall] startup-failure=ROLLED_BACK; early IPFW hook restored");
+                puts("[nanofirewall] startup-failure=ROLLED_BACK; IPFW state restored");
                 return 15;
             }
             puts("[nanofirewall] startup-failure=ROLLBACK_FAILED; reboot required");
