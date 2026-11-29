@@ -517,6 +517,19 @@ static int run_packet_runtime(
            runtime_mode_name(policy->runtime.mode),qualified?"qualified":"manual-unqualified",
            qualified?"qualified-profile":"NOT_VERIFIED");
     if(!g_running)return 0;
+
+    nf_filter_backend_caps effective_caps =
+        qualified?qualification->filter_caps:nf_ipfw_manual_caps();
+    /* Numeric interface constraints are not encoded by this native backend.
+     * Reject them explicitly before opening or mutating the backend. */
+    effective_caps.capabilities &= ~NF_FILTER_CAP_INTERFACE;
+    nf_filter_compile_result supported=nf_filter_policy_supported(&policy->filters,&effective_caps);
+    if(supported!=NF_FILTER_COMPILE_OK){
+        printf("[nanofirewall] ERROR stage=policy-preflight mode=%s reason=%s; filter NOT_ACTIVE exit=14\n",
+               runtime_mode_name(policy->runtime.mode),nf_filter_compile_result_name(supported));
+        return 14;
+    }
+
     nf_ipfw_backend_ps5 backend;
     memset(&backend, 0, sizeof(backend));
     backend.fd = -1;
@@ -530,24 +543,24 @@ static int run_packet_runtime(
         return 13;
     }
 
-    nf_filter_backend_caps effective_caps =
-        qualified?qualification->filter_caps:nf_ipfw_manual_caps();
-    /* Numeric interface constraints are not encoded by this native backend.
-     * Reject them explicitly before preparing or mutating any rule. */
-    effective_caps.capabilities &= ~NF_FILTER_CAP_INTERFACE;
-    nf_filter_compile_result supported=nf_filter_policy_supported(&policy->filters,&effective_caps);
-    if(supported!=NF_FILTER_COMPILE_OK){
-        printf("[nanofirewall] ERROR stage=policy-preflight mode=%s reason=%s; filter NOT_ACTIVE exit=14\n",
-               runtime_mode_name(policy->runtime.mode),nf_filter_compile_result_name(supported));
-        nf_ipfw_backend_ps5_close(&backend);
-        return 14;
-    }
-
     if(policy->runtime.debug){
         if(nf_kernel_trace_start()==0&&nf_ipfw_backend_ps5_enable_trace(&backend)==0)
             puts("[nanofirewall] native-log=READY source=IPFW_O_LOG/kern.msgbuf");
         else {nf_kernel_trace_stop();puts("[nanofirewall] native-log=UNAVAILABLE; counters only");}
     }
+
+    /*
+     * Early-hook invariant: once the native baseline is known safe, enable
+     * IPFW immediately. Policy construction then writes only to disabled
+     * staging and becomes effective by one atomic set swap.
+     */
+    if(nf_ipfw_backend_ps5_activate(&backend)!=0){
+        puts("[nanofirewall] ERROR stage=early-ipfw-enable reason=activation-failed; no policy installed");
+        nf_kernel_trace_stop();
+        nf_ipfw_backend_ps5_close(&backend);
+        return 13;
+    }
+    puts("[nanofirewall] ipfw=EARLY_ACTIVE phase=backend-open; policy-staging=pending");
     nf_ipfw_tx_backend tx =
         nf_ipfw_backend_ps5_transaction_ops(&backend);
     nf_packet_runtime_ops ops = {
@@ -561,6 +574,8 @@ static int run_packet_runtime(
             &runtime, policy, effective_caps, 1,
             &tx, &ops) != 0) {
         puts("[nanofirewall] packet-runtime=init-failed");
+        (void)nf_ipfw_backend_ps5_deactivate(&backend);
+        nf_kernel_trace_stop();
         nf_ipfw_backend_ps5_close(&backend);
         return 14;
     }
@@ -634,45 +649,41 @@ static int run_packet_runtime(
     unsigned packet_evidence=0;
     uint64_t sequence = 1;
     if(!g_running) {
+        (void)nf_ipfw_backend_ps5_deactivate(&backend);
         nf_packet_runtime_fini(&runtime);
+        nf_kernel_trace_stop();
         nf_ipfw_backend_ps5_close(&backend);
         return 0;
     }
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
     if(result==NF_PACKET_RUNTIME_OK && g_running){
-        if(nf_ipfw_backend_ps5_activate(&backend)!=0)result=NF_PACKET_RUNTIME_APPLY_FAILED;
-        else {
-            result=nf_packet_runtime_tick(&runtime,monotonic_ms());
-            if(result==NF_PACKET_RUNTIME_OK){
-                printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; packet effects pending hardware test\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
-                printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
-                       backend.enable_present[0]?"present":"absent",
-                       backend.enable_present[1]?"present":"absent");
-                puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen until clean stop");
-                /* Seed counter identities immediately after verified activation.
-                 * Manual 13.60 qualification samples every 5 seconds so short
-                 * packet-path tests are observable; a qualified production
-                 * profile may use the lower-overhead 60-second cadence. */
-                if(policy->runtime.debug){
-                int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
-                counters_available=initial_counter_rc==0;
-                if(initial_counter_rc!=0) {
-                    tracker.valid=0;
-                    puts("[nanofirewall] reject-counters=initial-baseline-unavailable; retrying");
-                    nf_reject_log_printf("COUNTER_UNAVAILABLE phase=initial; no rejection count inferred");
-                }
-                printf("[nanofirewall] reject-counter-interval-ms=%llu profile=%s\n",
-                       (unsigned long long)counter_interval_ms,
-                       qualified?"qualified":"manual-qualification");
-                if(backend.trace_enabled&&!backend.log_quota)puts("[nanofirewall] native-log=quota-unavailable; counters only");
-                if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&backend.table.action==NF_ACTION_DENY){
-                    (void)diagnostic_target_coverage(&backend,NULL);
-                    if(qualification_counter_sample(&backend,&qualification_counters)!=0)
-                        nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
-                }
-                next_sample=monotonic_ms()+counter_interval_ms;
-                }
+        result=nf_packet_runtime_tick(&runtime,monotonic_ms());
+        if(result==NF_PACKET_RUNTIME_OK){
+            printf("[nanofirewall] ipfw=ACTIVE_READBACK_OK native-rules=%zu table-entries=%zu; hooks were enabled before staging\n",backend.table.fixed.count+(backend.table.count?2u:0u),backend.table.count);
+            printf("[nanofirewall] PACKET_EFFECT_NOT_VERIFIED ipv4-control=%s ipv6-control=%s; readback is not packet capture\n",
+                   backend.enable_present[0]?"present":"absent",
+                   backend.enable_present[1]?"present":"absent");
+            puts("[nanofirewall] policy=STARTUP_ONLY; active rules frozen after first atomic swap");
+            /* Seed counter identities immediately after verified policy swap. */
+            if(policy->runtime.debug){
+            int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
+            counters_available=initial_counter_rc==0;
+            if(initial_counter_rc!=0) {
+                tracker.valid=0;
+                puts("[nanofirewall] reject-counters=initial-baseline-unavailable; retrying");
+                nf_reject_log_printf("COUNTER_UNAVAILABLE phase=initial; no rejection count inferred");
+            }
+            printf("[nanofirewall] reject-counter-interval-ms=%llu profile=%s\n",
+                   (unsigned long long)counter_interval_ms,
+                   qualified?"qualified":"manual-qualification");
+            if(backend.trace_enabled&&!backend.log_quota)puts("[nanofirewall] native-log=quota-unavailable; counters only");
+            if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&backend.table.action==NF_ACTION_DENY){
+                (void)diagnostic_target_coverage(&backend,NULL);
+                if(qualification_counter_sample(&backend,&qualification_counters)!=0)
+                    nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
+            }
+            next_sample=monotonic_ms()+counter_interval_ms;
             }
         }
     }
