@@ -9,6 +9,7 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <net/route.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -153,6 +154,11 @@ static int read_default_state(int family,nf_route_default_state *state){
     free(routes);*state=found;return 0;
 }
 
+static const char *route_interface_name(uint32_t ifindex,char buffer[IFNAMSIZ]){
+    if(ifindex&&!if_indextoname(ifindex,buffer))return "UNKNOWN";
+    return ifindex?buffer:"NONE";
+}
+
 static int unique_native_id(nf_route_name_to_index_fn fn,uint32_t route_ifindex,uint32_t *native){
     if(!fn||!native||!route_ifindex)return -1;
     unsigned matches=0;uint32_t found=0;
@@ -185,8 +191,10 @@ static int capture4(nf_route_containment_ps5 *c,uint32_t expected_ifindex){
                           (unsigned)(c->initial4&&c->gateway4!=value));
         c->gateway4=value;c->route_ifindex4=expected_ifindex;c->initial4=1;
     }
-    nf_log_printf("[nanofirewall] route-containment preflight family=IPv4 raw=0x%08x ifindex=%u result=%s\n",
-                  (unsigned)raw,(unsigned)expected_ifindex,ok?"READY":"FAILED");
+    char ifname[IFNAMSIZ]={0};
+    nf_log_printf("[nanofirewall] route-containment preflight family=IPv4 raw=0x%08x ifindex=%u interface=%s result=%s\n",
+                  (unsigned)raw,(unsigned)expected_ifindex,
+                  route_interface_name(expected_ifindex,ifname),ok?"READY":"FAILED");
     return ok?0:-1;
 }
 
@@ -211,8 +219,10 @@ static int capture6(nf_route_containment_ps5 *c,uint32_t route_ifindex){
         c->route_ifindex6=route_ifindex;c->initial6=1;
     }
     nf_secure_zero(value,sizeof(value));nf_secure_zero(sentinel,sizeof(sentinel));
-    nf_log_printf("[nanofirewall] route-containment preflight family=IPv6 raw=0x%08x ifindex=%u result=%s\n",
-                  (unsigned)raw,(unsigned)route_ifindex,ok?"READY":"FAILED");
+    char ifname[IFNAMSIZ]={0};
+    nf_log_printf("[nanofirewall] route-containment preflight family=IPv6 raw=0x%08x ifindex=%u interface=%s result=%s\n",
+                  (unsigned)raw,(unsigned)route_ifindex,
+                  route_interface_name(route_ifindex,ifname),ok?"READY":"FAILED");
     return ok?0:-1;
 }
 
