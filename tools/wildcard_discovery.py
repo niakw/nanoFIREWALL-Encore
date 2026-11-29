@@ -152,8 +152,12 @@ def discover(profile, exact, previous, config, now):
     publisher=[name for name in inventory
                if name not in critical and any(fnmatch.fnmatchcase(name,m) for m in publisher_masks)]
     general=[name for name in inventory if name not in critical and name not in publisher]
-    critical_budget=min(limit,int(config.get("critical_dns_budget",limit//3)))
-    publisher_budget=min(limit-critical_budget,int(config.get("publisher_dns_budget",limit//3)))
+    # Backward-compatible defaults: without explicit tier quotas, critical
+    # masks retain the old behavior and may consume the whole budget.
+    critical_default=limit if critical_masks else 0
+    critical_budget=min(limit,int(config.get("critical_dns_budget",critical_default)))
+    publisher_default=max(0,limit-critical_budget)
+    publisher_budget=min(limit-critical_budget,int(config.get("publisher_dns_budget",publisher_default)))
     selected=sorted(critical,key=rank)[:critical_budget]
     selected+=sorted(publisher,key=rank)[:publisher_budget]
     remaining=limit-len(selected)
