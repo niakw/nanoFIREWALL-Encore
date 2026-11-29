@@ -1,5 +1,11 @@
 # Architecture decision record — 2026-11-27
 
+## Current manual candidate — 2026-11-29
+
+The sections below retain historical 2026-11-27 design decisions. The *current implementation* now performs a read-only network inventory before all modes; native IPFW rules handle selective policies, and `no_internet` uses IPFW plus a Sony native default-route guard. The guard captures a fresh route owner and gateway after Wi-Fi/Ethernet changes, refuses specific gateway escapes/multiple defaults and verifies recovery before IPFW teardown. A residual or compromised route state refuses native termination. See [recovery audit](NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md).
+
+Limited manual PS5 13.60 tests observed a PlayStation page failing to load in `no_internet` and `allow_internet_except`; attribution to a particular DENY rule, physical switchover restoration, external capture and production qualification are **not established**. The first user-requested distribution is a labeled **manual prerelease**, not a production release. nanoDNS-Encore remains separate and optional for DNS-level hostname filtering.
+
 ## Decision
 Prioritize native Sony networking interfaces (libSceNet, libSceNetCtl), not kernel code patches. Start with read-only runtime capability detection. Do not guess function signatures, NIDs, firmware offsets, authorization requirements or semantics. Routing isolation is not equivalent to packet filtering. No runtime mutation until the ABI and restoration contract are evidenced on firmware 13.60.
 
