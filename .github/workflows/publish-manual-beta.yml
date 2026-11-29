@@ -1,0 +1,119 @@
+name: Publish one-shot manual PS5 beta
+
+on:
+  workflow_run:
+    workflows: ["Diagnostic build"]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: manual-beta-v0.1.0-13.60-beta.1
+  cancel-in-progress: false
+
+jobs:
+  publish-manual-beta:
+    # This is NOT a firmware production qualification or autoload approval.
+    # Publish only the specific, explicitly requested release commit after
+    # its own Diagnostic build has succeeded (both host and PS5 jobs).
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         startsWith(github.event.workflow_run.head_commit.message, 'release: v0.1.0-13.60-beta.1') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out exact successful build source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Verify one-shot commit identity
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git log -1 --format=%s)" = "release: v0.1.0-13.60-beta.1"
+          test -f docs/releases/v0.1.0-13.60-beta.1.md
+
+      - name: Retrieve candidate from the successful PS5 build
+        uses: actions/download-artifact@v7
+        with:
+          name: nanoFirewall-Encore
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-source
+
+      - name: Verify and prepare manual-only release ZIPs
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import hashlib, os, re
+          src=Path("release-source")
+          files={p.relative_to(src).as_posix():p.read_bytes()
+                 for p in src.rglob("*") if p.is_file()}
+          expected={
+              "data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf",
+              "data/nanofirewall/nanofirewall.ini",
+              "data/nanofirewall/allowlist.ini",
+              "data/nanofirewall/denylist.ini",
+              "data/nanofirewall/allow-ip.db",
+              "data/nanofirewall/deny-ip.db",
+              "data/nanofirewall/allow-official-active.db",
+              "data/nanofirewall/deny-official-active.db",
+              "data/nanofirewall/allow-active.db",
+              "data/nanofirewall/deny-active.db",
+          }
+          assert set(files)==expected, ("unexpected packaging shape",set(files)^expected)
+          elf=files["data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"]
+          assert elf.startswith(b"\x7fELF")
+          assert os.environ["HEAD_SHA"].encode("ascii") in elf, "ELF not from exact CI HEAD"
+          ini=files["data/nanofirewall/nanofirewall.ini"].decode("utf-8")
+          assert re.search(r"(?m)^mode=.*$",ini)
+          assert re.search(r"(?m)^debug=.*$",ini)
+          out=Path("release-assets")
+          out.mkdir(exist_ok=True)
+          sums=[]
+          for mode in ("no_internet","allow_internet_except"):
+              adjusted=re.sub(r"(?m)^mode=.*$",f"mode={mode}",ini)
+              adjusted=re.sub(r"(?m)^debug=.*$","debug=1",adjusted)
+              target=out/f"nanoFirewall-Encore-v0.1.0-13.60-beta.1-{mode}-debug1.zip"
+              with ZipFile(target,"w",compression=ZIP_DEFLATED,compresslevel=6) as z:
+                  for path in sorted(files):
+                      z.writestr(path,adjusted.encode("utf-8")
+                                 if path=="data/nanofirewall/nanofirewall.ini"
+                                 else files[path])
+              with ZipFile(target) as z:
+                  assert z.testzip() is None
+                  assert set(z.namelist())==expected
+                  assert z.read("data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf")==elf
+                  assert z.read("data/nanofirewall/nanofirewall.ini")==adjusted.encode("utf-8")
+              sums.append(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}")
+          (out/"SHA256SUMS.txt").write_text("\n".join(sums)+"\n",encoding="utf-8")
+          print("\n".join(sums))
+          PY
+
+      - name: Publish explicit unqualified manual prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tag="v0.1.0-13.60-beta.1"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Manual prerelease already exists; refusing to overwrite."
+            exit 0
+          fi
+          gh release create "$tag" \
+            release-assets/*.zip release-assets/SHA256SUMS.txt \
+            --target "$TARGET_SHA" \
+            --prerelease \
+            --title "nanoFirewall Encore v0.1.0 — PS5 13.60 manual beta" \
+            --notes-file docs/releases/v0.1.0-13.60-beta.1.md
