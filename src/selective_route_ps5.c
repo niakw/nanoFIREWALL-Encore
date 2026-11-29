@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 #define NF_ROUTE_DUMP_MAX (8u * 1024u * 1024u)
-#define NF_ROUTE_OWNER_FLAGS (RTF_REJECT | RTF_STATIC | RTF_PROTO1)
+#define NF_ROUTE_OWNER_FLAGS (RTF_REJECT | RTF_STATIC | RTF_PROTO1 | RTF_GATEWAY)
 
 static size_t sa_span(size_t n) {
     size_t a = sizeof(long);
@@ -202,8 +202,9 @@ static int build_route_message(nf_selective_route_ps5 *c,
     struct rt_msghdr *rtm = (struct rt_msghdr *)buf;
     rtm->rtm_version = RTM_VERSION;
     rtm->rtm_type = (uint8_t)type;
-    rtm->rtm_flags = RTF_UP | RTF_STATIC | RTF_REJECT | RTF_PROTO1;
-    rtm->rtm_addrs = RTA_DST;
+    rtm->rtm_flags = RTF_UP | RTF_STATIC | RTF_REJECT | RTF_PROTO1 |
+                     RTF_GATEWAY;
+    rtm->rtm_addrs = RTA_DST | RTA_GATEWAY;
     rtm->rtm_pid = getpid();
     rtm->rtm_seq = (int)++c->sequence;
 
@@ -220,6 +221,13 @@ static int build_route_message(nf_selective_route_ps5 *c,
         dst.sin_family = AF_INET;
         memcpy(&dst.sin_addr, cidr->address, 4);
         if (append_sockaddr(buf, cap, &off, &dst, sizeof(dst)))
+            return -1;
+        struct sockaddr_in gateway;
+        memset(&gateway, 0, sizeof(gateway));
+        gateway.sin_len = sizeof(gateway);
+        gateway.sin_family = AF_INET;
+        gateway.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (append_sockaddr(buf, cap, &off, &gateway, sizeof(gateway)))
             return -1;
         if (!host) {
             struct sockaddr_in mask;
@@ -240,6 +248,13 @@ static int build_route_message(nf_selective_route_ps5 *c,
         dst.sin6_family = AF_INET6;
         memcpy(&dst.sin6_addr, cidr->address, 16);
         if (append_sockaddr(buf, cap, &off, &dst, sizeof(dst)))
+            return -1;
+        struct sockaddr_in6 gateway;
+        memset(&gateway, 0, sizeof(gateway));
+        gateway.sin6_len = sizeof(gateway);
+        gateway.sin6_family = AF_INET6;
+        gateway.sin6_addr = in6addr_loopback;
+        if (append_sockaddr(buf, cap, &off, &gateway, sizeof(gateway)))
             return -1;
         if (!host) {
             struct sockaddr_in6 mask;
