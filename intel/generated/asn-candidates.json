@@ -1,0 +1,130 @@
+{
+  "note": "Evidence only. No ASN is enforced until explicitly configured with holder validation.",
+  "publishers": {
+    "capcom": {
+      "candidates": [
+        {
+          "asn": 16509,
+          "hits": 4,
+          "holder": "AMAZON-02 - Amazon.com, Inc.",
+          "max_groups_per_sample_ip": 1,
+          "prefixes": [
+            "18.160.248.0/22"
+          ],
+          "review_status": "holder-review-required",
+          "samples": [
+            "18.160.249.101",
+            "18.160.249.112",
+            "18.160.249.125",
+            "18.160.249.127"
+          ],
+          "shared_observation_risk": false,
+          "shared_sample_ips": []
+        }
+      ],
+      "label": "Capcom",
+      "sampled_ips": 4
+    },
+    "konami": {
+      "candidates": [
+        {
+          "asn": 2497,
+          "hits": 1,
+          "holder": "IIJ - Internet Initiative Japan Inc.",
+          "max_groups_per_sample_ip": 1,
+          "prefixes": [
+            "210.149.0.0/16"
+          ],
+          "review_status": "holder-review-required",
+          "samples": [
+            "210.149.81.150"
+          ],
+          "shared_observation_risk": false,
+          "shared_sample_ips": []
+        }
+      ],
+      "label": "Konami",
+      "sampled_ips": 1
+    },
+    "sega": {
+      "candidates": [
+        {
+          "asn": 16509,
+          "hits": 3,
+          "holder": "AMAZON-02 - Amazon.com, Inc.",
+          "max_groups_per_sample_ip": 2,
+          "prefixes": [
+            "13.112.0.0/14",
+            "13.158.0.0/15",
+            "76.76.21.0/24"
+          ],
+          "review_status": "shared-origin-review",
+          "samples": [
+            "13.114.176.160",
+            "13.159.249.119",
+            "76.76.21.21"
+          ],
+          "shared_observation_risk": true,
+          "shared_sample_ips": [
+            "76.76.21.21"
+          ]
+        }
+      ],
+      "label": "SEGA",
+      "sampled_ips": 3
+    },
+    "ubisoft": {
+      "candidates": [
+        {
+          "asn": 14618,
+          "hits": 4,
+          "holder": "AMAZON-AES - Amazon.com, Inc.",
+          "max_groups_per_sample_ip": 1,
+          "prefixes": [
+            "54.242.0.0/15",
+            "98.80.0.0/13",
+            "100.48.0.0/12"
+          ],
+          "review_status": "holder-review-required",
+          "samples": [
+            "54.243.214.18",
+            "98.85.29.205",
+            "98.87.211.87",
+            "100.63.73.99"
+          ],
+          "shared_observation_risk": false,
+          "shared_sample_ips": []
+        }
+      ],
+      "label": "Ubisoft",
+      "sampled_ips": 4
+    },
+    "xbox": {
+      "candidates": [
+        {
+          "asn": 8075,
+          "hits": 4,
+          "holder": "MICROSOFT-CORP-MSN-AS-BLOCK - Microsoft Corporation",
+          "max_groups_per_sample_ip": 1,
+          "prefixes": [
+            "20.64.0.0/10",
+            "20.192.0.0/10"
+          ],
+          "review_status": "holder-review-required",
+          "samples": [
+            "20.70.246.20",
+            "20.76.201.171",
+            "20.112.250.133",
+            "20.231.239.246"
+          ],
+          "shared_observation_risk": false,
+          "shared_sample_ips": []
+        }
+      ],
+      "label": "Xbox / Microsoft Gaming",
+      "sampled_ips": 4
+    }
+  },
+  "queries_used": 16,
+  "query_budget": 48
+}

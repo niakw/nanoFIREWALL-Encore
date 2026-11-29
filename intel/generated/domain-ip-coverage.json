@@ -7,13 +7,13 @@
     ],
     "exact_total": 7,
     "exact_with_ip": 5,
-    "unique_cidrs": 55,
+    "unique_cidrs": 56,
     "wildcard_total": 7,
     "wildcard_with_concrete_or_provider_evidence": 7,
     "wildcard_without_evidence": []
   },
   "deny": {
-    "effective_cidrs": 6020,
+    "effective_cidrs": 7532,
     "exact_missing": [
       "1cpublishing.eu",
       "2kcoretech.online",
@@ -113,9 +113,9 @@
     ],
     "exact_total": 859,
     "exact_with_ip": 764,
-    "unique_cidrs": 6893,
+    "unique_cidrs": 8366,
     "wildcard_total": 862,
-    "wildcard_with_concrete_or_provider_evidence": 42,
+    "wildcard_with_concrete_or_provider_evidence": 53,
     "wildcard_without_evidence": [
       "*.11bitstudios.com",
       "*.1cpublishing.eu",
@@ -724,11 +724,8 @@
       "*.runescape.com",
       "*.runningwithscissors.com",
       "*.ryugagotoku.com",
-      "*.saber.games",
       "*.saber3d.com",
       "*.saberinteractive.com",
-      "*.sabotagestudio.com",
-      "*.santamonicastudio.com",
       "*.satisfactorygame.com",
       "*.scopely.com",
       "*.scopely.io",
@@ -786,7 +783,6 @@
       "*.steamdeck.com",
       "*.steamgames.com",
       "*.steamserver.net",
-      "*.steamstatic.com",
       "*.steamusercontent.com",
       "*.steelwoolgames.com",
       "*.steelwoolstudios.com",
@@ -897,12 +893,9 @@
       "*.wemade.com",
       "*.wherewindsmeetgame.com",
       "*.whitethorngames.com",
-      "*.wii.com",
       "*.wiredproductions.com",
       "*.wolfenstein.com",
-      "*.worldoftanks.com",
       "*.worldofwarcraft.com",
-      "*.worldofwarships.com",
       "*.wutheringwaves.com",
       "*.xbox.com",
       "*.xboxgamepass.com",
@@ -929,14 +922,10 @@
       "*.zenstudios.com",
       "*.zynga.com",
       "*.zyngagames.com",
-      "*gaikai*",
       "*psn-rsc*",
       "*psndl*",
       "*ribob01*",
-      "*scea*",
-      "*scei*",
-      "*sie-rd*",
-      "*siedev*"
+      "*sie-rd*"
     ]
   }
 }

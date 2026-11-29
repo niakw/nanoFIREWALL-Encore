@@ -7,14 +7,21 @@
         "prefixes": 2
       }
     ],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Bandai Namco",
     "observed_domains": 3,
-    "observed_host_cidrs": 17,
-    "provider_cidrs": 2
+    "observed_host_cidrs": 13,
+    "provider_cidrs": 2,
+    "wildcard_selector_coverage_pct": 66.67,
+    "wildcard_selectors_with_evidence": 2
   },
   "blizzard": {
     "authoritative_asns": [
@@ -24,25 +31,39 @@
         "prefixes": 176
       }
     ],
+    "configured_exact_selectors": 2,
     "configured_selectors": 4,
+    "configured_wildcard_selectors": 2,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 2,
     "label": "Blizzard / Battle.net",
     "observed_domains": 5,
     "observed_host_cidrs": 8,
-    "provider_cidrs": 176
+    "provider_cidrs": 176,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 2
   },
   "capcom": {
     "authoritative_asns": [],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Capcom",
     "observed_domains": 3,
     "observed_host_cidrs": 10,
-    "provider_cidrs": 0
+    "provider_cidrs": 0,
+    "wildcard_selector_coverage_pct": 0.0,
+    "wildcard_selectors_with_evidence": 0
   },
   "ea": {
     "authoritative_asns": [
@@ -62,14 +83,21 @@
         "prefixes": 1
       }
     ],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Electronic Arts",
     "observed_domains": 3,
     "observed_host_cidrs": 16,
-    "provider_cidrs": 3
+    "provider_cidrs": 3,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 3
   },
   "epic": {
     "authoritative_asns": [
@@ -84,25 +112,39 @@
         "prefixes": 2
       }
     ],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Epic Games",
     "observed_domains": 3,
     "observed_host_cidrs": 9,
-    "provider_cidrs": 3
+    "provider_cidrs": 3,
+    "wildcard_selector_coverage_pct": 66.67,
+    "wildcard_selectors_with_evidence": 2
   },
   "konami": {
     "authoritative_asns": [],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 1,
     "label": "Konami",
     "observed_domains": 1,
     "observed_host_cidrs": 1,
-    "provider_cidrs": 0
+    "provider_cidrs": 0,
+    "wildcard_selector_coverage_pct": 0.0,
+    "wildcard_selectors_with_evidence": 0
   },
   "nintendo": {
     "authoritative_asns": [
@@ -112,14 +154,21 @@
         "prefixes": 14
       }
     ],
+    "configured_exact_selectors": 0,
     "configured_selectors": 2,
-    "discovered_candidates": 386,
-    "discovered_with_ip": 37,
-    "discovery_coverage_pct": 9.59,
+    "configured_wildcard_selectors": 2,
+    "discovered_candidates": 349,
+    "discovered_with_ip": 109,
+    "discovery_coverage_pct": 31.23,
+    "discovery_never_attempted": 94,
+    "discovery_pending": 240,
+    "exact_selectors_with_ip": 0,
     "label": "Nintendo",
-    "observed_domains": 89,
-    "observed_host_cidrs": 429,
-    "provider_cidrs": 14
+    "observed_domains": 198,
+    "observed_host_cidrs": 730,
+    "provider_cidrs": 14,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 2
   },
   "riot": {
     "authoritative_asns": [
@@ -129,25 +178,39 @@
         "prefixes": 37
       }
     ],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 2,
     "label": "Riot Games",
     "observed_domains": 3,
-    "observed_host_cidrs": 31,
-    "provider_cidrs": 37
+    "observed_host_cidrs": 35,
+    "provider_cidrs": 37,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 3
   },
   "sega": {
     "authoritative_asns": [],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 2,
     "label": "SEGA",
     "observed_domains": 2,
     "observed_host_cidrs": 3,
-    "provider_cidrs": 0
+    "provider_cidrs": 0,
+    "wildcard_selector_coverage_pct": 0.0,
+    "wildcard_selectors_with_evidence": 0
   },
   "sony-playstation": {
     "authoritative_asns": [
@@ -177,14 +240,21 @@
         "prefixes": 6
       }
     ],
+    "configured_exact_selectors": 2,
     "configured_selectors": 5,
-    "discovered_candidates": 2026,
-    "discovered_with_ip": 222,
-    "discovery_coverage_pct": 10.96,
+    "configured_wildcard_selectors": 3,
+    "discovered_candidates": 1804,
+    "discovered_with_ip": 221,
+    "discovery_coverage_pct": 12.25,
+    "discovery_never_attempted": 688,
+    "discovery_pending": 1583,
+    "exact_selectors_with_ip": 2,
     "label": "Sony / PlayStation",
-    "observed_domains": 548,
-    "observed_host_cidrs": 3206,
-    "provider_cidrs": 189
+    "observed_domains": 769,
+    "observed_host_cidrs": 4340,
+    "provider_cidrs": 189,
+    "wildcard_selector_coverage_pct": 66.67,
+    "wildcard_selectors_with_evidence": 2
   },
   "square-enix": {
     "authoritative_asns": [
@@ -204,14 +274,21 @@
         "prefixes": 3
       }
     ],
+    "configured_exact_selectors": 5,
     "configured_selectors": 10,
+    "configured_wildcard_selectors": 5,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 4,
     "label": "Square Enix",
     "observed_domains": 4,
     "observed_host_cidrs": 3,
-    "provider_cidrs": 15
+    "provider_cidrs": 15,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 5
   },
   "take-two": {
     "authoritative_asns": [
@@ -231,25 +308,39 @@
         "prefixes": 5
       }
     ],
+    "configured_exact_selectors": 4,
     "configured_selectors": 8,
+    "configured_wildcard_selectors": 4,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Take-Two / Rockstar",
     "observed_domains": 3,
-    "observed_host_cidrs": 12,
-    "provider_cidrs": 32
+    "observed_host_cidrs": 13,
+    "provider_cidrs": 32,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 4
   },
   "ubisoft": {
     "authoritative_asns": [],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Ubisoft",
     "observed_domains": 3,
-    "observed_host_cidrs": 16,
-    "provider_cidrs": 0
+    "observed_host_cidrs": 12,
+    "provider_cidrs": 0,
+    "wildcard_selector_coverage_pct": 0.0,
+    "wildcard_selectors_with_evidence": 0
   },
   "valve-steam": {
     "authoritative_asns": [
@@ -259,24 +350,38 @@
         "prefixes": 78
       }
     ],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 3,
     "label": "Valve / Steam",
     "observed_domains": 6,
-    "observed_host_cidrs": 125,
-    "provider_cidrs": 78
+    "observed_host_cidrs": 141,
+    "provider_cidrs": 78,
+    "wildcard_selector_coverage_pct": 100.0,
+    "wildcard_selectors_with_evidence": 3
   },
   "xbox": {
     "authoritative_asns": [],
+    "configured_exact_selectors": 3,
     "configured_selectors": 6,
+    "configured_wildcard_selectors": 3,
     "discovered_candidates": 0,
     "discovered_with_ip": 0,
     "discovery_coverage_pct": null,
+    "discovery_never_attempted": 0,
+    "discovery_pending": 0,
+    "exact_selectors_with_ip": 2,
     "label": "Xbox / Microsoft Gaming",
     "observed_domains": 3,
     "observed_host_cidrs": 40,
-    "provider_cidrs": 0
+    "provider_cidrs": 0,
+    "wildcard_selector_coverage_pct": 0.0,
+    "wildcard_selectors_with_evidence": 0
   }
 }
