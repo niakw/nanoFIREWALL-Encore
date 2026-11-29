@@ -330,6 +330,137 @@ int nf_ps5_collect_packet_scope(void *opaque,nf_runtime_snapshot *snapshot) {
     return collect_snapshot_impl(opaque,snapshot,1);
 }
 
+
+/* Stable only within this native runtime: a topology change hint, not a
+ * security signature or a guarantee that packets traverse IPFW. Private
+ * address bytes are hashed in memory and never printed. The PF_ROUTE
+ * parser does not expose default-gateway bytes; no_internet therefore
+ * retains its independent, per-tick gateway verification. */
+static uint64_t inventory_hash_bytes(uint64_t h,const void *bytes,size_t n){
+    const uint8_t *p=bytes;
+    for(size_t i=0;i<n;++i){
+        h^=p[i];
+        h*=UINT64_C(1099511628211);
+    }
+    return h;
+}
+
+static uint64_t network_inventory_signature(const nf_ps5_snapshot_source *source){
+    uint64_t h=UINT64_C(14695981039346656037);
+#define MIX_FIELD(field) (h=inventory_hash_bytes(h,&(field),sizeof(field)))
+    MIX_FIELD(source->interface_count);
+    MIX_FIELD(source->address_count);
+    MIX_FIELD(source->route_count);
+    for(size_t i=0;i<source->interface_count;++i){
+        const nf_interface_meta *m=&source->interfaces[i];
+        MIX_FIELD(m->interface_id);MIX_FIELD(m->present);
+        MIX_FIELD(m->up);MIX_FIELD(m->loopback);MIX_FIELD(m->point_to_point);
+    }
+    for(size_t i=0;i<source->address_count;++i){
+        const nf_interface_address_record *a=&source->addresses[i];
+        MIX_FIELD(a->route_ifindex);MIX_FIELD(a->family);
+        MIX_FIELD(a->prefix_length);MIX_FIELD(a->present);
+        h=inventory_hash_bytes(h,a->address,sizeof(a->address));
+    }
+    for(size_t i=0;i<source->route_count;++i){
+        const nf_route *r=&source->routes[i];
+        MIX_FIELD(r->interface_id);MIX_FIELD(r->family);MIX_FIELD(r->kind);
+        MIX_FIELD(r->trusted_lan);MIX_FIELD(r->local_scope_verified);
+        if(source->details[i].valid){
+            MIX_FIELD(source->details[i].prefix_length);
+            h=inventory_hash_bytes(h,source->details[i].network,
+                                   sizeof(source->details[i].network));
+        }
+    }
+#undef MIX_FIELD
+    return h;
+}
+
+static void network_inventory_log(const nf_ps5_snapshot_source *source,const char *phase){
+    nf_log_printf("[nanofirewall] network-inventory phase=%s interfaces=%zu addresses=%zu routes=%zu source=PF_ROUTE+getifaddrs mutation=NONE packet-effect=NOT_PROVEN\n",
+                  phase,source->interface_count,source->address_count,source->route_count);
+    size_t unassociated=0;
+    for(size_t k=0;k<source->route_count;++k){
+        int mapped=0;
+        for(size_t i=0;i<source->interface_count;++i){
+            if(source->routes[k].interface_id==source->interfaces[i].interface_id){
+                mapped=1;break;
+            }
+        }
+        if(!mapped)++unassociated;
+    }
+    for(size_t i=0;i<source->interface_count;++i){
+        const nf_interface_meta *m=&source->interfaces[i];
+        char name[IFNAMSIZ]={0};
+        const char *label=if_indextoname(m->interface_id,name)?name:"UNKNOWN";
+        size_t addresses4=0,addresses6=0;
+        size_t defaults4=0,defaults6=0,gateway4=0,gateway6=0;
+        size_t connected4=0,connected6=0,other4=0,other6=0;
+        size_t local4=0,local6=0;
+        for(size_t j=0;j<source->address_count;++j){
+            const nf_interface_address_record *a=&source->addresses[j];
+            if(!a->present||a->route_ifindex!=m->interface_id)continue;
+            if(a->family==NF_AF_IPV4)++addresses4;
+            else if(a->family==NF_AF_IPV6)++addresses6;
+        }
+        for(size_t j=0;j<source->route_count;++j){
+            const nf_route *r=&source->routes[j];
+            if(r->interface_id!=m->interface_id)continue;
+            if(r->family==NF_AF_IPV4){
+                if(r->kind==NF_ROUTE_DEFAULT)++defaults4;
+                else if(r->kind==NF_ROUTE_GATEWAY_SPECIFIC)++gateway4;
+                else if(r->kind==NF_ROUTE_CONNECTED)++connected4;
+                else ++other4;
+                if(r->trusted_lan&&r->local_scope_verified)++local4;
+            }else if(r->family==NF_AF_IPV6){
+                if(r->kind==NF_ROUTE_DEFAULT)++defaults6;
+                else if(r->kind==NF_ROUTE_GATEWAY_SPECIFIC)++gateway6;
+                else if(r->kind==NF_ROUTE_CONNECTED)++connected6;
+                else ++other6;
+                if(r->trusted_lan&&r->local_scope_verified)++local6;
+            }
+        }
+        nf_log_printf("[nanofirewall] network-interface phase=%s name=%s ifindex=%u up=%u loopback=%u p2p=%u addr4=%zu addr6=%zu default4=%zu default6=%zu gateway4=%zu gateway6=%zu connected4=%zu connected6=%zu other4=%zu other6=%zu trusted-lan4=%zu trusted-lan6=%zu policy-interface-filter=NONE\n",
+                      phase,label,(unsigned)m->interface_id,
+                      (unsigned)m->up,(unsigned)m->loopback,(unsigned)m->point_to_point,
+                      addresses4,addresses6,defaults4,defaults6,gateway4,gateway6,
+                      connected4,connected6,other4,other6,local4,local6);
+    }
+    if(unassociated)
+        nf_log_printf("[nanofirewall] network-inventory phase=%s routes-without-known-interface=%zu action=NOT_MUTATED\n",
+                      phase,unassociated);
+    nf_log_printf("[nanofirewall] network-inventory phase=%s status=READY topology-only=1 selective-ipfw-packet-coverage=UNQUALIFIED\n",phase);
+}
+
+int nf_ps5_network_inventory_startup(nf_ps5_snapshot_source *source,
+                                     uint64_t *signature){
+    if(!source||!signature)return -1;
+    nf_runtime_snapshot snapshot={0};
+    if(nf_ps5_collect_packet_scope(source,&snapshot)!=0){
+        nf_log_puts("[nanofirewall] network-inventory phase=startup status=FAILED; no native mutation authorized");
+        return -1;
+    }
+    network_inventory_log(source,"startup");
+    *signature=network_inventory_signature(source);
+    return 0;
+}
+
+int nf_ps5_network_inventory_poll(nf_ps5_snapshot_source *source,
+                                  uint64_t *signature){
+    if(!source||!signature)return -1;
+    nf_runtime_snapshot snapshot={0};
+    if(nf_ps5_collect_packet_scope(source,&snapshot)!=0){
+        nf_log_puts("[nanofirewall] network-inventory phase=poll status=FAILED; topology not qualified");
+        return -1;
+    }
+    uint64_t next=network_inventory_signature(source);
+    if(next==*signature)return 0;
+    *signature=next;
+    network_inventory_log(source,"topology-change");
+    nf_log_puts("[nanofirewall] network-inventory topology=CHANGED active-ipfw-rules=FROZEN; no reactivation or route mutation from inventory");
+    return 1;
+}
+
 int nf_ps5_verify_route_isolation(void *opaque) {
     nf_ps5_snapshot_source *source = opaque;
     nf_runtime_snapshot snapshot;
