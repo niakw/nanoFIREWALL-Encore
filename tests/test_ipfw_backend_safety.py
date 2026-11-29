@@ -27,16 +27,21 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn(".evidence_id=0",q.replace(" ",""))
         self.assertIn(".capabilities=0",q.replace(" ",""))
 
-    def test_qualification_shadow_is_bounded_to_existing_deny_target(self):
+    def test_qualification_shadows_are_bounded_to_existing_deny_targets(self):
         runtime=(ROOT/"src"/"runtime_main.c").read_text(encoding="utf-8")
-        self.assertIn("nf_ipfw_backend_ps5_set_qualification_shadow",runtime)
-        self.assertIn("priority-startup-refresh",runtime)
-        self.assertIn("DIRECT_MATCH_VERIFIED",runtime)
-        self.assertIn("TABLE_LOOKUP_MISS_CONFIRMED",runtime)
-        self.assertIn("cidr_contains_exact_v4",self.source)
+        header=(ROOT/"src"/"ipfw_backend_ps5.h").read_text(encoding="utf-8")
+        self.assertIn("nf_ipfw_backend_ps5_set_qualification_shadows",runtime)
+        self.assertIn("NF_IPFW_QUAL_SHADOW_MAX",header)
+        self.assertIn("QUALIFICATION_TRAFFIC_BASELINE",runtime)
+        self.assertIn("DIRECT_DENY_OBSERVED",runtime)
+        self.assertIn("TABLE_DENY_OBSERVED",runtime)
+        self.assertIn("DEFAULT_ALLOW_OBSERVED",runtime)
+        self.assertIn("cidr_contains_exact",self.source)
         self.assertIn("source=already-covered-table-entry",self.source)
-        self.assertIn("backend->table.lookup_number-1u",self.source)
+        self.assertIn("backend->table.lookup_number-backend->qualification_shadow_count",self.source)
+        self.assertIn("target->family==NF_RULE_AF_IPV6",self.source)
         self.assertNotIn("outbound deny-all",self.source)
+
 
     def test_mutation_transport_is_confined_to_backend(self):
         for path in (
