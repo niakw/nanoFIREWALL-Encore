@@ -19,7 +19,8 @@ class WildcardDiscovery(unittest.TestCase):
         self.assertIsNone(w.normalize_name("8.8.8.8"))
     def test_queue_and_source_failure(self):
         now=datetime(2026,11,28,tzinfo=timezone.utc)
-        cfg={"priority_masks":["*playstation*"],"rotating_queries":0,"new_dns_budget":1}
+        cfg={"priority_masks":["*playstation*"],"rotating_queries":0,"new_dns_budget":1,
+             "crt_attempts":1}
         profile="[denylist]\ndomain=*playstation*\ndomain=*.example.com\n"
         with patch.object(w,"majestic_names",return_value={"playstation.co.jp","api.example.com"}),patch.object(w,"crt_names",side_effect=OSError("unavailable")):
             selected,report=w.discover(profile,[],{},cfg,now)
@@ -65,5 +66,20 @@ class WildcardDiscovery(unittest.TestCase):
     def test_crt_parallelism_is_bounded_and_deterministic(self):
         source=(ROOT/"tools"/"wildcard_discovery.py").read_text()
         self.assertIn("ThreadPoolExecutor(max_workers=crt_workers)",source)
-        self.assertIn("min(4,int(config.get(\"crt_workers\",4))",source)
+        self.assertIn("min(2,int(config.get(\"crt_workers\",2))",source)
+        self.assertIn("crt_attempts=max(1,min(3",source)
+        self.assertIn("time.sleep(crt_backoff*(attempt+1))",source)
         self.assertIn("for mask in queries:",source)
+
+    def test_crt_retry_is_bounded(self):
+        now=datetime(2026,11,28,tzinfo=timezone.utc)
+        cfg={"majestic":False,"priority_masks":["*.example.com"],"rotating_queries":0,
+             "new_dns_budget":1,"crt_workers":1,"crt_attempts":2,"crt_backoff_seconds":0}
+        profile="[denylist]\ndomain=*.example.com\n"
+        with patch.object(w,"crt_names",side_effect=[OSError("busy"),{"api.example.com"}]) as call:
+            selected,report=w.discover(profile,[],{},cfg,now)
+        self.assertEqual(call.call_count,2)
+        self.assertEqual(selected,["api.example.com"])
+        crt=[x for x in report["sources"] if x["source"].startswith("crt.sh:")]
+        self.assertEqual(crt[0]["status"],"ok")
+        self.assertEqual(crt[0]["attempts"],2)

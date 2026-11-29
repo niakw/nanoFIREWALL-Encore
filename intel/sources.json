@@ -300,12 +300,14 @@
         "*sony*",
         "*nintendo*"
       ],
-      "rotating_queries": 48,
+      "rotating_queries": 9,
       "new_dns_budget": 768,
-      "crt_workers": 4,
-      "secondary_rotating_queries": 48,
+      "crt_workers": 2,
+      "secondary_rotating_queries": 12,
       "critical_dns_budget": 256,
-      "publisher_dns_budget": 320
+      "publisher_dns_budget": 320,
+      "crt_attempts": 2,
+      "crt_backoff_seconds": 1.5
     },
     "ecs_client_subnets": [
       "90.14.0.0/24",

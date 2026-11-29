@@ -11,6 +11,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
+import time
 from datetime import datetime, timezone
 
 MAJESTIC = "https://downloads.majestic.com/majestic_million.csv"
@@ -123,23 +124,32 @@ def discover(profile, exact, previous, config, now):
         masks,config.get("priority_masks",[]),week,int(config.get("rotating_queries",6)),
         config.get("secondary_priority_masks",[]),
         int(config.get("secondary_rotating_queries",0)))
-    crt_workers=max(1,min(4,int(config.get("crt_workers",4)),len(queries) or 1))
+    crt_workers=max(1,min(2,int(config.get("crt_workers",2)),len(queries) or 1))
+    crt_attempts=max(1,min(3,int(config.get("crt_attempts",1))))
+    crt_backoff=max(0.0,min(5.0,float(config.get("crt_backoff_seconds",0.0))))
     def fetch_crt(mask):
-        try:
-            return mask,crt_names(mask,matches),None
-        except (OSError,ValueError) as exc:
-            return mask,set(),str(exc)[:300]
+        last=None
+        for attempt in range(crt_attempts):
+            try:
+                return mask,crt_names(mask,matches),None,attempt+1
+            except (OSError,ValueError) as exc:
+                last=exc
+                if attempt+1<crt_attempts and crt_backoff:
+                    time.sleep(crt_backoff*(attempt+1))
+        return mask,set(),str(last)[:300],crt_attempts
     # Fetch concurrently but ingest in query order so the generated evidence
     # remains deterministic regardless of network completion order.
     if queries:
         with concurrent.futures.ThreadPoolExecutor(max_workers=crt_workers) as pool:
-            fetched={mask:(names,error) for mask,names,error in pool.map(fetch_crt,queries)}
+            fetched={mask:(names,error,attempts) for mask,names,error,attempts in pool.map(fetch_crt,queries)}
         for mask in queries:
-            names,error=fetched[mask]
+            names,error,attempts=fetched[mask]
             if error is None:
+                before=len(source_results)
                 ingest("crt.sh:"+mask,names)
+                source_results[before]["attempts"]=attempts
             else:
-                source_results.append({"source":"crt.sh:"+mask,"status":"error","reason":error})
+                source_results.append({"source":"crt.sh:"+mask,"status":"error","reason":error,"attempts":attempts})
     # Do not lose unattempted names; explicitly queue them for future weeks.
     # Revalidation of admitted names is handled by the normal collector.
     limit=int(config.get("new_dns_budget",96))
@@ -178,6 +188,8 @@ def discover(profile, exact, previous, config, now):
                      "queried_masks":queried,
                      "queried_critical_masks":sum(x in critical for x in queried),
                      "queried_publisher_masks":sum(x in secondary for x in queried),
+                     "crt_successes":sum(x.get("status")=="ok" for x in source_results if str(x.get("source","")).startswith("crt.sh:")),
+                     "crt_failures":sum(x.get("status")=="error" for x in source_results if str(x.get("source","")).startswith("crt.sh:")),
                      "dns_budget":limit,
                      "selected_critical":sum(any(fnmatch.fnmatchcase(x,m) for m in critical_masks) for x in selected),
                      "selected_publisher":sum(not any(fnmatch.fnmatchcase(x,m) for m in critical_masks) and

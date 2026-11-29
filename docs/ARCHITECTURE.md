@@ -111,3 +111,7 @@ The C selector may temporarily hold more raw CIDR rows than survive canonical co
 ### NFA1-to-NFT1 source sizing
 
 NFT1 hashes the complete NFA1 prepared source. Because NFA1 capacity is intentionally independent from the 256 KiB user-INI ceiling, NFT1 source validation accepts up to `NF_ACTIVE_BASE_MAX`. The encoded NFT1 itself remains bounded by `NF_ACTIVE_TABLE_MAX`, and the canonical destination count remains capped at 8,192 CIDRs. This removes an obsolete 256 KiB coupling without enlarging the installed packet table.
+
+### Certificate-discovery backpressure
+
+Certificate Transparency discovery is deliberately source-limited. crt.sh queries run with at most two workers and a bounded two-attempt retry with incremental backoff. The weekly mask schedule is 3 critical masks plus 12 rotating publisher masks and 9 rotating general masks, rather than issuing the entire publisher catalogue in one burst. The 768-name DNS admission budget remains independent and continues draining the persistent historical candidate inventory. Source errors are recorded per mask with attempt counts and never erase prior evidence.
