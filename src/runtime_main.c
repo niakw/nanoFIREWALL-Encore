@@ -864,7 +864,7 @@ static int run_packet_runtime(
                         nf_log_puts("[nanofirewall] selective-route-fallback=UNAVAILABLE");
                     }
                 }
-                /* Rebase qualification deltas after the deliberate probe. */
+                /* Rebase qualification deltas after the deliberate two-packet probe. */
                 (void)qualification_counter_sample(&backend,&qualification_counters);
             }
             next_sample=monotonic_ms()+counter_interval_ms;
@@ -1007,7 +1007,20 @@ static int run_packet_runtime(
      * A stalled worker is an abnormal exit: retain the kernel state and let
      * process termination reclaim the worker and its resources. */
     if(update.running&&!wait_worker_done(&update.done)) {
-        puts("[nanofirewall] shutdown: worker deadline exceeded; retaining kernel rules/hooks; protection UNKNOWN");
+        puts("[nanofirewall] shutdown: worker deadline exceeded");
+        /* The updater owns no route state. Selective reject routes must not
+         * survive a requested shutdown merely because DNS/HTTPS stalled. */
+        if(selective_route_active){
+            if(nf_selective_route_ps5_restore(&selective_routes)==0){
+                selective_route_active=0;
+                if(selective_route_open&&nf_selective_route_ps5_close(&selective_routes)==0)
+                    selective_route_open=0;
+                puts("[nanofirewall] shutdown: selective routes restored despite worker stall");
+            }else{
+                puts("[nanofirewall] shutdown: selective route restore FAILED during worker stall; reboot/network reset may be required");
+            }
+        }
+        puts("[nanofirewall] shutdown: retaining unresolved IPFW/worker state; protection UNKNOWN");
         nf_ps5_status_remove(&app->status);
         nf_ipfw_backend_ps5_close(&backend);
         nf_reject_log_close();
