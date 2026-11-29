@@ -52,17 +52,29 @@ static int fib_is_exactly_one(void){
 }
 
 static int read_default_state(int family,nf_route_default_state *state){
-    if(!state||!fib_is_exactly_one())return -1;
+    if(!state)return -1;
+    if(!fib_is_exactly_one()){
+        nf_log_printf("[nanofirewall] route-snapshot=FAILED family=%d stage=fib-not-proven\n",family);
+        return -1;
+    }
     int mib[]={CTL_NET,PF_ROUTE,0,family,NET_RT_DUMP,0,0};
     size_t bytes=0;
-    if(sysctl(mib,sizeof(mib)/sizeof(mib[0]),NULL,&bytes,NULL,0)!=0||
-       bytes>NF_ROUTE_MAX_DUMP_BYTES)return -1;
+    errno=0;
+    int size_rc=sysctl(mib,sizeof(mib)/sizeof(mib[0]),NULL,&bytes,NULL,0);
+    if(size_rc!=0||bytes>NF_ROUTE_MAX_DUMP_BYTES){
+        nf_log_printf("[nanofirewall] route-snapshot=FAILED family=%d stage=dump-size rc=%d errno=%d bytes=%zu\n",family,size_rc,errno,bytes);
+        return -1;
+    }
     if(!bytes){*state=(nf_route_default_state){0};return 0;}
     uint8_t *buf=malloc(bytes);
     if(!buf)return -1;
     size_t actual=bytes;
-    if(sysctl(mib,sizeof(mib)/sizeof(mib[0]),buf,&actual,NULL,0)!=0||
-       actual>bytes){free(buf);return -1;}
+    errno=0;
+    int dump_rc=sysctl(mib,sizeof(mib)/sizeof(mib[0]),buf,&actual,NULL,0);
+    if(dump_rc!=0||actual>bytes){
+        nf_log_printf("[nanofirewall] route-snapshot=FAILED family=%d stage=dump-read rc=%d errno=%d actual=%zu expected-max=%zu\n",family,dump_rc,errno,actual,bytes);
+        free(buf);return -1;
+    }
     size_t cap=actual/sizeof(struct rt_msghdr)+1u;
     if(cap>NF_ROUTE_MAX_ROUTES){free(buf);return -1;}
     nf_route *routes=calloc(cap?cap:1u,sizeof(*routes));
@@ -71,7 +83,10 @@ static int read_default_state(int family,nf_route_default_state *state){
     nf_route_parse_result parsed=nf_parse_route_snapshot(
         buf,actual,&layout,routes,cap,&count);
     free(buf);
-    if(parsed!=NF_ROUTE_PARSE_OK){free(routes);return -1;}
+    if(parsed!=NF_ROUTE_PARSE_OK){
+        nf_log_printf("[nanofirewall] route-snapshot=FAILED family=%d stage=parse reason=%s\n",family,nf_route_parse_result_name(parsed));
+        free(routes);return -1;
+    }
     nf_route_default_state found={0};
     nf_family wanted=family==AF_INET?NF_AF_IPV4:NF_AF_IPV6;
     for(size_t i=0;i<count;++i)
@@ -143,10 +158,21 @@ static int verify6_restored(nf_route_containment_ps5 *c){
 }
 
 int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
-    if(!c||!fib_is_exactly_one())return -1;
+    if(!c)return -1;
     memset(c,0,sizeof(*c));
+    int fibs=-1;size_t fib_size=sizeof(fibs);
+    errno=0;
+    int fib_rc=sysctlbyname("net.fibs",&fibs,&fib_size,NULL,0);
+    if(fib_rc!=0||fib_size!=sizeof(fibs)||fibs!=1){
+        nf_log_printf("[nanofirewall] route-containment open=FAILED stage=fib-count rc=%d errno=%d size=%zu value=%d required=1\n",
+                      fib_rc,errno,fib_size,fibs);
+        return -1;
+    }
     c->module=dlopen("libSceNet.sprx",RTLD_LAZY|RTLD_LOCAL);
-    if(!c->module)return -1;
+    if(!c->module){
+        nf_log_printf("[nanofirewall] route-containment open=FAILED stage=module-load errno=%d\n",errno);
+        return -1;
+    }
 #define RESOLVE(field,type,name) c->field=(type)dlsym(c->module,name)
     RESOLVE(net_init,nf_route_net_init_fn,"sceNetInit");
     RESOLVE(net_term,nf_route_net_term_fn,"sceNetTerm");
@@ -160,6 +186,9 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
 #undef RESOLVE
     if(!c->net_init||!c->net_term||!c->get4||!c->del4||!c->set4||
        !c->get6||!c->del6||!c->set6||!c->name_to_index){
+        nf_log_printf("[nanofirewall] route-containment open=FAILED stage=symbols net-init=%u net-term=%u get4=%u del4=%u set4=%u get6=%u del6=%u set6=%u map=%u\n",
+                      !!c->net_init,!!c->net_term,!!c->get4,!!c->del4,!!c->set4,
+                      !!c->get6,!!c->del6,!!c->set6,!!c->name_to_index);
         dlclose(c->module);memset(c,0,sizeof(*c));return -1;
     }
     int init_raw=c->net_init();c->net_initialized=1;
@@ -169,8 +198,22 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
         nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x result=ROUTE_STATE_UNSAFE\n",(unsigned)init_raw);
         (void)nf_route_containment_ps5_close(c);return -1;
     }
-    if(v4.defaults==1&&capture4(c)!=0){(void)nf_route_containment_ps5_close(c);return -1;}
-    if(v6.defaults==1&&capture6(c,v6.route_ifindex)!=0){(void)nf_route_containment_ps5_close(c);return -1;}
+    if(v4.defaults==1){
+        c->route_ifindex4=v4.route_ifindex;
+        if(capture4(c)!=0){
+            nf_log_puts("[nanofirewall] route-containment open=FAILED stage=ipv4-gateway-capture");
+            (void)nf_route_containment_ps5_close(c);return -1;
+        }
+        c->initial4=1;
+    }
+    if(v6.defaults==1){
+        c->route_ifindex6=v6.route_ifindex;
+        if(capture6(c,v6.route_ifindex)!=0){
+            nf_log_puts("[nanofirewall] route-containment open=FAILED stage=ipv6-gateway-capture-or-map");
+            (void)nf_route_containment_ps5_close(c);return -1;
+        }
+        c->initial6=1;
+    }
     c->opened=1;
     nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x fibs=1 ipv4-defaults=%zu ipv6-defaults=%zu result=READY\n",
                   (unsigned)init_raw,v4.defaults,v6.defaults);
@@ -181,13 +224,22 @@ static int remove4(nf_route_containment_ps5 *c){
     nf_route_default_state before={0},after={0};
     if(read_default_state(AF_INET,&before)!=0||before.defaults>1)return -1;
     if(!before.defaults)return 0;
-    if(capture4(c)!=0)return -1;
-    int raw=c->del4();
-    if(read_default_state(AF_INET,&after)!=0||after.defaults!=0){
-        nf_log_printf("[nanofirewall] route-containment delete family=IPv4 raw=0x%08x effect=NOT_PROVEN\n",(unsigned)raw);
+    uint32_t gateway=0xa5a5a5a5u;
+    if(!c->initial4||before.route_ifindex!=c->route_ifindex4||
+       !c->get4||gateway==c->gateway4)return -1;
+    int get_raw=c->get4(&gateway);
+    if(gateway!=c->gateway4){
+        nf_log_printf("[nanofirewall] route-containment delete family=IPv4 refused=route-identity-changed getter-raw=0x%08x\n",(unsigned)get_raw);
         return -1;
     }
+    /* Mark recovery obligation BEFORE an effectful mutator: even if readback
+       fails, exact restoration must still be attempted. */
     c->removed4=1;
+    int raw=c->del4();
+    if(read_default_state(AF_INET,&after)!=0||after.defaults!=0){
+        nf_log_printf("[nanofirewall] route-containment delete family=IPv4 raw=0x%08x effect=NOT_PROVEN recovery=REQUIRED\n",(unsigned)raw);
+        return -1;
+    }
     nf_log_printf("[nanofirewall] route-containment delete family=IPv4 raw=0x%08x effect=DEFAULT_REMOVED\n",(unsigned)raw);
     return 0;
 }
@@ -196,13 +248,21 @@ static int remove6(nf_route_containment_ps5 *c){
     nf_route_default_state before={0},after={0};
     if(read_default_state(AF_INET6,&before)!=0||before.defaults>1)return -1;
     if(!before.defaults)return 0;
-    if(capture6(c,before.route_ifindex)!=0)return -1;
-    int raw=c->del6();
-    if(read_default_state(AF_INET6,&after)!=0||after.defaults!=0){
-        nf_log_printf("[nanofirewall] route-containment delete family=IPv6 raw=0x%08x effect=NOT_PROVEN\n",(unsigned)raw);
+    uint8_t gateway[16];memset(gateway,0xa5,sizeof(gateway));
+    if(!c->initial6||before.route_ifindex!=c->route_ifindex6||!c->get6)return -1;
+    int get_raw=c->get6(gateway);
+    int same=memcmp(gateway,c->gateway6,sizeof(gateway))==0;
+    nf_secure_zero(gateway,sizeof(gateway));
+    if(!same){
+        nf_log_printf("[nanofirewall] route-containment delete family=IPv6 refused=route-identity-changed getter-raw=0x%08x\n",(unsigned)get_raw);
         return -1;
     }
     c->removed6=1;
+    int raw=c->del6();
+    if(read_default_state(AF_INET6,&after)!=0||after.defaults!=0){
+        nf_log_printf("[nanofirewall] route-containment delete family=IPv6 raw=0x%08x effect=NOT_PROVEN recovery=REQUIRED\n",(unsigned)raw);
+        return -1;
+    }
     nf_log_printf("[nanofirewall] route-containment delete family=IPv6 raw=0x%08x effect=DEFAULT_REMOVED\n",(unsigned)raw);
     return 0;
 }
