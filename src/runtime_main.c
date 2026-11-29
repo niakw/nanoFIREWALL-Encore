@@ -693,7 +693,25 @@ static int run_packet_runtime(
     if (result != NF_PACKET_RUNTIME_OK) {
         printf("[nanofirewall] packet-runtime-start=%s\n",
                nf_packet_runtime_result_name(result));
-        /* Stop on startup failure; disable hooks before removing rules. */
+        /*
+         * If the first policy never committed and the transaction is not
+         * ambiguous, undo the early global-hook enable immediately. A
+         * compromised or post-swap failure still retains state for safety.
+         */
+        if(runtime.tx_session.generation==0 &&
+           !runtime.tx_session.recovery_compromised) {
+            int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
+            nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
+            nf_kernel_trace_stop();
+            nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);
+            if(hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED) {
+                puts("[nanofirewall] startup-failure=ROLLED_BACK; early IPFW hook restored");
+                return 15;
+            }
+            puts("[nanofirewall] startup-failure=ROLLBACK_FAILED; reboot required");
+            return 16;
+        }
         g_running=0;
     }
 
