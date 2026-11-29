@@ -1,6 +1,14 @@
 # Qualification plan
 
-Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident rule engine, IPFW planning/encoding/transaction backend, nanoDNS dynamic-address bridge, route-isolation fallback, qualification probes and packaging gates are implemented. Hardware evidence is still absent, so packet-filter and route production mutation/autoload remain locked.
+Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident rule engine, IPFW planning/encoding/transaction backend, nanoDNS dynamic-address bridge, route-isolation fallback, qualification probes and packaging gates are implemented. Limited manual firmware-13.60 hardware evidence now exists (default routes removed in no_internet and a PlayStation page inaccessible in both no_internet and allow_internet_except), but independent packet capture, DENY-rule attribution, Ethernet/Wi-Fi route-switch recovery, and production qualification are still absent. Packet-filter/route production autoload and release remain locked. No block_internet_except console test is planned.
+
+## Additional route-switch regression gate — 2026-11-29
+
+- Compile and run `tests/test_route_preflight.c` under ASan/UBSan. Verify simulated default-owner changes between wlan0 (ifindex 3), wlan1 (ifindex 4), eth0 (ifindex 1) and an unrelated interface without a hardcoded Wi-Fi special case.
+- Reject multiple simultaneous defaults, unknown route owner and any specific gateway escape.
+- Check the native recovery token is refreshed only after the exact current gateway and interface-owner readback, before deleting the corresponding default. Revalidate route owner name and IPv6 Sony native ID before setting a default on clean shutdown.
+- Require all normal host tests and the pinned PS5-SDK build to pass on the exact HEAD; no documentation-only green CI or old artifact can stand in for that.
+- No new user console tests for block_internet_except. Hardware qualification for that mode remains unproven.
 
 ## Offline gate — required on the exact HEAD
 
