@@ -25,6 +25,18 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("no claim of all-egress isolation",route)
         self.assertIn("restore-check family=IPv4",route)
         self.assertIn("restore-check family=IPv6",route)
+        # All actual default gateways are discovered from FIB 0. A new
+        # Wi-Fi/Ethernet default must get an independently checked token
+        # even when there was no default in that family at startup.
+        self.assertIn("if(capture4(c,before.route_ifindex)!=0)",route)
+        self.assertIn("if(capture6(c,before.route_ifindex)!=0)",route)
+        self.assertIn("c->route_ifindex4=expected_ifindex;c->initial4=1;",route)
+        self.assertIn("c->route_ifindex6=route_ifindex;c->initial6=1;",route)
+        self.assertIn("restore-token=REPLACED",route)
+        self.assertIn("if_indextoname(ifindex,buffer)",route)
+        self.assertIn("multiple-defaults-no-per-interface-API",route)
+        self.assertNotIn("before.route_ifindex!=c->route_ifindex4||",route)
+        self.assertNotIn("before.route_ifindex!=c->route_ifindex6||",route)
 
     def test_failure_proof_and_route_rollback_contract(self):
         route=(ROOT/"src/route_containment_ps5.c").read_text()
