@@ -23,6 +23,9 @@
 typedef struct {
     size_t defaults;
     uint32_t route_ifindex;
+    size_t gateway_specific;
+    size_t connected;
+    size_t other;
 } nf_route_default_state;
 
 static nf_route_wire_layout native_layout(void){
@@ -135,10 +138,18 @@ static int read_default_state(int family,nf_route_default_state *state){
     }
     nf_route_default_state found={0};
     nf_family wanted=family==AF_INET?NF_AF_IPV4:NF_AF_IPV6;
-    for(size_t i=0;i<count;++i)
-        if(routes[i].family==wanted&&routes[i].kind==NF_ROUTE_DEFAULT){
+    for(size_t i=0;i<count;++i){
+        if(routes[i].family!=wanted)continue;
+        switch(routes[i].kind){
+        case NF_ROUTE_DEFAULT:
             ++found.defaults;found.route_ifindex=routes[i].interface_id;
+            break;
+        case NF_ROUTE_GATEWAY_SPECIFIC:++found.gateway_specific;break;
+        case NF_ROUTE_CONNECTED:++found.connected;break;
+        case NF_ROUTE_OTHER:++found.other;break;
+        default:++found.other;break;
         }
+    }
     free(routes);*state=found;return 0;
 }
 
@@ -248,6 +259,12 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
         nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x result=ROUTE_STATE_UNSAFE\n",(unsigned)init_raw);
         (void)nf_route_containment_ps5_close(c);return -1;
     }
+    nf_log_printf("[nanofirewall] route-inventory phase=before family=IPv4 defaults=%zu gateway-specific=%zu connected=%zu other=%zu scope=READ_ONLY\n",
+                  v4.defaults,v4.gateway_specific,v4.connected,v4.other);
+    nf_log_printf("[nanofirewall] route-inventory phase=before family=IPv6 defaults=%zu gateway-specific=%zu connected=%zu other=%zu scope=READ_ONLY\n",
+                  v6.defaults,v6.gateway_specific,v6.connected,v6.other);
+    if(v4.gateway_specific||v6.gateway_specific)
+        nf_log_puts("[nanofirewall] route-inventory WARNING gateway-specific routes exist; default-route removal does not prove full WAN isolation");
     if(v4.defaults==1){
         c->route_ifindex4=v4.route_ifindex;
         if(capture4(c)!=0){
@@ -329,7 +346,15 @@ int nf_route_containment_ps5_enforce(nf_route_containment_ps5 *c){
         if(nf_route_containment_ps5_restore(c)!=0)c->compromised=1;
         return -1;
     }
-    nf_log_puts("[nanofirewall] route-containment=ACTIVE ipv4-defaults=0 ipv6-defaults=0 LAN-connected-routes=preserved");
+    nf_log_printf("[nanofirewall] route-inventory phase=after family=IPv4 defaults=%zu gateway-specific=%zu connected=%zu other=%zu scope=READ_ONLY\n",
+                  v4.defaults,v4.gateway_specific,v4.connected,v4.other);
+    nf_log_printf("[nanofirewall] route-inventory phase=after family=IPv6 defaults=%zu gateway-specific=%zu connected=%zu other=%zu scope=READ_ONLY\n",
+                  v6.defaults,v6.gateway_specific,v6.connected,v6.other);
+    if(v4.gateway_specific||v6.gateway_specific)
+        nf_log_puts("[nanofirewall] route-inventory WARNING NONDEFAULT_GATEWAY_ROUTE_PERSISTS; WAN_ISOLATION_NOT_PROVEN");
+    if(v4.other||v6.other)
+        nf_log_puts("[nanofirewall] route-inventory NOTE OTHER_ROUTE_ENTRIES_EXIST; scope not fully characterized");
+    nf_log_puts("[nanofirewall] route-containment=ACTIVE ipv4-defaults=0 ipv6-defaults=0 LAN-connected-routes=preserved; no claim of all-egress isolation");
     return 0;
 }
 
