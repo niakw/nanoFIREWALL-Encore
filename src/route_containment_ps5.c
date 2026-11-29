@@ -164,32 +164,55 @@ static int unique_native_id(nf_route_name_to_index_fn fn,uint32_t route_ifindex,
     *native=found;return 0;
 }
 
-static int capture4(nf_route_containment_ps5 *c){
-    if(!c||!c->get4)return -1;
+/*
+ * Refresh a restoration token only after a fresh, independent route readback
+ * proves exactly one default on the expected interface. This is also used
+ * when DHCP, Wi-Fi, or Ethernet recreates the default via a new interface.
+ * We never infer a default from an interface's name or mere existence.
+ */
+static int capture4(nf_route_containment_ps5 *c,uint32_t expected_ifindex){
+    if(!c||!c->get4||!expected_ifindex)return -1;
     uint32_t value=0xa5a5a5a5u;
     int raw=c->get4(&value);
-    nf_route_default_state st;
-    if(value==0xa5a5a5a5u||read_default_state(AF_INET,&st)!=0||st.defaults!=1){
-        nf_log_printf("[nanofirewall] route-containment preflight family=IPv4 raw=0x%08x result=FAILED\n",(unsigned)raw);
-        return -1;
+    nf_route_default_state st={0};
+    int ok=value!=0xa5a5a5a5u&&read_default_state(AF_INET,&st)==0&&
+           st.defaults==1&&st.route_ifindex==expected_ifindex;
+    if(ok){
+        if(!c->initial4||c->route_ifindex4!=expected_ifindex||c->gateway4!=value)
+            nf_log_printf("[nanofirewall] route-containment gateway-refresh family=IPv4 previous-ifindex=%u new-ifindex=%u interface-change=%u gateway-change=%u restore-token=REPLACED\n",
+                          (unsigned)c->route_ifindex4,(unsigned)expected_ifindex,
+                          (unsigned)(c->initial4&&c->route_ifindex4!=expected_ifindex),
+                          (unsigned)(c->initial4&&c->gateway4!=value));
+        c->gateway4=value;c->route_ifindex4=expected_ifindex;c->initial4=1;
     }
-    c->gateway4=value;
-    nf_log_printf("[nanofirewall] route-containment preflight family=IPv4 raw=0x%08x result=READY\n",(unsigned)raw);
-    return 0;
+    nf_log_printf("[nanofirewall] route-containment preflight family=IPv4 raw=0x%08x ifindex=%u result=%s\n",
+                  (unsigned)raw,(unsigned)expected_ifindex,ok?"READY":"FAILED");
+    return ok?0:-1;
 }
 
 static int capture6(nf_route_containment_ps5 *c,uint32_t route_ifindex){
-    if(!c||!c->get6||!c->name_to_index)return -1;
+    if(!c||!c->get6||!c->name_to_index||!route_ifindex)return -1;
     uint8_t value[16],sentinel[16];
     memset(value,0xa5,sizeof(value));memset(sentinel,0xa5,sizeof(sentinel));
     int raw=c->get6(value);
-    nf_route_default_state st;
-    int ok=memcmp(value,sentinel,16)!=0&&read_default_state(AF_INET6,&st)==0&&st.defaults==1&&
-           st.route_ifindex==route_ifindex&&unique_native_id(c->name_to_index,route_ifindex,&c->native6)==0;
-    if(ok)memcpy(c->gateway6,value,16);
+    nf_route_default_state st={0};
+    uint32_t new_native=0;
+    int ok=memcmp(value,sentinel,16)!=0&&read_default_state(AF_INET6,&st)==0&&
+           st.defaults==1&&st.route_ifindex==route_ifindex&&
+           unique_native_id(c->name_to_index,route_ifindex,&new_native)==0;
+    if(ok){
+        if(!c->initial6||c->route_ifindex6!=route_ifindex||
+           memcmp(c->gateway6,value,sizeof(value))||c->native6!=new_native)
+            nf_log_printf("[nanofirewall] route-containment gateway-refresh family=IPv6 previous-ifindex=%u new-ifindex=%u interface-change=%u gateway-change=%u restore-token=REPLACED\n",
+                          (unsigned)c->route_ifindex6,(unsigned)route_ifindex,
+                          (unsigned)(c->initial6&&c->route_ifindex6!=route_ifindex),
+                          (unsigned)(c->initial6&&memcmp(c->gateway6,value,sizeof(value))!=0));
+        memcpy(c->gateway6,value,sizeof(value));c->native6=new_native;
+        c->route_ifindex6=route_ifindex;c->initial6=1;
+    }
     nf_secure_zero(value,sizeof(value));nf_secure_zero(sentinel,sizeof(sentinel));
-    nf_log_printf("[nanofirewall] route-containment preflight family=IPv6 raw=0x%08x result=%s\n",
-                  (unsigned)raw,ok?"READY":"FAILED");
+    nf_log_printf("[nanofirewall] route-containment preflight family=IPv6 raw=0x%08x ifindex=%u result=%s\n",
+                  (unsigned)raw,(unsigned)route_ifindex,ok?"READY":"FAILED");
     return ok?0:-1;
 }
 
@@ -266,20 +289,16 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
     if(v4.gateway_specific||v6.gateway_specific)
         nf_log_puts("[nanofirewall] route-inventory WARNING gateway-specific routes exist; default-route removal does not prove full WAN isolation");
     if(v4.defaults==1){
-        c->route_ifindex4=v4.route_ifindex;
-        if(capture4(c)!=0){
+        if(capture4(c,v4.route_ifindex)!=0){
             nf_log_puts("[nanofirewall] route-containment open=FAILED stage=ipv4-gateway-capture");
             (void)nf_route_containment_ps5_close(c);return -1;
         }
-        c->initial4=1;
     }
     if(v6.defaults==1){
-        c->route_ifindex6=v6.route_ifindex;
         if(capture6(c,v6.route_ifindex)!=0){
             nf_log_puts("[nanofirewall] route-containment open=FAILED stage=ipv6-gateway-capture-or-map");
             (void)nf_route_containment_ps5_close(c);return -1;
         }
-        c->initial6=1;
     }
     c->opened=1;
     nf_log_printf("[nanofirewall] route-containment open init-raw=0x%08x fibs=1 ipv4-defaults=%zu ipv6-defaults=%zu result=READY\n",
@@ -289,14 +308,20 @@ int nf_route_containment_ps5_open(nf_route_containment_ps5 *c){
 
 static int remove4(nf_route_containment_ps5 *c){
     nf_route_default_state before={0},after={0};
-    if(read_default_state(AF_INET,&before)!=0||before.defaults>1)return -1;
+    if(read_default_state(AF_INET,&before)!=0)return -1;
+    if(before.defaults>1){
+        nf_log_printf("[nanofirewall] route-containment delete=REFUSED family=IPv4 defaults=%zu reason=multiple-defaults-no-per-interface-API\n",before.defaults);
+        return -1;
+    }
     if(!before.defaults)return 0;
-    uint32_t gateway=0xa5a5a5a5u;
-    if(!c->initial4||before.route_ifindex!=c->route_ifindex4||
-       !c->get4)return -1;
-    int get_raw=c->get4(&gateway);
-    if(gateway!=c->gateway4){
-        nf_log_printf("[nanofirewall] route-containment delete family=IPv4 refused=route-identity-changed getter-raw=0x%08x\n",(unsigned)get_raw);
+    /*
+     * A newly created default may belong to another interface than the one
+     * active at startup. Recapture it before deleting, including when no
+     * default existed at startup. If identity changes during preflight,
+     * refuse the mutation rather than deleting an unknown route.
+     */
+    if(capture4(c,before.route_ifindex)!=0){
+        nf_log_puts("[nanofirewall] route-containment delete family=IPv4 refused=route-identity-changed");
         return -1;
     }
     /* Mark recovery obligation BEFORE an effectful mutator: even if readback
@@ -313,15 +338,14 @@ static int remove4(nf_route_containment_ps5 *c){
 
 static int remove6(nf_route_containment_ps5 *c){
     nf_route_default_state before={0},after={0};
-    if(read_default_state(AF_INET6,&before)!=0||before.defaults>1)return -1;
+    if(read_default_state(AF_INET6,&before)!=0)return -1;
+    if(before.defaults>1){
+        nf_log_printf("[nanofirewall] route-containment delete=REFUSED family=IPv6 defaults=%zu reason=multiple-defaults-no-per-interface-API\n",before.defaults);
+        return -1;
+    }
     if(!before.defaults)return 0;
-    uint8_t gateway[16];memset(gateway,0xa5,sizeof(gateway));
-    if(!c->initial6||before.route_ifindex!=c->route_ifindex6||!c->get6)return -1;
-    int get_raw=c->get6(gateway);
-    int same=memcmp(gateway,c->gateway6,sizeof(gateway))==0;
-    nf_secure_zero(gateway,sizeof(gateway));
-    if(!same){
-        nf_log_printf("[nanofirewall] route-containment delete family=IPv6 refused=route-identity-changed getter-raw=0x%08x\n",(unsigned)get_raw);
+    if(capture6(c,before.route_ifindex)!=0){
+        nf_log_puts("[nanofirewall] route-containment delete family=IPv6 refused=route-identity-changed");
         return -1;
     }
     c->removed6=1;
