@@ -503,12 +503,12 @@ static int run_packet_runtime(
         nf_ipfw_qualification_current();
 
     int qualified=nf_ipfw_qualification_allows_runtime(qualification,firmware->major,firmware->minor);
-    if (!qualified && !nf_ipfw_allows_manual_resident(firmware->major,firmware->minor)) {
+    if (!qualified && !nf_ipfw_allows_manual_resident()) {
         printf("[nanofirewall] ERROR stage=backend-admission backend=ipfw mode=%s firmware=%u.%02u qualified=%d manual-mode-supported=%d; filter not activated; exit=11\n",
                runtime_mode_name(policy->runtime.mode),(unsigned)firmware->major,
                (unsigned)firmware->minor,qualified,
-               nf_ipfw_allows_manual_resident(firmware->major,firmware->minor));
-        puts("[nanofirewall] INFO manual IPFW admission requires firmware 13.60; no automatic mode substitution");
+               nf_ipfw_allows_manual_resident());
+        puts("[nanofirewall] INFO manual IPFW admission is firmware-agnostic; runtime capability/readback gates still apply");
         return 11;
     }
 
