@@ -86,30 +86,25 @@ rule plus kernel counters.
 
 ### Firmware 13.60 direct-match shadow qualification
 
-While firmware 13.60 remains unqualified (evidence_id 0), the manual resident
-candidate may install one semantically redundant direct outbound deny rule at
-50999 for 54.215.187.13/32, immediately before the table lookup at 51000.
-This rule is installed only when that address is already covered by the active
-deny table, so it cannot broaden the selected policy. It is not enabled for a
-qualified profile.
+While firmware 13.60 remains unqualified (evidence_id 0), a debug/manual
+resident candidate may install one semantically redundant direct IPv4 deny
+rule immediately before the table lookup. The target is selected from the
+fresh bounded priority-host startup resolution and the backend refuses the
+shadow unless that exact /32 is already covered by the prepared DENY table.
+The target is therefore not a new policy decision and no address is compiled
+into the engine.
 
-The purpose is to distinguish packet-path matching from table lookup behavior.
-Per-rule reject emission is enabled for compact-table accounting during this
-qualification: a hit on rule 50999 proves direct destination matching works; a
-hit on 51000 proves the table lookup works; default-allow traffic with neither
-hit means the tested packet used a different destination.
+The one-byte qualification probe samples three kernel counters around the same
+send: the direct shadow, the normal compact-table lookup, and the outbound
+default-ALLOW rule. A direct-shadow hit proves ordinary destination matching
+works. A table hit proves compact lookup works. A default-ALLOW hit with
+neither DENY hit proves the probe traversed the chain but the table lookup
+missed. No deny-all qualification rule is installed.
 
 
-### Firmware 13.60 outbound hook probe
+### Firmware 13.60 outbound probe accounting
 
-The unpublished manual 13.60 qualification candidate also installs rule 50998,
-an outbound deny-all rule immediately before the direct 50999 target probe and
-the normal 51000 table lookup. This is intentionally disruptive and exists only
-while the current profile has evidence_id 0 on firmware 13.60. It is a hardware
-qualification probe, not production policy and not an autoload configuration.
-
-If rule 50998 records positive counters, the active IPFW chain sees at least
-that outbound traffic. If a browser/network action still succeeds while 50998
-is active and its related traffic does not increment 50998, that action is not
-traversing the observed IPFW outbound hook/path. The probe performs no hostname
-resolution and does not add any address to the policy.
+The manual probe is intentionally non-broad: it never installs a deny-all
+rule. It sends one UDP byte to the already-covered shadow target and compares
+the direct, table-lookup and default-ALLOW counters. This is qualification
+evidence only and does not widen the selected firewall policy.
