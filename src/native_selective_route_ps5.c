@@ -65,6 +65,14 @@ typedef struct {
     uint32_t native_if4;
     uint32_t gateway4;
     uint32_t v6_ifindex;
+    uint32_t carrier_gateway4;
+    uint32_t carrier_ifindex4;
+    uint8_t carrier_gateway6[16];
+    uint32_t carrier_ifindex6;
+    uint8_t carrier_use4;
+    uint8_t carrier_use6;
+    nf_cidr carriers[4];
+    size_t carrier_count;
     nf_cidr *owned;
     size_t owned_count;
     size_t installed_count;
@@ -238,6 +246,12 @@ static int gateway6_loopback(const observed_route *r){
     return r&&r->gateway_family==NF_RULE_AF_IPV6&&
            memcmp(r->gateway,&in6addr_loopback,16)==0;
 }
+static int gateway4_value(const observed_route *r,uint32_t gateway){
+    return r&&r->gateway_family==NF_RULE_AF_IPV4&&memcmp(r->gateway,&gateway,4)==0;
+}
+static int gateway6_value(const observed_route *r,const uint8_t gateway[16]){
+    return r&&gateway&&r->gateway_family==NF_RULE_AF_IPV6&&memcmp(r->gateway,gateway,16)==0;
+}
 static int route_owned(const native_state *s,const observed_route *r){
     if(!s||!r||r->is_default)return 0;
     if(r->cidr.family==NF_RULE_AF_IPV4){
@@ -321,6 +335,22 @@ static int default_ifindex4(uint32_t *ifindex){
     if(count!=1||!found)return -1;
     *ifindex=found;return 0;
 }
+
+static int default_count_family(int family,size_t *count){
+    if(!count)return -1;*count=0;
+    uint8_t *buf=NULL;size_t bytes=0;if(dump_family(family,&buf,&bytes))return -1;
+    size_t off=0;
+    while(off<bytes){
+        if(bytes-off<sizeof(struct rt_msghdr)){free(buf);return -1;}
+        const struct rt_msghdr *rtm=(const struct rt_msghdr *)(buf+off);
+        if(rtm->rtm_msglen<sizeof(*rtm)||rtm->rtm_msglen>bytes-off){free(buf);return -1;}
+        observed_route r;int parsed=parse_route(buf+off,rtm->rtm_msglen,&r);
+        if(parsed==0&&r.is_default)++*count;
+        else if(parsed<0){free(buf);return -1;}
+        off+=rtm->rtm_msglen;
+    }
+    free(buf);return 0;
+}
 static int unique_native_id(name_to_index_fn fn,uint32_t route_ifindex,uint32_t *native){
     if(!fn||!route_ifindex||!native)return -1;
     unsigned matches=0;uint32_t found=0;
@@ -393,6 +423,123 @@ static int native_add(native_state *s,const nf_cidr *c){
 }
 static int native_del(native_state *s,const nf_cidr *c){
     return c->family==NF_RULE_AF_IPV4?native_del4(s,c):native_del6(s,c);
+}
+
+static void carrier_plan(native_state *s,int use4,int use6){
+    s->carrier_count=0;s->carrier_use4=(uint8_t)!!use4;s->carrier_use6=(uint8_t)!!use6;
+    if(use4){
+        nf_cidr a={.family=NF_RULE_AF_IPV4,.prefix_length=1};
+        nf_cidr b=a;b.address[0]=0x80u;
+        s->carriers[s->carrier_count++]=a;s->carriers[s->carrier_count++]=b;
+    }
+    if(use6){
+        nf_cidr a={.family=NF_RULE_AF_IPV6,.prefix_length=1};
+        nf_cidr b=a;b.address[0]=0x80u;
+        s->carriers[s->carrier_count++]=a;s->carriers[s->carrier_count++]=b;
+    }
+}
+static int carrier_add(native_state *s,const nf_cidr *c){
+    if(c->family==NF_RULE_AF_IPV4){
+        uint32_t dst=0,mask=0;cidr_v4_words(c,&dst,&mask);
+        return s->add4(&dst,&s->carrier_gateway4,&mask,0);
+    }
+    return s->add6(c->address,s->carrier_gateway6,c->prefix_length);
+}
+static int carrier_del(native_state *s,const nf_cidr *c){
+    if(c->family==NF_RULE_AF_IPV4){
+        uint32_t dst=0,mask=0;cidr_v4_words(c,&dst,&mask);
+        return s->del4(&dst,&s->carrier_gateway4,&mask);
+    }
+    return s->del6(c->address,c->prefix_length);
+}
+static int carrier_shape(const native_state *s,const observed_route *r){
+    if(!s||!r||r->is_default||r->cidr.prefix_length!=1u)return 0;
+    uint32_t need=RTF_GATEWAY|RTF_STATIC;
+    if((r->flags&need)!=need||(r->flags&RTF_HOST))return 0;
+    if(r->cidr.family==NF_RULE_AF_IPV4)
+        return s->carrier_use4&&r->ifindex==s->carrier_ifindex4&&
+               gateway4_value(r,s->carrier_gateway4);
+    return s->carrier_use6&&r->ifindex==s->carrier_ifindex6&&
+           gateway6_value(r,s->carrier_gateway6);
+}
+static int verify_carriers(native_state *s){
+    if(!s||!s->carrier_count)return -1;
+    for(size_t i=0;i<s->carrier_count;++i){
+        observed_route r;int matches=0;
+        if(inspect_exact(&s->carriers[i],&r,&matches)!=0||matches!=1||!carrier_shape(s,&r)){
+            nf_log_printf("[nanofirewall] split-transport verify=FAILED index=%zu matches=%d\n",i,matches);
+            return -1;
+        }
+    }
+    size_t d4=0,d6=0;
+    if((s->carrier_use4&&default_count_family(AF_INET,&d4)!=0)||
+       (s->carrier_use6&&default_count_family(AF_INET6,&d6)!=0)||
+       d4||d6){
+        nf_log_printf("[nanofirewall] split-transport verify=FAILED reason=DEFAULT_ROUTE_PRESENT ipv4=%zu ipv6=%zu\n",d4,d6);
+        return -1;
+    }
+    return 0;
+}
+static int remove_carriers(nf_native_selective_route_ps5 *ctx){
+    if(!ctx||!ctx->opaque)return -1;
+    native_state *s=ctx->opaque;
+    if(!ctx->transport_active&&!s->carrier_count)return 0;
+    int failed=0;size_t removed=0;
+    for(size_t i=s->carrier_count;i>0;--i){
+        size_t k=i-1u;int matches=0;
+        if(inspect_exact(&s->carriers[k],NULL,&matches)!=0||matches>1){failed=1;break;}
+        if(matches==1){(void)carrier_del(s,&s->carriers[k]);++removed;}
+    }
+    if(!failed){
+        for(size_t i=0;i<s->carrier_count;++i){
+            int matches=0;
+            if(inspect_exact(&s->carriers[i],NULL,&matches)!=0||matches!=0){failed=1;break;}
+        }
+    }
+    if(failed){
+        ctx->compromised=1;
+        nf_log_puts("[nanofirewall] split-transport restore=FAILED residual-or-ambiguous-route");
+        return -1;
+    }
+    nf_log_printf("[nanofirewall] split-transport restore=COMPLETE removed-routes=%zu\n",removed);
+    ctx->transport_active=0;s->carrier_count=0;s->carrier_use4=s->carrier_use6=0;
+    memset(s->carrier_gateway6,0,sizeof(s->carrier_gateway6));
+    s->carrier_gateway4=s->carrier_ifindex4=s->carrier_ifindex6=0;
+    return 0;
+}
+static int install_carriers(nf_native_selective_route_ps5 *ctx,
+    uint32_t gateway4,uint32_t ifindex4,const uint8_t gateway6[16],uint32_t ifindex6,
+    int use4,int use6){
+    if(!ctx||!ctx->opened||!ctx->opaque||ctx->compromised||ctx->transport_active||
+       (!use4&&!use6))return -1;
+    native_state *s=ctx->opaque;size_t d4=0,d6=0;
+    if((use4&&(!gateway4||!ifindex4||default_count_family(AF_INET,&d4)!=0||d4!=0))||
+       (use6&&(!gateway6||!ifindex6||default_count_family(AF_INET6,&d6)!=0||d6!=0))){
+        nf_log_printf("[nanofirewall] split-transport install=REFUSED reason=DEFAULTLESS_BASELINE_NOT_PROVEN ipv4-defaults=%zu ipv6-defaults=%zu\n",d4,d6);
+        return -1;
+    }
+    s->carrier_gateway4=gateway4;s->carrier_ifindex4=ifindex4;
+    if(gateway6)memcpy(s->carrier_gateway6,gateway6,16);
+    s->carrier_ifindex6=ifindex6;carrier_plan(s,use4,use6);
+    for(size_t i=0;i<s->carrier_count;++i){
+        int matches=0;
+        if(inspect_exact(&s->carriers[i],NULL,&matches)!=0||matches!=0){
+            nf_log_printf("[nanofirewall] split-transport install=REFUSED preexisting-index=%zu matches=%d\n",i,matches);
+            s->carrier_count=0;return -1;
+        }
+    }
+    size_t attempted=0;ctx->transport_active=1;
+    for(size_t i=0;i<s->carrier_count;++i){
+        (void)carrier_add(s,&s->carriers[i]);attempted=i+1u;
+    }
+    if(verify_carriers(s)!=0){
+        nf_log_puts("[nanofirewall] split-transport install=FAILED stage=READBACK; rolling back");
+        if(remove_carriers(ctx)!=0)return -1;
+        return -1;
+    }
+    nf_log_printf("[nanofirewall] split-transport=ACTIVE ipv4-carriers=%u ipv6-carriers=%u default4=ABSENT default6=ABSENT attempted=%zu owner=nanoFirewall\n",
+                  (unsigned)(use4?2:0),(unsigned)(use6?2:0),attempted);
+    return 0;
 }
 static int qualify_one4(native_state *s,const nf_cidr *target){
     int matches=0,e0=0,e1=0,e2=0;observed_route r;
@@ -505,9 +652,32 @@ static int verify_owned(native_state *s){
     }
     free(state);return rc;
 }
+int nf_native_selective_route_ps5_sync_split_transport(
+    nf_native_selective_route_ps5 *ctx,
+    uint32_t gateway4,uint32_t ifindex4,
+    const uint8_t gateway6[16],uint32_t ifindex6,
+    int use4,int use6){
+    if(!ctx||!ctx->opened||!ctx->opaque||ctx->compromised)return -1;
+    native_state *s=ctx->opaque;
+    if(!ctx->transport_active)
+        return install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,use4,use6);
+    int changed=s->carrier_use4!=(uint8_t)!!use4||
+                s->carrier_use6!=(uint8_t)!!use6||
+                (use4&&(s->carrier_gateway4!=gateway4||s->carrier_ifindex4!=ifindex4))||
+                (use6&&(s->carrier_ifindex6!=ifindex6||
+                        memcmp(s->carrier_gateway6,gateway6,16)!=0));
+    if(!changed)return 0;
+    nf_log_puts("[nanofirewall] split-transport topology=CHANGED action=REBUILD_DEFAULTLESS_CARRIERS");
+    if(remove_carriers(ctx)!=0)return -1;
+    if(install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,use4,use6)!=0){
+        ctx->compromised=1;return -1;
+    }
+    return 0;
+}
 int nf_native_selective_route_ps5_enforce(nf_native_selective_route_ps5 *ctx,
     const nf_cidr *entries,size_t count){
-    if(!ctx||!ctx->opened||ctx->active||ctx->compromised||!ctx->opaque||
+    if(!ctx||!ctx->opened||ctx->active||!ctx->transport_active||
+       ctx->compromised||!ctx->opaque||
        !entries||!count||count>NF_CIDR_TABLE_MAX_ENTRIES)return -1;
     native_state *s=ctx->opaque;
     s->owned=calloc(count,sizeof(*s->owned));if(!s->owned)return -1;
@@ -539,7 +709,7 @@ int nf_native_selective_route_ps5_enforce(nf_native_selective_route_ps5 *ctx,
         return -1;
     }
     ctx->active=1;
-    nf_log_printf("[nanofirewall] native-selective=INSTALLED_READBACK_OK routes=%zu raw-negative=%zu authority=libSceNet ipv4-scope=GLOBAL ipv4-owner=lo0 ipv4-block-gateway=LOOPBACK default-route=UNCHANGED\n",unique,raw_negative);
+    nf_log_printf("[nanofirewall] native-selective=INSTALLED_READBACK_OK routes=%zu raw-negative=%zu authority=libSceNet ipv4-scope=GLOBAL ipv4-owner=lo0 ipv4-block-gateway=LOOPBACK default-route=ABSENT split-transport=ACTIVE\n",unique,raw_negative);
     return 0;
 fail:
     free(s->owned);s->owned=NULL;s->owned_count=s->installed_count=0;return -1;
@@ -548,23 +718,18 @@ int nf_native_selective_route_ps5_reconcile(nf_native_selective_route_ps5 *ctx){
     if(!ctx||!ctx->active||ctx->compromised||!ctx->opaque)return -1;
     native_state *s=ctx->opaque;
     int has4=0;for(size_t i=0;i<s->owned_count;++i)if(s->owned[i].family==NF_RULE_AF_IPV4){has4=1;break;}
-    if(has4){
-        uint32_t gw=0,idx=0,native=0;int current=current_v4_context(s,&gw,&idx,&native);
-        if(current==1){
-            nf_log_puts("[nanofirewall] native-selective reconcile=WAITING_NO_IPV4_DEFAULT; global loopback denies retained");
-            return 0;
+    if(ctx->transport_active){
+        if(verify_carriers(s)!=0){ctx->compromised=1;return -1;}
+        if(has4){
+            unsigned lo0=if_nametoindex("lo0");
+            if(!lo0||(uint32_t)lo0!=s->route_ifindex4){
+                nf_log_puts("[nanofirewall] native-selective reconcile=FAILED reason=LOOPBACK_IDENTITY_CHANGED");
+                ctx->compromised=1;return -1;
+            }
         }
-        if(current!=0){ctx->compromised=1;return -1;}
-        if(gw!=s->gateway4||idx!=s->wan_ifindex4||native!=s->native_if4){
-            nf_log_printf("[nanofirewall] native-selective WAN_CONTEXT_CHANGED old-ifindex=%u new-ifindex=%u action=KEEP_GLOBAL_LOOPBACK_DENY_ROUTES\n",
-                          (unsigned)s->wan_ifindex4,(unsigned)idx);
-            s->gateway4=gw;s->wan_ifindex4=idx;s->native_if4=native;
-        }
-        unsigned lo0=if_nametoindex("lo0");
-        if(!lo0||(uint32_t)lo0!=s->route_ifindex4){
-            nf_log_puts("[nanofirewall] native-selective reconcile=FAILED reason=LOOPBACK_IDENTITY_CHANGED");
-            ctx->compromised=1;return -1;
-        }
+    }else if(has4){
+        nf_log_puts("[nanofirewall] native-selective reconcile=FAILED reason=SPLIT_TRANSPORT_MISSING");
+        ctx->compromised=1;return -1;
     }
     uint8_t *state=calloc(s->owned_count,1u);if(!state)return -1;
     if(scan_owned(s,state)!=0){free(state);ctx->compromised=1;return -1;}
@@ -586,6 +751,7 @@ int nf_native_selective_route_ps5_reconcile(nf_native_selective_route_ps5 *ctx){
 int nf_native_selective_route_ps5_restore(nf_native_selective_route_ps5 *ctx){
     if(!ctx||!ctx->opened||!ctx->opaque)return -1;
     native_state *s=ctx->opaque;
+    if(ctx->transport_active&&remove_carriers(ctx)!=0)return -1;
     if(!s->owned_count){ctx->active=0;return 0;}
     uint8_t *state=calloc(s->owned_count,1u);if(!state)return -1;
     if(scan_owned(s,state)!=0){free(state);ctx->compromised=1;return -1;}
@@ -615,9 +781,10 @@ int nf_native_selective_route_ps5_close(nf_native_selective_route_ps5 *ctx){
     if(!ctx)return -1;
     native_state *s=ctx->opaque;
     if(!s){memset(ctx,0,sizeof(*ctx));return 0;}
-    if(ctx->active||ctx->compromised||s->owned_count){
-        nf_log_printf("[nanofirewall] native-selective close=REFUSED active=%u compromised=%u owned=%zu\n",
-                      (unsigned)ctx->active,(unsigned)ctx->compromised,s->owned_count);
+    if(ctx->active||ctx->transport_active||ctx->compromised||s->owned_count){
+        nf_log_printf("[nanofirewall] native-selective close=REFUSED active=%u transport=%u compromised=%u owned=%zu\n",
+                      (unsigned)ctx->active,(unsigned)ctx->transport_active,
+                      (unsigned)ctx->compromised,s->owned_count);
         return -1;
     }
     int raw=0;if(s->net_initialized&&s->net_term)raw=s->net_term();
