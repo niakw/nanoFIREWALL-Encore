@@ -15,7 +15,8 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("nf_ipfw_backend_ps5_request_link_hook",c)
         self.assertIn("policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT",m)
         self.assertIn("link-control=%s",m)
-        self.assertIn("if(i<2u&&v!=0)",c)
+        self.assertIn("baseline=already-enabled-without-owned-chain",c)
+        self.assertIn("residual-hooks=RECOVERED",c)
         self.assertIn("for(unsigned i=0;i<3;++i)if(b->enable_touched[i])",c)
 
     def setUp(self):
@@ -82,7 +83,7 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("residual-ipfw=FOREIGN",s)
         self.assertIn("residual-ipfw=RECOVERED",s)
         self.assertIn("residual-table=FOREIGN_OR_UNEXPECTED",s)
-        self.assertIn("baseline=already-enabled; refusing stale cleanup",s)
+        self.assertIn("baseline=already-enabled-without-owned-chain",s)
         self.assertNotIn("IP_FW_FLUSH",s)
         open_fn=s.split("nf_ipfw_backend_result nf_ipfw_backend_ps5_open(",1)[1]
         self.assertLess(open_fn.index("read_enable(i,&v)"),
