@@ -457,3 +457,30 @@ The recovered historical route count is propagated to the caller. A later
 read-only scan failure does not falsely claim that absolutely no routing
 table entries were changed: it reports how many previously owned reject
 routes were removed and that no **current-policy** route was mutated yet.
+
+## Final console run — 2026-11-30 04:07 UTC (no further hardware tests tonight)
+
+The user's latest PS5 13.60 run executed exact commit `27c648e8`.
+Read-only inventory again found **4,707 routes**, including **4,690 IPv4
+`lo0` gateway routes**, and 7,698 refreshed deny CIDRs were staged.
+Residual IPFW chain and hooks from the previous compromised run were
+positively recognized and successfully reset; the latest run itself
+subsequently rolled back IPFW cleanly (exit **15**).
+
+The new historical cleanup aborted before modifying any routes because an
+**unowned** (`potential-owner=0`) AF_INET6 (`family=28`) route at byte
+**1336** had a full 28-byte sockaddr with nonzero bytes after the 16-byte
+IPv6 address. This can represent a legitimate `sin6_scope_id` for a
+link-local destination, but the log does not expose the actual address or
+scope value, so the precise structure is **not proven** by the log.
+
+The decoder now accepts nonzero scope trailers **only for link-local or
+local-scope multicast IPv6 destinations**, which are never owned cleanup
+targets. Public IPv6 addresses with nonzero trailers remain refused.
+Additionally, the historical cleanup scanner can preserve an undecodable
+foreign route untouched when it carries no complete ownership marker,
+while still refusing malformed potential-owned routes. Crucially, the
+**separate enforcement scan remains strict** about opaque foreign routing
+that might bypass deny prefixes. Host fixtures cover the scoped BSD
+address shape, bad public scopes and invalid lengths. Hardware activation
+and real packet blocking remain unqualified.

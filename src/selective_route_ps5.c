@@ -457,9 +457,12 @@ static int extract_route(const uint8_t *msg,
      * bytes, but full BSD structures also include zero padding. */
     size_t sockaddr_bytes = out->family == NF_RULE_AF_IPV4 ?
                              sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
-    if (nf_route_sockaddr_copy_address((const uint8_t *)dst,
-                                      dst->sa_len,addr_off,
-                                      out->address,bytes,sockaddr_bytes)!=0) {
+    int destination_rc = out->family == NF_RULE_AF_IPV6 ?
+        nf_route_sockaddr_copy_ipv6_destination((const uint8_t *)dst,
+                   dst->sa_len,addr_off,out->address,sockaddr_bytes) :
+        nf_route_sockaddr_copy_address((const uint8_t *)dst,
+                   dst->sa_len,addr_off,out->address,bytes,sockaddr_bytes);
+    if (destination_rc != 0) {
         nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=destination family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\n",
                       dst->sa_family,(unsigned)dst->sa_len);
         return -1;
@@ -661,6 +664,7 @@ static int plan_historical_stale(nf_selective_route_ps5 *c,
         nf_log_puts("[nanofirewall] historical-preclean=REFUSED reason=LOOPBACK_INTERFACE_UNAVAILABLE");
         return -1;
     }
+    size_t skipped_nonowner=0;
     const int families[]={AF_INET,AF_INET6};
     for(size_t family_index=0;family_index<2;++family_index){
         uint8_t *buf=NULL;
@@ -681,9 +685,21 @@ static int plan_historical_stale(nf_selective_route_ps5 *c,
             nf_cidr cidr;
             uint32_t validated_flags=0;
             int parsed=extract_route(buf+off,rtm->rtm_msglen,&cidr,&validated_flags);
+            if(parsed<0 && !potentially_owned){
+                /*
+                 * Cleanup never deletes foreign routes. An opaque route
+                 * without the complete nanoFirewall ownership signature
+                 * cannot be a cleanup candidate, so preserve it untouched.
+                 * The later enforcement scanner still rejects any opaque
+                 * foreign route whose forwarding coverage is unproven.
+                 */
+                ++skipped_nonowner;
+                off+=rtm->rtm_msglen;
+                continue;
+            }
             if(parsed<0){
-                nf_log_printf("[nanofirewall] historical-preclean=REFUSED reason=UNDECODABLE_ROUTE family=%d offset=%zu potential-owner=%u\n",
-                              families[family_index],off,(unsigned)potentially_owned);
+                nf_log_printf("[nanofirewall] historical-preclean=REFUSED reason=UNDECODABLE_POTENTIAL_OWNER family=%d offset=%zu flags=0x%x\n",
+                              families[family_index],off,(unsigned)raw_flags);
                 free(buf);return -1;
             }
             if(parsed==1){
@@ -715,6 +731,9 @@ static int plan_historical_stale(nf_selective_route_ps5 *c,
         }
         free(buf);
     }
+    if(skipped_nonowner)
+        nf_log_printf("[nanofirewall] historical-preclean foreign-opaque-preserved=%zu ownership=NONE mutation=NONE\n",
+                      skipped_nonowner);
     qsort(stale,*out_count,sizeof(*stale),cidr_cmp);
     for(size_t i=1;i<*out_count;++i){
         if(cidr_cmp(&stale[i-1u],&stale[i])==0){

@@ -29,6 +29,21 @@ static void test_ipv6(void){
  assert(nf_route_sockaddr_copy_address(full,28,8,out,16,28)==-1);
  full[27]=0;
  assert(nf_route_sockaddr_copy_address(full,24,8,out,16,28)==0);
+ /* Scoped destinations are valid for non-public link-local or local
+  * multicast IPv6, but cannot be treated as public deny-route owners. */
+ full[8]=0xfe;full[9]=0x80;full[10]=0;full[11]=0;
+ full[27]=3;
+ assert(nf_route_sockaddr_copy_ipv6_destination(full,28,8,out,28)==0);
+ assert(out[0]==0xfe && out[1]==0x80);
+ assert(nf_route_sockaddr_copy_address(full,28,8,out,16,28)==-1);
+ full[8]=0xff;full[9]=0x02;
+ assert(nf_route_sockaddr_copy_ipv6_destination(full,28,8,out,28)==0);
+ full[8]=0x20;full[9]=0x01;
+ assert(nf_route_sockaddr_copy_ipv6_destination(full,28,8,out,28)==-1);
+ full[8]=0xff;full[9]=0x0e;
+ assert(nf_route_sockaddr_copy_ipv6_destination(full,28,8,out,28)==-1);
+ full[27]=0;
+ assert(nf_route_sockaddr_copy_ipv6_destination(full,28,8,out,28)==0);
  assert(nf_route_sockaddr_copy_address(full,29,8,out,16,28)==-1);
 }
 int main(void){test_ipv4();test_ipv6();puts("BSD sockaddr compact/full zero-tail: PASS");return 0;}

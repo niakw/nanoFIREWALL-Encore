@@ -73,6 +73,12 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("cidr_find(c,&cidr)<0",code)
         self.assertIn("memcmp(plan,check,count*sizeof(*plan))",code)
         self.assertIn("historical-preclean=COMPLETE",code)
+        self.assertIn("historical-preclean foreign-opaque-preserved=%zu",code)
+        self.assertIn("if(parsed<0 && !potentially_owned)",code)
+        self.assertIn("UNDECODABLE_POTENTIAL_OWNER",code)
+        scanner=code.split("static int scan_owned(",1)[1].split("int nf_selective_route_ps5_open(",1)[0]
+        self.assertIn("UNDECODABLE_FOREIGN_IP_ROUTE",scanner)
+        self.assertNotIn("skipped_nonowner",scanner)
         self.assertIn("stage=HISTORICAL_OWNED_CLEANUP",code)
         self.assertIn("size_t historical_removed=0",code)
         self.assertIn("historical-rejects-removed=%zu",code)
@@ -96,6 +102,10 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("dst->sa_len,addr_off",c)
         self.assertIn("mask->sa_len,addr_off",c)
         self.assertIn("NONZERO_OR_OVERSIZE_TRAILER",c)
+        self.assertIn("nf_route_sockaddr_copy_ipv6_destination(",c)
+        self.assertIn("struct_bytes != address_offset + 20u",h)
+        self.assertIn("local_link=",h)
+        self.assertIn("local_multicast=",h)
         self.assertIn("sa[address_offset + i] != 0u",h)
         self.assertIn("test_route_sockaddr_bytes.c",workflow)
 
