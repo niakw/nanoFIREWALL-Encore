@@ -37,7 +37,7 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertIn("default-route=ABSENT split-transport=ACTIVE",c)
         self.assertIn("authority=libSceNet",r)
         self.assertIn("PF_ROUTE=READBACK_ONLY",r)
-        self.assertIn("action=NATIVE_GLOBAL_ROUTE_REVERIFY",r)
+        self.assertIn("action=DEFAULT_ROUTE_RECAPTURE_AND_SPLIT_REVERIFY",r)
 
     def test_native_return_codes_are_not_enforcement_authority(self):
         c=(ROOT/"src"/"native_selective_route_ps5.c").read_text()
