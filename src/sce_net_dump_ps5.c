@@ -3,6 +3,7 @@
 #include "runtime_log.h"
 
 #include <sys/types.h>
+#include <sys/socket.h>
 #include <net/bpf.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
