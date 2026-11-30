@@ -484,3 +484,37 @@ while still refusing malformed potential-owned routes. Crucially, the
 that might bypass deny prefixes. Host fixtures cover the scoped BSD
 address shape, bad public scopes and invalid lengths. Hardware activation
 and real packet blocking remain unqualified.
+
+## PS5 13.60 console evidence 2026-11-30 12:54:34Z — 7,702 selective routes
+
+Exact commit `c203a451d202ecca4ecff2eb4d7793a8c0077634`,
+mode `allow_internet_except`. The console confirmed that stale reject-route
+cleanup succeeds: **447 out-of-policy** historical prefixes and
+**4,243 current-policy** historical prefixes removed, for **4,690 /
+4,690** old IPv4 loopback routes. The two cleanup stages performed their
+kernel readbacks successfully, and **7,702 / 7,702** new IPv4/IPv6 reject
+prefixes were installed with `INSTALLED_READBACK_OK`.
+
+A UDP `sendto` to an IPv4 and an IPv6 deny target each returned **1**
+before the new routes were installed. After exact owned-route readback,
+both returned **0**, with `errno=51`. On the FreeBSD errno ABI this is
+`ENETUNREACH` (network unreachable); `EHOSTUNREACH` is errno **65**.
+FreeBSD RTF_REJECT routing may return either the network or host form,
+depending on the matched route and kernel path. The earlier packet-effect
+predicate accepted **only** `EHOSTUNREACH`, so it falsely failed the
+successful-before / rejected-after sequence, triggered a complete rollback
+of **7,702** routes, then returned `exit=15` after restoring the IPFW
+startup state.
+
+The new predicate accepts **only ENETUNREACH or EHOSTUNREACH** when all
+the existing safeguards remain true: before-probe succeeded for the
+same target, after-probe failed, both families had a valid probe target,
+and all owned PF_ROUTE reject routes were installed and confirmed by
+kernel readback **before** the after-probe. Zero error, arbitrary socket
+errors and failures to probe still reject activation. ASan/UBSan host
+fixtures cover both expected errno outcomes and negative cases.
+
+This is strong *deny-target* evidence, not proof of whole-system packet
+interception or of console settings' HTTPS routing. The firmware remains
+manually qualified, with no autoload and no certified production release.
+The `no_internet` mode and unrelated routing modes are unchanged.

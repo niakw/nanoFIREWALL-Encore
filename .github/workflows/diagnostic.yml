@@ -32,6 +32,10 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/test_legacy_route_cleanup_guard.c -o legacy-cleanup-guard-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./legacy-cleanup-guard-tests
+          cc -std=c11 -Wall -Wextra -Werror -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/test_selective_probe_errno.c -o selective-probe-errno-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./selective-probe-errno-tests
       - name: GCC static analyzer on portable core
         run: |
           mkdir -p /tmp/nf-analyzer

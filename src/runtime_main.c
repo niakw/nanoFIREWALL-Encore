@@ -15,6 +15,7 @@
 #include "sony_adapter.h"
 #include "route_containment_ps5.h"
 #include "selective_route_ps5.h"
+#include "selective_probe_errno.h"
 
 #include <ps5/kernel.h>
 #include <errno.h>
@@ -244,9 +245,9 @@ static int selective_probe_transition_ok(const nf_selective_send_probe *before,
                                          int need4,int need6) {
     if(!before||!after)return 0;
     int v4=!need4||(before->tried4&&after->tried4&&before->sent4==1&&
-                    after->sent4==0&&after->errno4==EHOSTUNREACH);
+                    after->sent4==0&&nf_selective_probe_reject_errno(after->errno4));
     int v6=!need6||(before->tried6&&after->tried6&&before->sent6==1&&
-                    after->sent6==0&&after->errno6==EHOSTUNREACH);
+                    after->sent6==0&&nf_selective_probe_reject_errno(after->errno6));
     return v4&&v6;
 }
 
@@ -1019,7 +1020,7 @@ static int run_packet_runtime(
                             }
                         }else{
                             selective_route_active=1;
-                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=PF_ROUTE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROVEN ipv6=PROVEN debug-independent=1");
+                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=PF_ROUTE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROBED_TARGET_CONFIRMED ipv6=PROBED_TARGET_CONFIRMED debug-independent=1 whole-system-coverage=UNQUALIFIED");
                             }
                         }
                     }
