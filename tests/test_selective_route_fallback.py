@@ -47,8 +47,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
         self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)
         self.assertIn("CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES",r)
-        debug_block=r.split("if(policy->runtime.debug){",1)[1]
-        self.assertNotIn("nf_selective_route_ps5_enforce(",debug_block.split("next_sample=",1)[0])
+        self.assertLess(
+            r.index("nf_selective_route_ps5_enforce("),
+            r.index("/* Seed counter identities immediately after verified activation. */"))
 
 if __name__=="__main__":
     unittest.main()
