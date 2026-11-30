@@ -30,26 +30,25 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_selective_route_ps5_restore",h)
         self.assertIn("default route: never part of selective ownership",c)
 
-    def test_runtime_will_gate_fallback_on_failed_selective_probe(self):
+    def test_runtime_requires_debug_independent_pfroute_packet_transition(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
-        # Runtime integration is added atomically with the Makefile update.
-        if "selective-route-fallback=ACTIVE" in r:
-            self.assertIn("probe_result>0&&backend.table.count",r)
-            self.assertIn("authority=PF_ROUTE",r)
-            self.assertIn("debug-independent=1",r)
-            self.assertIn("BEFORE_REJECT_ROUTES",r)
-            self.assertIn("AFTER_REJECT_ROUTES",r)
-            self.assertIn("EHOSTUNREACH",r)
-            self.assertIn("ENETUNREACH",r)
-            self.assertIn("packet-effect=TRANSITION_SEND_OK_TO_REJECTED",r)
-            self.assertIn("pre_probe.result4!=3",r)
-            self.assertIn("post_probe.result4==3",r)
-            self.assertIn("pre_probe.result6!=3",r)
-            self.assertIn("post_probe.result6==3",r)
-            self.assertIn("route_probe==3",r)
-            self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
-            self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)
-            self.assertIn("CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES",r)
+        self.assertIn("authority=PF_ROUTE",r)
+        self.assertIn("debug-independent=1",r)
+        self.assertIn("BEFORE_REJECT_ROUTES",r)
+        self.assertIn("AFTER_REJECT_ROUTES",r)
+        self.assertIn("selective_probe_transition_ok",r)
+        self.assertIn("before->sent4==1",r)
+        self.assertIn("after->sent4==0",r)
+        self.assertIn("before->sent6==1",r)
+        self.assertIn("after->sent6==0",r)
+        self.assertIn("EHOSTUNREACH",r)
+        self.assertIn("ENETUNREACH",r)
+        self.assertIn("packet-effect=TRANSITION_SEND_OK_TO_REJECTED",r)
+        self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
+        self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)
+        self.assertIn("CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES",r)
+        debug_block=r.split("if(policy->runtime.debug){",1)[1]
+        self.assertNotIn("nf_selective_route_ps5_enforce(",debug_block.split("next_sample=",1)[0])
 
 if __name__=="__main__":
     unittest.main()
