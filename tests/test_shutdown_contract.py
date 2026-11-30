@@ -10,18 +10,22 @@ class ShutdownContract(unittest.TestCase):
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
         self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
 
-    def test_stalled_update_worker_does_not_join_or_restore(self):
+    def test_stalled_update_worker_never_joins_but_restores_owned_network_state_when_safe(self):
         s=(ROOT/"src/runtime_main.c").read_text()
         stop=s.index("atomic_store_explicit(&worker_stop,1")
         deadline=s.index("if(update.running&&!wait_worker_done(&update.done))",stop)
         exit_at=s.index("_exit(NF_EXIT_WORKER_STALLED)",deadline)
         join=s.index("if(update.running)pthread_join(update.thread,NULL)",exit_at)
-        restore=s.index("nf_ipfw_backend_ps5_deactivate(&backend)",join)
+        block=s[deadline:exit_at]
         self.assertLess(stop,deadline)
         self.assertLess(exit_at,join)
-        self.assertLess(join,restore)
-        self.assertIn("nf_ps5_status_remove(&app->status)",s[deadline:exit_at])
+        self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",block)
+        self.assertIn("nf_ipfw_backend_ps5_deactivate(&backend)",block)
+        self.assertIn("nf_packet_runtime_restore(&runtime)",block)
+        self.assertIn("!runtime.tx_session.recovery_compromised",block)
+        self.assertNotIn("pthread_join",block)
         self.assertNotIn("pthread_cancel",s)
+        self.assertIn("nf_ps5_status_remove(&app->status)",block)
         self.assertIn("NF_STOP_WORKER_WAIT_MS 500u",s)
 
     def test_no_internet_activation_failure_and_shutdown_are_explicit(self):

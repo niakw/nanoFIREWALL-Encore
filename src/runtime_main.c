@@ -1165,19 +1165,35 @@ static int run_packet_runtime(
      * process termination reclaim the worker and its resources. */
     if(update.running&&!wait_worker_done(&update.done)) {
         puts("[nanofirewall] shutdown: worker deadline exceeded");
-        /* The updater owns no route state. Selective reject routes must not
-         * survive a requested shutdown merely because DNS/HTTPS stalled. */
+        /* The updater owns no route/IPFW state. Restore network enforcement
+         * independently; never free or join the still-running worker. */
+        int route_cleanup_ok=1;
         if(selective_route_active){
             if(nf_selective_route_ps5_restore(&selective_routes)==0){
                 selective_route_active=0;
-                if(selective_route_open&&nf_selective_route_ps5_close(&selective_routes)==0)
-                    selective_route_open=0;
                 puts("[nanofirewall] shutdown: selective routes restored despite worker stall");
             }else{
+                route_cleanup_ok=0;
                 puts("[nanofirewall] shutdown: selective route restore FAILED during worker stall; reboot/network reset may be required");
             }
         }
-        puts("[nanofirewall] shutdown: retaining unresolved IPFW/worker state; protection UNKNOWN");
+        if(route_cleanup_ok&&selective_route_open&&!selective_routes.compromised){
+            if(nf_selective_route_ps5_close(&selective_routes)==0)
+                selective_route_open=0;
+            else
+                route_cleanup_ok=0;
+        }
+        int firewall_cleanup_ok=0;
+        if(route_cleanup_ok&&!runtime.tx_session.recovery_compromised){
+            int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
+            nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
+            firewall_cleanup_ok=hook_restore==0&&
+                                tx_restore==NF_PACKET_RUNTIME_RESTORED;
+        }
+        if(firewall_cleanup_ok)
+            puts("[nanofirewall] shutdown: firewall state restored despite worker stall; worker abandoned by process exit");
+        else
+            puts("[nanofirewall] shutdown: retaining unresolved firewall state; protection UNKNOWN; reboot/network reset may be required");
         nf_ps5_status_remove(&app->status);
         nf_ipfw_backend_ps5_close(&backend);
         nf_reject_log_close();
