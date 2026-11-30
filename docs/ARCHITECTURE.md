@@ -24,7 +24,7 @@ The firewall policy model is backend-independent. A backend must advertise every
 Do not treat RFC1918 or ULA prefixes as automatically local: trust only identified directly connected networks and explicitly approved LAN paths. Consider alternative routes, on-link public addresses, multiple interfaces, VPNs, proxies and all routing domains. Default route deletion alone is insufficient.
 
 ## Coordination
-Both binaries must run independently. No launch order assumption for Payload Manager. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and route-isolation policy kind; it never infers VERIFIED from a successful native API return alone. nanoDNS does not consume this status contract.
+Both binaries must run independently and neither may require the other to start. Once autoload is hardware-authorized, the recommended Payload Manager order is nanoFirewall first and nanoDNS second, so the packet/routing layer comes up before the DNS companion. This is a deployment preference, not a runtime dependency. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and route-isolation policy kind; it never infers VERIFIED from a successful native API return alone. nanoDNS does not consume this status contract.
 
 ## Lifecycle
 
@@ -32,7 +32,7 @@ The resident runtime core, PS5 snapshot source, singleton lock, atomic boot-boun
 
 An observation gap can temporarily move a verified session to DEGRADED and may recover only after a fresh complete snapshot. An ambiguous mutation sets `recovery_compromised` and can never self-promote in the same session. Enforcement/verification failure does not automatically restore WAN. A clean explicit process termination attempts restoration from captured tokens; a crash cannot execute that fail-open path.
 
-The checked-in runtime is still not a production payload: its exact firmware qualification is locked until hardware evidence exists. No automatic installation/autoload or release occurs before qualification.
+The checked-in runtime is still not a production payload: its exact firmware qualification is locked until hardware evidence exists. No automatic installation/autoload or release occurs before qualification; after qualification, autoload remains an explicit user-managed Payload Manager choice.
 
 ## Release gate
 One validated firmware-specific backend; no speculative production switches. SDK and host tests + external packet capture and hardware tests (see TEST_PLAN). Report the difference between route-based isolation and packet-level enforcement.
