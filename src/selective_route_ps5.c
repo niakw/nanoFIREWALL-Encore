@@ -514,8 +514,8 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
                                        &cidr, &flags);
             if (parsed == 0) {
                 ssize_t index = cidr_find(c, &cidr);
+                uint32_t need = NF_ROUTE_OWNER_FLAGS;
                 if (index >= 0) {
-                    uint32_t need = NF_ROUTE_OWNER_FLAGS;
                     uint8_t found = ((flags & need) == need) ? 1u : 2u;
                     /* Multiple exact routes are ambiguous even if one carries
                      * our marker; never collapse a multipath collision. */
@@ -523,6 +523,18 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
                         state[index] = 2u;
                     else
                         state[index] = found;
+                } else if ((flags & need) == need) {
+                    /*
+                     * A prior nanoFirewall generation may have left an owned
+                     * reject route for a CIDR no longer present in today's
+                     * policy. Never silently call the routing state clean:
+                     * without a persisted ownership manifest, automatic
+                     * deletion of an out-of-policy PROTO1 route is unsafe.
+                     */
+                    nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d reason=STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY prefix=%u\n",
+                                  families[f],(unsigned)cidr.prefix_length);
+                    free(buf);
+                    return -1;
                 }
             } else if (parsed < 0) {
                 /*

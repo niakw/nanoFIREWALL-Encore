@@ -24,6 +24,7 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("FOREIGN_OR_DUPLICATE_EXACT_ROUTE",c)
         self.assertIn("skipped-foreign-unparsed",c)
         self.assertIn("UNDECODABLE_OWNED_ROUTE",c)
+        self.assertIn("STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY",c)
         self.assertIn("PREEXISTING_ROUTE_SCAN",c)
         self.assertIn("reconcile=RESTORED",c)
         self.assertIn("nf_selective_route_ps5_restore",h)
