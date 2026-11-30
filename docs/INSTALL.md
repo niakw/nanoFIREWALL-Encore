@@ -1,7 +1,7 @@
 # Installation — nanoFirewall-Encore (PS5 13.60)
 
 ## Status and prerequisites
-The current ZIP is a **publicly downloadable manual beta prerelease** for firmware 13.60, not a production-qualified firewall or autoload package. Use a PS5 running the exact target firmware, an already functioning payload loader, and independent WAN containment during qualification. No nanoDNS installation is required. Do not enable autoload or treat successful native calls as proof of packet filtering.
+The current ZIP is a **publicly downloadable beta prerelease** for firmware 13.60, not a production-qualified firewall. Use a PS5 running the exact target firmware and independent WAN containment during qualification. For normal installed use, the recommended launcher chain is **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader) → [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) → nanoFirewall**. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
 
 ## Firmware 13.60 manual beta (2026-11-29)
 
@@ -23,7 +23,30 @@ Extract the archive at the console filesystem root, preserving paths:
 /data/nanofirewall/allow-active.db
 /data/nanofirewall/deny-active.db
 ```
-Back up existing INIs and databases before upgrading. Preserve personalized INIs and the local custom/negative-cache databases; they are not packaged. Package extraction may overwrite official NFA1/NFT1 files. A local custom cache automatically invalidates the packaged no-custom NFT1 and causes a local preparation before installation. Start the ELF manually through Payload Manager. Do not install probe binaries as resident payloads.
+Back up existing INIs and databases before upgrading. Preserve personalized INIs and the local custom/negative-cache databases; they are not packaged. Package extraction may overwrite official NFA1/NFT1 files. A local custom cache automatically invalidates the packaged no-custom NFT1 and causes a local preparation before installation. For a one-off qualification run, the ELF can still be started manually through Payload Manager. For normal boot, use the Payload Manager autoload entry described below. Do not install probe binaries as resident payloads.
+
+## Recommended automatic boot
+
+The preferred setup on firmware 13.60 is:
+
+1. Install **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)**. It performs the WebKit exploit/jailbreak flow and can launch **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)** automatically.
+2. Extract nanoFirewall so the ELF remains at the package's default Payload Manager local-library path: `/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf`.
+3. Refresh Payload Manager and add **`local/nanofirewall`** to its **Autoload** list.
+4. Put nanoFirewall **first in the Payload Manager boot list**. This is the preferred order because it establishes the available firewall/routing policy as early as possible after the jailbreak and Payload Manager startup, before later resident payloads start making ordinary network connections.
+5. If **[nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore)** is also installed, place it after nanoFirewall. A conservative example is:
+
+```text
+local/nanofirewall
+!1000
+local/nanodns
+# other resident payloads...
+```
+
+The optional delay separates startup; it is not a security guarantee. nanoFirewall cannot filter traffic that occurs **before** the exploit/jailbreak and payload loader have started it. The two projects remain runtime-independent: nanoFirewall does not require nanoDNS, and nanoDNS can run without nanoFirewall.
+
+Use **one autoload authority** for this entry. If WebKit Autoloader is configured to launch Payload Manager, manage nanoFirewall from Payload Manager's own Autoload tab rather than also adding a duplicate nanoFirewall entry to a separate `/data/ps5_autoloader/autoload.txt`. The nanoFirewall ZIP never overwrites or reorders the user's existing autoload configuration.
+
+After a cold boot, confirm `/data/nanofirewall/nanofirewall.log` shows the expected build and active policy before treating later payloads as protected by nanoFirewall.
 
 ## Configuration
 ```ini
@@ -37,7 +60,7 @@ Both `denylist.ini` and `allowlist.ini` accept `domain=` and `cidr=` entries. Co
 Read /data/nanofirewall/nanofirewall.log and nanofirewall.prev.log. For list modes, confirm `official-active=HIT` or `PREPARED`, then `active-table=HIT` or `PREPARED`, followed by the native staging/readback sequence and `ipfw=ACTIVE_READBACK_OK`. These messages prove only internal preparation/control-plane consistency. During hardware qualification, `debug=1` can produce `HARDWARE_TRAVERSAL_VERIFIED` and `HARDWARE_BLOCK_PATH_VERIFIED` from owned native IPFW counters/O_LOG. Readback alone still does not prove filtering. Positive custom caches are loaded only for eligible user-owned exact domains and are never shipped over existing local caches.
 
 ## Updates and removal
-The resident may perform its one-shot qualified HTTPS update check only after the local startup policy is active and verified; any accepted change is persisted for the next start and never changes live IPFW rules. Failure retains the local database. Never assume protection before exploit/payload startup. Stop the resident cleanly before removal or upgrading. Do not remove a running payload's recovery context; follow the hardware gate documentation if restoration fails. No DNS payload, configuration or launch order is required.
+The resident may perform its one-shot qualified HTTPS update check only after the local startup policy is active and verified; any accepted change is persisted for the next start and never changes live IPFW rules. Failure retains the local database. Never assume protection before exploit/payload startup. Stop the resident cleanly before removal or upgrading. Do not remove a running payload's recovery context; follow the hardware gate documentation if restoration fails. nanoDNS is not required, but when both components are autoloaded the recommended order is **nanoFirewall first, nanoDNS second** so the network-policy layer is established before the DNS companion.
 
 Retrieve network-rejected.log as well. In OBSERVE it only records the diagnostic session; no rejection is expected. Future qualified enforcement logs rule-counter deltas, not individual packet endpoints. See STATUS_CONTRACT.md.
 
