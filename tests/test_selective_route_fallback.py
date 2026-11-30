@@ -78,9 +78,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("historical-rejects-removed=%zu",code)
         self.assertIn("if(removed_out)*removed_out=removed",code)
         recovery=code.split("int nf_selective_route_ps5_recover_current_orphans(",1)[1].split("int nf_selective_route_ps5_enforce(",1)[0]
-        self.assertLess(recovery.index("cleanup_historical_stale(c)"),
+        self.assertLess(recovery.index("cleanup_historical_stale(c,&historical_removed)"),
                         recovery.index("scan_owned(c,state)"))
-        self.assertLess(recovery.index("cleanup_historical_stale(c)"),
+        self.assertLess(recovery.index("cleanup_historical_stale(c,&historical_removed)"),
                         recovery.index("send_route(c,&c->owned[i],RTM_DELETE)"))
         self.assertIn("c->compromised=1;",code.split("static int cleanup_historical_stale(",1)[1].split("int nf_selective_route_ps5_recover_current_orphans(",1)[0])
         self.assertIn("observed_ifindex != loopback_ifindex",guard)
