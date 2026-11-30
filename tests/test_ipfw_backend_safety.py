@@ -83,6 +83,8 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertIn("residual-ipfw=FOREIGN",s)
         self.assertIn("residual-ipfw=RECOVERED",s)
         self.assertIn("residual-table=FOREIGN_OR_UNEXPECTED",s)
+        self.assertIn("e==ENOENT||e==ESRCH",s)
+        self.assertIn("residual-table=ABSENT",s)
         self.assertIn("baseline=already-enabled-without-owned-chain",s)
         self.assertNotIn("IP_FW_FLUSH",s)
         open_fn=s.split("nf_ipfw_backend_result nf_ipfw_backend_ps5_open(",1)[1]
