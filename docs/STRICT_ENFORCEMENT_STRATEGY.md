@@ -25,7 +25,7 @@ This decision record predates the **manual dual-containment runtime**. The sourc
 4. Zero or one default per family can be safely considered. Multiple simultaneous defaults remain unsupported by the native API available to this runtime and are rejected, not deleted arbitrarily.
 5. The manual route guard preserves connected and `OTHER` routes. Consequently it does **not** claim the full route-scope guarantee of the stricter portable planner or protection against arbitrary on-link/local forwarding. It verifies default removal, absence of known specific gateway escapes and route identity, **not** every possible non-IP or privileged egress path.
 6. IPv6 restoration has a native interface-ID argument. IPv4 restoration receives a gateway only, so its interface assignment must be independently verified *after* the call. A failed restoration retains IPFW and indicates explicit network recovery/reboot; a future interface-switch console test is needed to qualify this lifecycle. Do not label the route switch hardware-validated merely because it compiles.
-7. Manual console observations: `no_internet` prevented a PlayStation page from loading; `allow_internet_except` also prevented it while default routes remained. Neither observation constitutes independent packet-capture evidence. All firmware production qualification bits remain locked, and `block_internet_except` has not been tested on console.
+7. Manual console observations remain mixed: `no_internet` prevented a PlayStation page from loading, while later `allow_internet_except` runs showed the page still reachable despite successful IPFW control/readback. Bounded self-probes then showed the outbound traffic bypassing the owned IPFW chain. The manual-unqualified selective path therefore uses PF_ROUTE reject routes as the required enforcement authority while IPFW remains a secondary layer/diagnostic. All firmware production qualification bits remain locked, and `block_internet_except` has not been tested on console.
 
 **Historical clauses below describe the originally proposed strict controller**, not an assertion that every condition is implemented by the manual native guard. No release, autoload or global leak-free claim follows from this addendum.
 
@@ -38,7 +38,7 @@ A compromised manual route guard now refuses explicit `sceNetTerm` and context z
 | Mechanism | Strength | Evidence / problem | Decision |
 |---|---|---|---|
 | Native `sceNetConfigGet/Del/SetDefaultRoute*` + complete route inventory + reconciliation | Removes ordinary IPv4/IPv6 WAN egress while preserving connected LAN | Typed public RE evidence exists; real FW 13.60 return semantics and permissions still need measurement | **Primary qualification path** |
-| Raw `AF_ROUTE` writes with `RTF_REJECT/RTF_BLACKHOLE` | Could provide stronger kernel route semantics | PS5 exploit chains publicly exercise the AF_ROUTE/route_output surface, including 13.60-era code; hand-built route writes expand risk substantially | **Excluded from first implementation** |
+| Raw `PF_ROUTE` writes with owned `RTF_REJECT` routes | Provides destination-prefix rejection independent of the unqualified IPFW egress path | Implemented only for manual-unqualified `allow_internet_except`; exact ownership/readback, rollback, reconciliation and packet-effect transition are mandatory | **Current selective 13.60 qualification path** |
 | `sceNetEmulationSet*` | Could theoretically emulate total packet loss | Public reverse-engineering notes model EOPNOTSUPP / “not available on retail units”; not a PS5 measurement | **Do not rely on it** |
 | `sceNetConfigRoutingStart/Stop` | Native routing service with rule structures | Argument layouts partly recovered, but rule flags/protocol meaning are unresolved and implementation evidence is insufficient | **Deferred** |
 | Stop DHCP / IPv6 address-configuration daemons then delete defaults | Reduces route recreation | Can affect lease/address lifecycle and Stop semantics on current-generation firmware are not measured | **Deferred; never first mutation** |
@@ -72,7 +72,7 @@ A later native event source may reduce the reconciliation window, but no event A
 
 ## Raw route socket safety boundary
 
-Read-only `PF_ROUTE` snapshots through sysctl remain acceptable. The project must not open/write an `AF_ROUTE` socket in the diagnostic or first production backend. Public PS5 exploit code uses that route-output surface; nanoFirewall should not add custom route-message construction until there is a compelling, independently reviewed reason.
+The earlier prohibition on writable routing sockets is superseded for the manual-unqualified selective path. `allow_internet_except` may open a bounded `PF_ROUTE` socket and create only exact owned `RTF_REJECT|RTF_STATIC|RTF_PROTO1|RTF_GATEWAY` routes for the verified deny CIDR table. It must preserve the default route, refuse ambiguous ownership, verify every installed prefix, reconcile missing owned routes, restore them before clean IPFW teardown, and prove packet effect with an IPv4/IPv6 send-success to send-rejected transition. This does not authorize arbitrary route mutation or change the stricter `no_internet` route guard.
 
 ## Recovery principle
 

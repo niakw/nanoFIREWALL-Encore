@@ -13,7 +13,7 @@ The firmware-13.60 console log for commit `5f7231b3` reports four interfaces and
 | wlan0 | 3 | yes | IPv4 + IPv6 | 1 IPv4 + 1 IPv6 | 0 |
 | wlan1 | 4 | no | 0 | 0 | 0 |
 
-This is a **single snapshot**, not proof that Ethernet or secondary Wi-Fi can never acquire routes. The `no_internet` test separately observed default-route removal and a PlayStation page not loading; `allow_internet_except` observed the page not loading while default routes remained. The selective-mode IPFW DENY counters did not independently prove the cause of the page failure. `block_internet_except` has not been tested on console and is not a requested manual test.
+This is a **single snapshot**, not proof that Ethernet or secondary Wi-Fi can never acquire routes. The `no_internet` test separately observed default-route removal and a PlayStation page not loading. Later `allow_internet_except` runs proved that IPFW control/readback alone did **not** block the system browser on firmware 13.60; the page remained reachable and the bounded outbound self-probes bypassed the owned IPFW chain. The manual-unqualified selective path therefore now requires owned PF_ROUTE `RTF_REJECT` routes in addition to IPFW. `block_internet_except` has not been tested on console and is not a requested manual test.
 
 ## Enforcement pipeline
 
@@ -23,8 +23,8 @@ getifaddrs + PF_ROUTE (read-only startup census, every mode)
   -> local scope evidence and route ownership by ifindex
   -> policy selection
        observe                     -> no mutation
-       allow_internet_except       -> IPFW deny table; routes unchanged
-       block_internet_except       -> IPFW allow table; routes unchanged (console untested)
+       allow_internet_except       -> IPFW deny table + mandatory owned PF_ROUTE RTF_REJECT on manual-unqualified 13.60; default route unchanged
+       block_internet_except       -> IPFW allow table; no selective PF_ROUTE authority claimed (console untested)
        rules                       -> native IPFW plan
        no_internet                 -> IPFW + guarded native default-route removal
   -> 5-second topology inventory poll (read-only)
