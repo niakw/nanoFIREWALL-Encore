@@ -1186,9 +1186,12 @@ static int run_packet_runtime(
         int firewall_cleanup_ok=0;
         if(route_cleanup_ok&&!runtime.tx_session.recovery_compromised){
             int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
-            nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
-            firewall_cleanup_ok=hook_restore==0&&
-                                tx_restore==NF_PACKET_RUNTIME_RESTORED;
+            if(hook_restore==0){
+                nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
+                firewall_cleanup_ok=tx_restore==NF_PACKET_RUNTIME_RESTORED;
+            }else{
+                nf_log_puts("[nanofirewall] shutdown: IPFW hook restore failed during worker stall; managed rules retained");
+            }
         }
         if(firewall_cleanup_ok)
             puts("[nanofirewall] shutdown: firewall state restored despite worker stall; worker abandoned by process exit");

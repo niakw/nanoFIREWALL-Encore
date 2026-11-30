@@ -22,6 +22,9 @@ class ShutdownContract(unittest.TestCase):
         self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",block)
         self.assertIn("nf_ipfw_backend_ps5_deactivate(&backend)",block)
         self.assertIn("nf_packet_runtime_restore(&runtime)",block)
+        self.assertLess(block.index("nf_ipfw_backend_ps5_deactivate(&backend)"),
+                        block.index("nf_packet_runtime_restore(&runtime)"))
+        self.assertIn("if(hook_restore==0)",block)
         self.assertIn("!runtime.tx_session.recovery_compromised",block)
         self.assertNotIn("pthread_join",block)
         self.assertNotIn("pthread_cancel",s)
