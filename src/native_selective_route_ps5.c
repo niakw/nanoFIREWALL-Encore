@@ -29,7 +29,6 @@
 typedef int (*net_init_fn)(void);
 typedef int (*net_term_fn)(void);
 typedef int (*get4_fn)(uint32_t *);
-typedef int (*add4_fn)(const uint32_t *,const uint32_t *,const uint32_t *,int);
 typedef int (*add4if_fn)(int,const uint32_t *,const uint32_t *,const uint32_t *,int);
 typedef int (*del4_fn)(const uint32_t *,const uint32_t *,const uint32_t *);
 typedef int (*add6_fn)(const uint8_t *,const uint8_t *,uint8_t);
@@ -50,7 +49,6 @@ typedef struct {
     net_init_fn net_init;
     net_term_fn net_term;
     get4_fn get4;
-    add4_fn add4;
     add4if_fn add4if;
     del4_fn del4;
     add6_fn add6;
@@ -228,8 +226,10 @@ static ssize_t parent_find(const native_state *s,const nf_cidr *route){
     }
     return -1;
 }
-static int gateway4_equal(const observed_route *r,uint32_t gateway){
-    return r&&r->gateway_family==NF_RULE_AF_IPV4&&memcmp(r->gateway,&gateway,4)==0;
+static uint32_t loopback4_gateway(void){return htonl(INADDR_LOOPBACK);}
+static int gateway4_loopback(const observed_route *r){
+    uint32_t loop=loopback4_gateway();
+    return r&&r->gateway_family==NF_RULE_AF_IPV4&&memcmp(r->gateway,&loop,4)==0;
 }
 static int gateway6_loopback(const observed_route *r){
     return r&&r->gateway_family==NF_RULE_AF_IPV6&&
@@ -238,9 +238,11 @@ static int gateway6_loopback(const observed_route *r){
 static int route_owned(const native_state *s,const observed_route *r){
     if(!s||!r||r->is_default)return 0;
     if(r->cidr.family==NF_RULE_AF_IPV4){
-        uint32_t need=RTF_REJECT|RTF_GATEWAY|RTF_STATIC;
-        return s->qualified4&&(r->flags&need)==need&&
-               r->ifindex==s->route_ifindex4&&gateway4_equal(r,s->gateway4);
+        uint32_t need=RTF_GATEWAY|RTF_STATIC;
+        int host_shape=r->cidr.prefix_length==32u?
+                       (r->flags&RTF_HOST)!=0:(r->flags&RTF_HOST)==0;
+        return s->qualified4&&(r->flags&need)==need&&host_shape&&
+               r->ifindex==s->route_ifindex4&&gateway4_loopback(r);
     }
     uint32_t need=RTF_GATEWAY|RTF_STATIC;
     return s->qualified6&&(r->flags&need)==need&&
@@ -361,12 +363,21 @@ static void cidr_v4_words(const nf_cidr *c,uint32_t *dst,uint32_t *mask){
     uint8_t m[4]={0};prefix_mask(m,4,c->prefix_length);memcpy(dst,c->address,4);memcpy(mask,m,4);
 }
 static int native_add4(native_state *s,const nf_cidr *c){
-    uint32_t dst=0,mask=0;cidr_v4_words(c,&dst,&mask);
-    return s->add4if((int)s->native_if4,&dst,&s->gateway4,&mask,1);
+    uint32_t dst=0,mask=0,block_gateway=loopback4_gateway();
+    int host=c->prefix_length==32u?1:0;
+    cidr_v4_words(c,&dst,&mask);
+    /*
+     * Public RE names the final argument hostRoute/isHost. It is not a
+     * reject flag. Bind the route to the current Sony interface and point
+     * it at loopback; qualification must prove real rejection before mass
+     * installation.
+     */
+    return s->add4if((int)s->native_if4,&dst,&block_gateway,&mask,host);
 }
 static int native_del4(native_state *s,const nf_cidr *c){
-    uint32_t dst=0,mask=0;cidr_v4_words(c,&dst,&mask);
-    return s->del4(&dst,&s->gateway4,&mask);
+    uint32_t dst=0,mask=0,block_gateway=loopback4_gateway();
+    cidr_v4_words(c,&dst,&mask);
+    return s->del4(&dst,&block_gateway,&mask);
 }
 static int native_add6(native_state *s,const nf_cidr *c){
     uint8_t loop[16]={0};loop[15]=1;
@@ -386,15 +397,17 @@ static int qualify_one4(native_state *s,const nf_cidr *target){
     if(inspect_exact(target,&r,&matches)!=0||matches!=1){
         (void)native_del4(s,target);return -1;
     }
-    uint32_t need=RTF_REJECT|RTF_GATEWAY|RTF_STATIC;
+    uint32_t need=RTF_GATEWAY|RTF_STATIC;
     int blocked=probe_send(target,&e1)==0&&reject_errno(e1);
-    int shape=(r.flags&need)==need&&r.ifindex==s->route_ifindex4&&gateway4_equal(&r,s->gateway4);
+    int host_shape=(r.flags&RTF_HOST)!=0;
+    int shape=(r.flags&need)==need&&host_shape&&
+              r.ifindex==s->route_ifindex4&&gateway4_loopback(&r);
     int raw_del=native_del4(s,target);
     int absent=inspect_exact(target,NULL,&matches)==0&&matches==0;
     int restored=probe_send(target,&e2)==1;
-    nf_log_printf("[nanofirewall] NATIVE_ROUTE_QUALIFY family=IPv4 add-raw=0x%08x del-raw=0x%08x shape=%s reject-flag=%u ifindex=%u expected-ifindex=%u blocked=%u errno=%d cleanup=%s restored-send=%u\n",
+    nf_log_printf("[nanofirewall] NATIVE_ROUTE_QUALIFY family=IPv4 add-raw=0x%08x del-raw=0x%08x shape=%s gateway=LOOPBACK host-flag=%u ifindex=%u expected-ifindex=%u blocked=%u errno=%d cleanup=%s restored-send=%u\n",
                   (unsigned)raw_add,(unsigned)raw_del,shape?"MATCH":"MISMATCH",
-                  (unsigned)((r.flags&RTF_REJECT)!=0),(unsigned)r.ifindex,(unsigned)s->route_ifindex4,
+                  (unsigned)host_shape,(unsigned)r.ifindex,(unsigned)s->route_ifindex4,
                   (unsigned)blocked,e1,absent?"CLEAN":"RESIDUAL",(unsigned)restored);
     return shape&&blocked&&absent&&restored?0:-1;
 }
@@ -424,13 +437,12 @@ int nf_native_selective_route_ps5_open(nf_native_selective_route_ps5 *ctx){
 #define RESOLVE(field,type,name) s->field=(type)dlsym(s->module,name)
     RESOLVE(net_init,net_init_fn,"sceNetInit");RESOLVE(net_term,net_term_fn,"sceNetTerm");
     RESOLVE(get4,get4_fn,"sceNetConfigGetDefaultRoute");
-    RESOLVE(add4,add4_fn,"sceNetConfigAddRoute");
     RESOLVE(add4if,add4if_fn,"sceNetConfigAddRouteWithInterface");
     RESOLVE(del4,del4_fn,"sceNetConfigDelRoute");
     RESOLVE(add6,add6_fn,"sceNetConfigAddRoute6");RESOLVE(del6,del6_fn,"sceNetConfigDelRoute6");
     RESOLVE(name_to_index,name_to_index_fn,"sceNetGetNameToIndex");
 #undef RESOLVE
-    if(!s->net_init||!s->net_term||!s->get4||!s->add4||!s->add4if||!s->del4||
+    if(!s->net_init||!s->net_term||!s->get4||!s->add4if||!s->del4||
        !s->add6||!s->del6||!s->name_to_index){
         nf_log_puts("[nanofirewall] native-selective open=FAILED stage=SYMBOLS");
         dlclose(s->module);free(s);return -1;
@@ -518,7 +530,7 @@ int nf_native_selective_route_ps5_enforce(nf_native_selective_route_ps5 *ctx,
         return -1;
     }
     ctx->active=1;
-    nf_log_printf("[nanofirewall] native-selective=INSTALLED_READBACK_OK routes=%zu raw-negative=%zu authority=libSceNet interface-aware-v4=1 default-route=UNCHANGED\n",unique,raw_negative);
+    nf_log_printf("[nanofirewall] native-selective=INSTALLED_READBACK_OK routes=%zu raw-negative=%zu authority=libSceNet interface-aware-v4=1 ipv4-block-gateway=LOOPBACK default-route=UNCHANGED\n",unique,raw_negative);
     return 0;
 fail:
     free(s->owned);s->owned=NULL;s->owned_count=s->installed_count=0;return -1;
@@ -563,9 +575,13 @@ int nf_native_selective_route_ps5_reconcile(nf_native_selective_route_ps5 *ctx){
             return 0;
         }
         if(current!=0){ctx->compromised=1;return -1;}
-        if(gw!=s->gateway4||idx!=s->route_ifindex4||native!=s->native_if4){
+        if(idx!=s->route_ifindex4||native!=s->native_if4){
             if(rebind_v4(ctx,gw,idx,native)!=0){ctx->compromised=1;return -1;}
             return 0;
+        }
+        if(gw!=s->gateway4){
+            s->gateway4=gw;
+            nf_log_puts("[nanofirewall] native-selective default-gateway=CHANGED interface=UNCHANGED action=KEEP_LOOPBACK_DENY_ROUTES");
         }
     }
     uint8_t *state=calloc(s->owned_count,1u);if(!state)return -1;

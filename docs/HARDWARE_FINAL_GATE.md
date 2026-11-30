@@ -584,13 +584,22 @@ whole-system effect in no_internet. PF_ROUTE remains readback/preflight only.
 Before mass application, the runtime performs a reversible one-address
 qualification per required family: baseline send, native add, independent
 PF_ROUTE shape readback, blocked send, native delete, exact absence readback,
-then restored send. IPv4 additionally requires RTF_REJECT and the exact
-current default-route interface, mapped to Sony's native interface id through
-sceNetGetNameToIndex. If any step fails, the mass native table is not applied.
+then restored send.
 
-IPv4 native rejects are rebound if the default owner changes between Wi-Fi and
-Ethernet. The old native routes are removed and independently verified absent
-before the same deny table is installed on the newly mapped interface. IPv6
+For IPv4, public reverse-engineering names the final
+sceNetConfigAddRouteWithInterface argument hostRoute/isHost. Independent Sony
+implementation evidence shows that this toggles the host-route bit; it is not
+a reject flag. The candidate therefore binds the route to the current Sony WAN
+interface and uses 127.0.0.1 as the blocking gateway. /32 routes set
+hostRoute=1; network prefixes set hostRoute=0. Qualification requires the
+expected RTF_GATEWAY/RTF_STATIC shape, the exact current interface index, the
+loopback gateway, a real send-to-rejection transition, clean native deletion,
+and restored sending. Any failure aborts mass activation.
+
+IPv4 native loopback routes are rebound if the default owner changes between
+Wi-Fi and Ethernet. The old native routes are removed and independently
+verified absent before the same deny table is installed on the newly mapped
+interface. IPv6
 uses the native IPv6 route API with loopback gateway and is independently
 qualified before use. Native return values are diagnostic only; route
 readback and packet transition are the authority.

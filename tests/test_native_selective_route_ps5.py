@@ -14,7 +14,10 @@ class NativeSelectiveRouteContract(unittest.TestCase):
                        "sceNetConfigGetDefaultRoute","sceNetGetNameToIndex"):
             self.assertIn(symbol,c)
         self.assertIn("PF_ROUTE=READBACK_ONLY",c)
-        self.assertIn("RTF_REJECT|RTF_GATEWAY|RTF_STATIC",c)
+        self.assertIn("loopback4_gateway",c)
+        self.assertIn("gateway4_loopback",c)
+        self.assertIn("int host=c->prefix_length==32u?1:0",c)
+        self.assertIn("ipv4-block-gateway=LOOPBACK",c)
         self.assertIn("NATIVE_ROUTE_QUALIFY",c)
         self.assertIn("restored-send=%u",c)
         self.assertIn("interface-rebind=COMPLETE",c)
@@ -33,6 +36,10 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertIn("verify_owned(s)",c)
         self.assertNotIn("raw_add==0",c)
         self.assertNotIn("raw_del==0",c)
+        q4=c.split("static int qualify_one4",1)[1].split("static int qualify_one6",1)[0]
+        self.assertNotIn("RTF_REJECT",q4)
+        self.assertIn("gateway=LOOPBACK",q4)
+        self.assertIn("gateway4_loopback(&r)",q4)
 
     def test_shutdown_restores_native_routes_before_ipfw(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()

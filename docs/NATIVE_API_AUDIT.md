@@ -201,13 +201,18 @@ Instead, one IPv4 and one IPv6 host route are added and removed before mass
 activation, with PF_ROUTE readback and a send->reject->send transition
 required around each mutation.
 
-For IPv4, qualification also requires the added route to carry RTF_REJECT,
-RTF_GATEWAY and RTF_STATIC, to retain the exact default-route ifindex, and to
-carry the gateway returned by the native getter. This turns the previously
-ambiguous final integer of sceNetConfigAddRouteWithInterface into a measured
-runtime property rather than a hard-coded ABI assumption. If the route lacks
-RTF_REJECT on the console, the candidate refuses activation and restores the
-sample.
+For IPv4, the final integer is not interpreted as a reject flag. Public
+typed signatures call it hostRoute, and independent Sony implementation
+evidence constructs the host-route bit when it is non-zero. nanoFirewall
+therefore uses hostRoute=1 only for /32 and 0 for network prefixes.
+
+The IPv4 deny route is bound to the currently mapped Sony interface with
+127.0.0.1 as its gateway. Admission requires one reversible hardware sample:
+independent PF_ROUTE readback must show the expected interface and
+RTF_GATEWAY/RTF_STATIC shape, the gateway must be loopback, send must change
+from success to a routing rejection, native deletion must remove the exact
+route, and sending must recover. The current WAN gateway is retained only as
+topology evidence; it is never used as the deny-route gateway.
 
 IPv6 has no recovered reject-flag argument. The candidate therefore uses the
 typed add-route6 API with ::1 as gateway and admits it only if independent
