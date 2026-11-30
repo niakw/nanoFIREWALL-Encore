@@ -1171,8 +1171,8 @@ static int run_packet_runtime(
     puts("[nanofirewall] shutdown: stopping update worker");
     /* Native getaddrinfo has no controllable deadline in the pinned SDK.
      * Never join an unfinished worker, cancel native code, or free its state.
-     * A stalled worker is an abnormal exit: retain the kernel state and let
-     * process termination reclaim the worker and its resources. */
+     * The worker owns no firewall state, so a stalled-worker shutdown still
+     * attempts independently safe PF_ROUTE/IPFW restoration before _exit(). */
     if(update.running&&!wait_worker_done(&update.done)) {
         puts("[nanofirewall] shutdown: worker deadline exceeded");
         /* The updater owns no route/IPFW state. Restore network enforcement
