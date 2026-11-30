@@ -22,23 +22,25 @@ jobs:
       ${{ github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.event == 'push' &&
          github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
          startsWith(github.event.workflow_run.head_commit.message, 'release: v0.1.0-13.60-beta.1') }}
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out exact successful build source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
-
-      - name: Verify one-shot commit identity
+      - name: Verify trusted main identity and fetch release notes without checkout
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          test "$(git log -1 --format=%s)" = "release: v0.1.0-13.60-beta.1"
-          test -f docs/releases/v0.1.0-13.60-beta.1.md
-
+          test "${#HEAD_SHA}" -eq 40
+          case "$HEAD_SHA" in *[!0-9a-f]*) echo "Invalid workflow_run SHA"; exit 1 ;; esac
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq '.sha')" = "$HEAD_SHA"
+          test "$(gh api "repos/$GH_REPO/commits/$HEAD_SHA" --jq '.commit.message | split("\n")[0]')" = "release: v0.1.0-13.60-beta.1"
+          gh api \
+            -H "Accept: application/vnd.github.raw+json" \
+            "repos/$GH_REPO/contents/docs/releases/v0.1.0-13.60-beta.1.md?ref=$HEAD_SHA" \
+            > release-notes.md
+          test -s release-notes.md
       - name: Retrieve candidate from the successful PS5 build
         uses: actions/download-artifact@v7
         with:
@@ -115,4 +117,4 @@ jobs:
             --target "$TARGET_SHA" \
             --prerelease \
             --title "nanoFirewall Encore v0.1.0 — PS5 13.60 manual beta" \
-            --notes-file docs/releases/v0.1.0-13.60-beta.1.md
+            --notes-file release-notes.md
