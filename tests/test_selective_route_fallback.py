@@ -14,6 +14,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("orphan-cleanup=COMPLETE",c)
         self.assertIn("trimming trailing zero",c)
         self.assertIn("INADDR_LOOPBACK",c)
+        self.assertIn('if_nametoindex("lo0")',c)
+        self.assertIn("rtm->rtm_index=(uint16_t)lo0_ifindex",c)
+        self.assertIn("lo0_ifindex>UINT16_MAX",c)
         self.assertIn("in6addr_loopback",c)
         self.assertIn("public_route_target",c)
         self.assertIn("EXACT_ROUTE_NOT_OWNED",c)
@@ -150,6 +153,23 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_packet_runtime_restore(&runtime)",rollback)
         self.assertIn("!selective_routes.compromised",rollback)
         self.assertIn("!runtime.tx_session.recovery_compromised",rollback)
+
+    def test_selective_modes_refresh_interface_map_before_mutation_and_on_change(self):
+        r=(ROOT/"src"/"runtime_main.c").read_text()
+        h=(ROOT/"src"/"ps5_snapshot_source.h").read_text()
+        c=(ROOT/"src"/"ps5_snapshot_source.c").read_text()
+        self.assertIn("nf_ps5_network_interface_signature",h)
+        self.assertIn("nf_ps5_network_interfaces_poll",h)
+        self.assertIn("interface-preflight=READY",r)
+        self.assertIn("interface-preactivation=READY",r)
+        self.assertIn("selective-interface-change=OBSERVED",r)
+        self.assertIn("interface-refresh=CHANGED",c)
+        self.assertLess(r.index("interface-preactivation=READY"),r.index("nf_packet_runtime_start(&runtime"))
+        self.assertLess(r.index("nf_ps5_network_inventory_startup("),r.index("interface-baseline=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED"))
+        self.assertIn("interface-baseline=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED",r)
+        self.assertIn("no-wan-route-deletion=1",r)
+        self.assertNotIn("system(\"ifconfig",r)
+        self.assertIn("selective-route restore=COMPLETE", (ROOT/"src"/"selective_route_ps5.c").read_text())
 
 if __name__=="__main__":
     unittest.main()

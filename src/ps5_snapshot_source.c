@@ -345,6 +345,28 @@ static uint64_t inventory_hash_bytes(uint64_t h,const void *bytes,size_t n){
     return h;
 }
 
+uint64_t nf_ps5_network_interface_signature(const nf_ps5_snapshot_source *source){
+    if(!source || !source->interface_count)return 0;
+    uint64_t h=UINT64_C(14695981039346656037);
+#define MIX_INTERFACE(field) (h=inventory_hash_bytes(h,&(field),sizeof(field)))
+    MIX_INTERFACE(source->interface_count);
+    MIX_INTERFACE(source->address_count);
+    for(size_t i=0;i<source->interface_count;++i){
+        const nf_interface_meta *m=&source->interfaces[i];
+        MIX_INTERFACE(m->interface_id);MIX_INTERFACE(m->present);
+        MIX_INTERFACE(m->up);MIX_INTERFACE(m->loopback);
+        MIX_INTERFACE(m->point_to_point);
+    }
+    for(size_t i=0;i<source->address_count;++i){
+        const nf_interface_address_record *a=&source->addresses[i];
+        MIX_INTERFACE(a->route_ifindex);MIX_INTERFACE(a->family);
+        MIX_INTERFACE(a->prefix_length);MIX_INTERFACE(a->present);
+        h=inventory_hash_bytes(h,a->address,sizeof(a->address));
+    }
+#undef MIX_INTERFACE
+    return h;
+}
+
 static uint64_t network_inventory_signature(const nf_ps5_snapshot_source *source){
     uint64_t h=UINT64_C(14695981039346656037);
 #define MIX_FIELD(field) (h=inventory_hash_bytes(h,&(field),sizeof(field)))
@@ -430,6 +452,38 @@ static void network_inventory_log(const nf_ps5_snapshot_source *source,const cha
         nf_log_printf("[nanofirewall] network-inventory phase=%s routes-without-known-interface=%zu action=NOT_MUTATED\n",
                       phase,unassociated);
     nf_log_printf("[nanofirewall] network-inventory phase=%s status=READY topology-only=1 selective-ipfw-packet-coverage=UNQUALIFIED\n",phase);
+}
+
+int nf_ps5_network_interfaces_poll(nf_ps5_snapshot_source *source,
+                                   uint64_t *signature){
+    if(!source||!signature)return -1;
+    memset(source->interfaces,0,sizeof(source->interfaces));
+    memset(source->addresses,0,sizeof(source->addresses));
+    source->interface_count=0;source->address_count=0;
+    if(collect_interface_meta(source)!=0||
+       resolve_trusted_interfaces(source)!=0||
+       nf_collect_interface_address_records(
+           source->addresses,NF_PS5_MAX_ADDRESSES,&source->address_count)!=NF_ADDR_OK){
+        nf_log_puts("[nanofirewall] interface-refresh=REFUSED reason=INCOMPLETE_GETIFADDRS; no interface mutation");
+        return -1;
+    }
+    const uint64_t current=nf_ps5_network_interface_signature(source);
+    if(!current)return -1;
+    const int changed=*signature!=0&&current!=*signature;
+    *signature=current;
+    if(changed){
+        nf_log_printf("[nanofirewall] interface-refresh=CHANGED interfaces=%zu addresses=%zu routing-packet-coverage=UNQUALIFIED; verifying owned routes next\n",
+                      source->interface_count,source->address_count);
+        for(size_t i=0;i<source->interface_count;++i){
+            const nf_interface_meta *m=&source->interfaces[i];
+            char name[IFNAMSIZ]={0};
+            const char *label=if_indextoname(m->interface_id,name)?name:"UNKNOWN";
+            nf_log_printf("[nanofirewall] interface-refresh name=%s ifindex=%u up=%u loopback=%u mutation=NONE\n",
+                          label,(unsigned)m->interface_id,(unsigned)m->up,
+                          (unsigned)m->loopback);
+        }
+    }
+    return changed?1:0;
 }
 
 int nf_ps5_network_inventory_startup(nf_ps5_snapshot_source *source,

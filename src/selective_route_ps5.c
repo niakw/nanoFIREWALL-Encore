@@ -235,6 +235,12 @@ static int build_route_message(nf_selective_route_ps5 *c,
     rtm->rtm_flags = RTF_UP | RTF_STATIC | RTF_REJECT | RTF_PROTO1 |
                      RTF_GATEWAY;
     rtm->rtm_addrs = RTA_DST | RTA_GATEWAY;
+    /* Bind every owned selective reject route explicitly to the current
+     * kernel loopback interface. Do not guess wlan0/wlan1/eth0, which
+     * change with live routing. Never reconfigure physical interfaces. */
+    unsigned lo0_ifindex=if_nametoindex("lo0");
+    if(!lo0_ifindex||lo0_ifindex>UINT16_MAX)return -1;
+    rtm->rtm_index=(uint16_t)lo0_ifindex;
     rtm->rtm_pid = getpid();
     rtm->rtm_seq = (int)++c->sequence;
 

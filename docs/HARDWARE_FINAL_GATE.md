@@ -518,3 +518,29 @@ This is strong *deny-target* evidence, not proof of whole-system packet
 interception or of console settings' HTTPS routing. The firmware remains
 manually qualified, with no autoload and no certified production release.
 The `no_internet` mode and unrelated routing modes are unchanged.
+
+## 2026-11-30 — denylist interface follow-up
+
+The console debug log on `a20ef1dc` confirmed 7,708 owned reject CIDRs,
+11/11 currently resolved PlayStation target IPs covered, zero IPFW DENY
+packets and three default-ALLOW packets (92 bytes). The Sony Settings
+PlayStation page remained reachable. This is NOT a successful user-visible
+selective filter qualification, even though two UDP route probes transitioned
+to ENETUNREACH. No DNS/CDN broadening was authorized by this result.
+
+An architecture gap was found: the resident's 5-second selective route
+branch skipped interface/address topology refresh, unlike `no_internet`
+native default route reconciliation. A bounded getifaddrs-only interface
+poll now operates independently of the 8,192 route inventory ceiling and
+triggers full owned-route revalidation after changes. Startup captures
+the interface map before IPFW and again before rule activation. All own
+PF_ROUTE rejects request the discovered `lo0` kernel ifindex explicitly.
+No synthetic physical interface reset, no WAN default-route deletion, and
+no speculative native Sony `sceNetConfigAddRouteWithInterface` ABI calls.
+
+For `block_internet_except`, read-only interface census now happens before
+the unqualified-IPFW gate, but deny-by-default enforcement remains refused.
+A real interface rewrite in that mode requires independently verified
+packet-hook coverage or a qualified native route ABI with reversible,
+interface-scoped enforcement. Nothing here proves that the Sony Settings
+browser uses the FreeBSD routing context observed by these probes.

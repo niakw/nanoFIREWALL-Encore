@@ -52,6 +52,7 @@ void nf_ipfw_probe_readonly(void);
 typedef struct {
     nf_ps5_snapshot_source snapshot;
     uint64_t inventory_signature;
+    uint64_t interface_signature;
     nf_ps5_status_context status;
     int last_snapshot_result;
     unsigned snapshot_reported;
@@ -753,6 +754,19 @@ static int run_packet_runtime(
                       runtime_mode_name(policy->runtime.mode));
     if(!g_running)return 0;
 
+    /* Re-evaluate the interfaces after DNS table preparation has not yet
+     * begun; this is strictly an identity census, not an ifconfig reset. */
+    if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT||
+       policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT){
+        int check=nf_ps5_network_interfaces_poll(&app->snapshot,&app->interface_signature);
+        if(check<0){
+            nf_log_puts("[nanofirewall] interface-preflight=REFUSED reason=LIVE_INTERFACE_CENSUS_FAILED; no IPFW mutation");
+            return 19;
+        }
+        nf_log_printf("[nanofirewall] interface-preflight=READY mode=%s refreshed=%u live-interface-map=CAPTURED packet-hooks=UNQUALIFIED\n",
+                      runtime_mode_name(policy->runtime.mode),(unsigned)(check>0));
+    }
+
     nf_filter_backend_caps effective_caps =
         qualified?qualification->filter_caps:nf_ipfw_manual_caps();
     /* Numeric interface constraints are not encoded by this native backend.
@@ -887,6 +901,21 @@ static int run_packet_runtime(
         nf_kernel_trace_stop();
         nf_ipfw_backend_ps5_close(&backend);
         return 0;
+    }
+    /* DNS/startup preparation can overlap a Wi-Fi/Ethernet handover.
+     * Refresh the identity map again immediately BEFORE any rule swap. */
+    if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT||
+       policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT){
+        int check=nf_ps5_network_interfaces_poll(&app->snapshot,&app->interface_signature);
+        if(check<0){
+            nf_log_puts("[nanofirewall] interface-preactivation=REFUSED reason=INCOMPLETE_INTERFACE_CENSUS; no IPFW mutation");
+            nf_packet_runtime_fini(&runtime);
+            nf_kernel_trace_stop();
+            nf_ipfw_backend_ps5_close(&backend);
+            return 19;
+        }
+        nf_log_printf("[nanofirewall] interface-preactivation=READY mode=%s refreshed=%u interface-names=DISCOVERED deny-routes=NOT_YET_INSTALLED\n",
+                      runtime_mode_name(policy->runtime.mode),(unsigned)(check>0));
     }
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
@@ -1146,6 +1175,16 @@ static int run_packet_runtime(
             /* Owned reject prefixes are FIB-global and intentionally expand
              * the route table beyond the normal topology census ceiling. */
             if(selective_route_active){
+                /* Full route inventory is capped at 8,192 entries. The
+                 * selective policy can itself consume that capacity, so
+                 * refresh interfaces/addresses independently of PF_ROUTE.
+                 * Never assume an old wlan0 binding after a switchover. */
+                int interface_rc=nf_ps5_network_interfaces_poll(
+                    &app->snapshot,&app->interface_signature);
+                if(interface_rc<0)
+                    nf_log_puts("[nanofirewall] WARNING interface-refresh=FAILED; selective route coverage needs independent requalification");
+                if(interface_rc>0)
+                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=REVERIFY_OWNED_ROUTES no-wan-route-deletion=1 native-packet-path=UNQUALIFIED");
                 if(nf_selective_route_ps5_reconcile(&selective_routes)!=0){
                     nf_log_puts("[nanofirewall] selective-route=LOST_OR_AMBIGUOUS; retaining recovery state");
                     result=NF_PACKET_RUNTIME_COMPROMISED;
@@ -1580,17 +1619,6 @@ int main(void) {
     int ipfw_ready = nf_ipfw_qualification_allows_runtime(
         nf_ipfw_qualification_current(),
         firmware.major, firmware.minor);
-    if(!ipfw_ready&&
-       (policy.runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT||
-        policy.runtime.mode==NF_MODE_RULES)){
-        printf("[nanofirewall] ERROR stage=backend-admission mode=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED filter=NOT_ACTIVE no-network-mutation exit=13\n",
-               runtime_mode_name(policy.runtime.mode));
-        nf_log_close();
-        nf_ps5_lock_release(&lock_fd);
-        nf_firewall_policy_free(&policy);
-        return 13;
-    }
-
     if (policy.runtime.mode == NF_MODE_OBSERVE) {
         puts("[nanofirewall] IPFW capability inventory: read-only");
         nf_ipfw_probe_readonly();
@@ -1604,6 +1632,8 @@ int main(void) {
      * keeps working even if its full census is unavailable. */
     int inventory_rc=nf_ps5_network_inventory_startup(
         &app.snapshot,&app.inventory_signature);
+    if(inventory_rc==0)
+        app.interface_signature=nf_ps5_network_interface_signature(&app.snapshot);
     if(inventory_rc!=0&&policy.runtime.mode!=NF_MODE_OBSERVE){
         if(policy.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT){
             app.inventory_signature=0;
@@ -1619,6 +1649,20 @@ int main(void) {
         }
     }
     if(policy.runtime.mode==NF_MODE_OBSERVE)nf_ps5_probe_snapshot_readonly(&app.snapshot);
+    /* In allowlist/default-DENY mode, prepare the real interface map on
+     * every startup BEFORE admission. Do not claim enforcement via an
+     * IPFW hook that has never been packet-effect-qualified on firmware. */
+    if(!ipfw_ready&&
+       (policy.runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT||
+        policy.runtime.mode==NF_MODE_RULES)){
+        printf("[nanofirewall] ERROR stage=backend-admission mode=%s interface-baseline=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED filter=NOT_ACTIVE no-network-mutation exit=13\n",
+               runtime_mode_name(policy.runtime.mode),
+               app.interface_signature?"CAPTURED":"UNAVAILABLE");
+        nf_log_close();
+        nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
+        return 13;
+    }
     if (nf_ps5_status_init(
             &app.status, NF_PS5_STATUS_PATH,
             policy.runtime.reconcile_ms) != 0) {

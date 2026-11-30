@@ -56,6 +56,17 @@ int nf_ps5_network_inventory_startup(nf_ps5_snapshot_source *source,
 int nf_ps5_network_inventory_poll(nf_ps5_snapshot_source *source,
                                   uint64_t *signature);
 
+/* Independent interface/address topology fingerprint: never includes the
+ * thousands of selective RTF_REJECT routes. It cannot certify IPFW packet
+ * hooks or Sony native routing-path interception. */
+uint64_t nf_ps5_network_interface_signature(const nf_ps5_snapshot_source *source);
+
+/* Read-only: rebuild live interface/address identities without a full route
+ * dump, even with 8,192 owned reject prefixes in the route table. Returns
+ * 0 unchanged, 1 changed, -1 if a complete census cannot be obtained. */
+int nf_ps5_network_interfaces_poll(nf_ps5_snapshot_source *source,
+                                   uint64_t *signature);
+
 /* default-route backend verification callback */
 int nf_ps5_verify_route_isolation(void *ctx);
 

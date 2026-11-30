@@ -89,3 +89,40 @@ close refuses, IPFW is not intentionally disabled; recovery may require a
 network reset/reboot. A source-order regression test covers both route guards
 and the IPFW-last invariant on the stalled-worker exit. Host tests and SDK
 compilation are not evidence of physical-console forced-stall behavior.
+
+## Follow-up — 2026-11-30, selective interface lifecycle
+
+On firmware 13.60, `no_internet` uses the independently verified native
+default-route getter/delete/set and re-captures the correct interface identity
+before deleting recreated IPv4/IPv6 WAN gateways. In contrast,
+`allow_internet_except` and `block_internet_except` are selectively routed
+and MUST retain WAN defaults and LAN. Deleting defaults or using an unverified
+`ifconfig` interface reset would silently turn them into `no_internet`.
+
+The new `allow_internet_except` startup captures fresh interfaces and
+addresses before IPFW initialization, again immediately before the atomic
+rule swap, and polls them every five seconds while selective reject routes
+are active. This independent census does not run the 8,192-entry-limited
+full PF_ROUTE inventory after thousands of owned reject routes have been
+installed. When interfaces change (wlan0 / wlan1 / eth0 are discovered,
+never hardcoded), the runtime logs the new identities and revalidates the
+entire owned reject-route set. Routes are explicitly bound to the current
+kernel loopback ifindex when created/deleted, not to an assumed active WLAN
+or Ethernet index. On failure it preserves existing recovery behavior;
+**it does not assert Sony's native browser packet path is covered**.
+
+For `block_internet_except` (default DENY/allowlist), the live interface
+inventory now runs before the existing unqualified-IPFW admission refusal.
+Its initial interface configuration is **discovered, not rewritten**;
+the firmware-13.60 mode remains disabled because a deny-by-default promise
+requires real packet-hook proof. Native Sony per-interface route-write
+exports have been reported but their ABI and safe restoration semantics
+are not verified, so none are invoked. The user will not be asked to
+hardware-test `block_internet_except` at this stage.
+
+The logged 2026-11-30 13:09 debug run showed zero DENY and only three
+small default-ALLOW IPFW packets while `playstation.com` was still visible.
+It did show 11/11 current DNS matches and correct reject-route probes.
+This means route-loopback ownership and native-console packet-path
+coverage remain separate questions. These changes are preventative
+topology correctness, **not** a claimed hardware fix for the Sony page.
