@@ -458,7 +458,7 @@ static int extract_route(const uint8_t *msg,
     if (nf_route_sockaddr_copy_address((const uint8_t *)dst,
                                       dst->sa_len,addr_off,
                                       out->address,bytes,sockaddr_bytes)!=0) {
-        nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=destination family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\\n",
+        nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=destination family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\n",
                       dst->sa_family,(unsigned)dst->sa_len);
         return -1;
     }
@@ -473,7 +473,7 @@ static int extract_route(const uint8_t *msg,
             nf_route_sockaddr_copy_address((const uint8_t *)mask,
                                            mask->sa_len,addr_off,
                                            mask_bytes,bytes,sockaddr_bytes)!=0) {
-            nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=netmask family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\\n",
+            nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=netmask family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\n",
                           dst->sa_family,(unsigned)mask->sa_len);
             return -1;
         }

@@ -24,8 +24,8 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/test_route_preflight.c -o route-preflight-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./route-preflight-tests
-          cc -std=c11 -Wall -Wextra -Werror -O1 -g \\
-            -fsanitize=address,undefined -fno-omit-frame-pointer \\
+          cc -std=c11 -Wall -Wextra -Werror -O1 -g \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/test_route_sockaddr_bytes.c -o route-sockaddr-tests
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./route-sockaddr-tests
       - name: GCC static analyzer on portable core
