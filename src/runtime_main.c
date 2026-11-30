@@ -15,6 +15,7 @@
 #include "sony_adapter.h"
 #include "route_containment_ps5.h"
 #include "selective_route_ps5.h"
+#include "native_selective_route_ps5.h"
 #include "selective_probe_errno.h"
 
 #include <ps5/kernel.h>
@@ -789,6 +790,9 @@ static int run_packet_runtime(
     nf_selective_route_ps5 selective_routes;
     memset(&selective_routes,0,sizeof(selective_routes));
     selective_routes.fd=-1;
+    int selective_preflight_open=0;
+    nf_native_selective_route_ps5 native_selective;
+    memset(&native_selective,0,sizeof(native_selective));
     int selective_route_open=0,selective_route_active=0;
     nf_ipfw_backend_result opened =
         nf_ipfw_backend_ps5_open(
@@ -999,10 +1003,10 @@ static int run_packet_runtime(
                         result=NF_PACKET_RUNTIME_APPLY_FAILED;
                     }
                     if(nf_selective_route_ps5_open(&selective_routes)!=0){
-                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=OPEN");
+                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PF_ROUTE_PREFLIGHT_OPEN");
                         result=NF_PACKET_RUNTIME_APPLY_FAILED;
                     }else{
-                        selective_route_open=1;
+                        selective_preflight_open=1;
                         if(result!=NF_PACKET_RUNTIME_OK){
                             /* No deterministic table probe target: do not mutate routes. */
                         }else if(nf_selective_route_ps5_recover_current_orphans(
@@ -1010,51 +1014,64 @@ static int run_packet_runtime(
                                 backend.table.entries,
                                 backend.table.count)!=0){
                             nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_BASELINE_ORPHAN_RECOVERY");
-                            result=selective_routes.compromised?
+                            result=native_selective.compromised?
                                    NF_PACKET_RUNTIME_COMPROMISED:
                                    NF_PACKET_RUNTIME_APPLY_FAILED;
+                        }else if(nf_selective_route_ps5_close(&selective_routes)!=0){
+                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PF_ROUTE_PREFLIGHT_CLOSE");
+                            result=NF_PACKET_RUNTIME_APPLY_FAILED;
                         }else{
+                            selective_preflight_open=0;
                             int pre_probe=selective_send_probe_targets(
                                 route_probe_targets,route_probe_target_count,
-                                table_has4,table_has6,&before_route,"BEFORE_REJECT_ROUTES");
+                                table_has4,table_has6,&before_route,"BEFORE_NATIVE_REJECT_ROUTES");
                             if(pre_probe!=0||
                                (table_has4&&before_route.sent4!=1)||
                                (table_has6&&before_route.sent6!=1)){
-                                nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_ROUTE_BASELINE reason=SEND_NOT_PROVEN");
+                                nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_NATIVE_BASELINE reason=SEND_NOT_PROVEN");
                                 result=NF_PACKET_RUNTIME_APPLY_FAILED;
-                            }else if(nf_selective_route_ps5_enforce(
-                                &selective_routes,
-                                backend.table.entries,
-                                backend.table.count)!=0){
-                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=ENFORCE");
-                            if(selective_routes.active||selective_routes.compromised)
-                                result=NF_PACKET_RUNTIME_COMPROMISED;
-                            else
+                            }else if(nf_native_selective_route_ps5_open(&native_selective)!=0){
+                                nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_OPEN");
                                 result=NF_PACKET_RUNTIME_APPLY_FAILED;
-                        }else if(selective_send_probe_targets(
-                                    route_probe_targets,route_probe_target_count,
-                                    table_has4,table_has6,&after_route,
-                                    "AFTER_REJECT_ROUTES")!=0||
-                                !selective_probe_transition_ok(
-                                    &before_route,&after_route,table_has4,table_has6)){
-                            nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=PACKET_EFFECT_TRANSITION before4=%d/%d before6=%d/%d after4=%d/%d after6=%d/%d; rolling back\n",
-                                          before_route.sent4,before_route.errno4,
-                                          before_route.sent6,before_route.errno6,
-                                          after_route.sent4,after_route.errno4,
-                                          after_route.sent6,after_route.errno6);
-                            if(nf_selective_route_ps5_restore(&selective_routes)!=0){
-                                selective_routes.compromised=1;
-                                result=NF_PACKET_RUNTIME_COMPROMISED;
                             }else{
-                                result=NF_PACKET_RUNTIME_APPLY_FAILED;
-                            }
-                        }else{
-                            selective_route_active=1;
-                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=PF_ROUTE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROBED_TARGET_CONFIRMED ipv6=PROBED_TARGET_CONFIRMED debug-independent=1 whole-system-coverage=UNQUALIFIED");
+                                selective_route_open=1;
+                                if(nf_native_selective_route_ps5_qualify(
+                                        &native_selective,route_probe_targets,
+                                        route_probe_target_count,table_has4,table_has6)!=0){
+                                    nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_REVERSIBLE_QUALIFICATION");
+                                    result=native_selective.compromised?
+                                           NF_PACKET_RUNTIME_COMPROMISED:
+                                           NF_PACKET_RUNTIME_APPLY_FAILED;
+                                }else if(nf_native_selective_route_ps5_enforce(
+                                        &native_selective,
+                                        backend.table.entries,
+                                        backend.table.count)!=0){
+                                    nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_ENFORCE");
+                                    result=native_selective.compromised?
+                                           NF_PACKET_RUNTIME_COMPROMISED:
+                                           NF_PACKET_RUNTIME_APPLY_FAILED;
+                                }else if(selective_send_probe_targets(
+                                            route_probe_targets,route_probe_target_count,
+                                            table_has4,table_has6,&after_route,
+                                            "AFTER_NATIVE_REJECT_ROUTES")!=0||
+                                        !selective_probe_transition_ok(
+                                            &before_route,&after_route,table_has4,table_has6)){
+                                    nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_PACKET_EFFECT_TRANSITION before4=%d/%d before6=%d/%d after4=%d/%d after6=%d/%d; rolling back\n",
+                                                  before_route.sent4,before_route.errno4,
+                                                  before_route.sent6,before_route.errno6,
+                                                  after_route.sent4,after_route.errno4,
+                                                  after_route.sent6,after_route.errno6);
+                                    if(nf_native_selective_route_ps5_restore(&native_selective)!=0){
+                                        native_selective.compromised=1;
+                                        result=NF_PACKET_RUNTIME_COMPROMISED;
+                                    }else result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                                }else{
+                                    selective_route_active=1;
+                                    nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=libSceNet native-interface-aware-v4=1 PF_ROUTE=READBACK_ONLY packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROBED_TARGET_CONFIRMED ipv6=PROBED_TARGET_CONFIRMED debug-independent=1 whole-system-coverage=QUALIFICATION_PENDING");
+                                }
                             }
                         }
                     }
-                }
                 /* Seed counter identities immediately after verified activation. */
             if(result==NF_PACKET_RUNTIME_OK&&policy->runtime.debug){
             int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
@@ -1082,15 +1099,19 @@ static int run_packet_runtime(
             }
         }
     }
+    if(selective_preflight_open){
+        if(!selective_routes.compromised)(void)nf_selective_route_ps5_close(&selective_routes);
+        selective_preflight_open=0;
+    }
     if(result!=NF_PACKET_RUNTIME_OK&&selective_route_open){
-        if(selective_routes.active&&!selective_routes.compromised){
-            if(nf_selective_route_ps5_restore(&selective_routes)==0)
+        if(native_selective.active&&!native_selective.compromised){
+            if(nf_native_selective_route_ps5_restore(&native_selective)==0)
                 selective_route_active=0;
             else
-                selective_routes.compromised=1;
+                native_selective.compromised=1;
         }
-        if(!selective_routes.active&&!selective_routes.compromised){
-            (void)nf_selective_route_ps5_close(&selective_routes);
+        if(!native_selective.active&&!native_selective.compromised){
+            (void)nf_native_selective_route_ps5_close(&native_selective);
             selective_route_open=0;
         }
     }
@@ -1102,7 +1123,7 @@ static int run_packet_runtime(
      */
     if(result!=NF_PACKET_RUNTIME_OK&&
        policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
-       !selective_route_active&&!selective_routes.compromised&&
+       !selective_route_active&&!native_selective.compromised&&
        !runtime.tx_session.recovery_compromised){
         int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
         nf_packet_runtime_result tx_restore=NF_PACKET_RUNTIME_APPLY_FAILED;
@@ -1112,7 +1133,7 @@ static int run_packet_runtime(
         nf_packet_runtime_fini(&runtime);
         nf_ipfw_backend_ps5_close(&backend);
         if(hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED){
-            nf_log_puts("[nanofirewall] selective-startup-failure=ROLLED_BACK; PF_ROUTE/IPFW startup state restored");
+            nf_log_puts("[nanofirewall] selective-startup-failure=ROLLED_BACK; native-route/IPFW startup state restored");
             return 15;
         }
         nf_log_puts("[nanofirewall] selective-startup-failure=ROLLBACK_FAILED; reboot/network reset required");
@@ -1154,7 +1175,7 @@ static int run_packet_runtime(
      */
     int sce_dump_active=0;
     if(g_running&&result==NF_PACKET_RUNTIME_OK&&
-       policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT)
+       policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&!selective_route_active)
         sce_dump_active=nf_sce_net_dump_start()==0;
 
     /* Exactly one startup attempt, only after the local plan is active and verified. */
@@ -1186,18 +1207,16 @@ static int run_packet_runtime(
             /* Owned reject prefixes are FIB-global and intentionally expand
              * the route table beyond the normal topology census ceiling. */
             if(selective_route_active){
-                /* Full route inventory is capped at 8,192 entries. The
-                 * selective policy can itself consume that capacity, so
-                 * refresh interfaces/addresses independently of PF_ROUTE.
-                 * Never assume an old wlan0 binding after a switchover. */
+                /* The native backend re-reads the current default owner and
+                 * rebinds IPv4 rejects if Wi-Fi/Ethernet changes. */
                 int interface_rc=nf_ps5_network_interfaces_poll(
                     &app->snapshot,&app->interface_signature);
                 if(interface_rc<0)
-                    nf_log_puts("[nanofirewall] WARNING interface-refresh=FAILED; selective route coverage needs independent requalification");
+                    nf_log_puts("[nanofirewall] WARNING interface-refresh=FAILED; native selective route coverage needs requalification");
                 if(interface_rc>0)
-                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=REVERIFY_OWNED_ROUTES no-wan-route-deletion=1 native-packet-path=UNQUALIFIED");
-                if(nf_selective_route_ps5_reconcile(&selective_routes)!=0){
-                    nf_log_puts("[nanofirewall] selective-route=LOST_OR_AMBIGUOUS; retaining recovery state");
+                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=NATIVE_ROUTE_REBIND no-wan-route-deletion=1");
+                if(nf_native_selective_route_ps5_reconcile(&native_selective)!=0){
+                    nf_log_puts("[nanofirewall] native-selective-route=LOST_OR_AMBIGUOUS; retaining recovery state");
                     result=NF_PACKET_RUNTIME_COMPROMISED;
                 }
             }else{
@@ -1292,7 +1311,7 @@ static int run_packet_runtime(
          * independently; never free or join the still-running worker. */
         int route_cleanup_ok=1;
         if(selective_route_active){
-            if(nf_selective_route_ps5_restore(&selective_routes)==0){
+            if(nf_native_selective_route_ps5_restore(&native_selective)==0){
                 selective_route_active=0;
                 puts("[nanofirewall] shutdown: selective routes restored despite worker stall");
             }else{
@@ -1300,8 +1319,8 @@ static int run_packet_runtime(
                 puts("[nanofirewall] shutdown: selective route restore FAILED during worker stall; reboot/network reset may be required");
             }
         }
-        if(route_cleanup_ok&&selective_route_open&&!selective_routes.compromised){
-            if(nf_selective_route_ps5_close(&selective_routes)==0)
+        if(route_cleanup_ok&&selective_route_open&&!native_selective.compromised){
+            if(nf_native_selective_route_ps5_close(&native_selective)==0)
                 selective_route_open=0;
             else
                 route_cleanup_ok=0;
@@ -1380,7 +1399,7 @@ static int run_packet_runtime(
     }
     /* Restore owned selective reject routes while IPFW is still active. */
     if(selective_route_active){
-        if(nf_selective_route_ps5_restore(&selective_routes)!=0){
+        if(nf_native_selective_route_ps5_restore(&native_selective)!=0){
             puts("[nanofirewall] selective-route restore failed; reboot/network reset may be required");
             nf_packet_runtime_fini(&runtime);
             nf_ipfw_backend_ps5_close(&backend);
@@ -1389,7 +1408,7 @@ static int run_packet_runtime(
         selective_route_active=0;
     }
     if(selective_route_open){
-        if(nf_selective_route_ps5_close(&selective_routes)!=0){
+        if(nf_native_selective_route_ps5_close(&native_selective)!=0){
             puts("[nanofirewall] selective-route close reported residual state; refusing further teardown");
             nf_packet_runtime_fini(&runtime);
             nf_ipfw_backend_ps5_close(&backend);

@@ -184,3 +184,32 @@ This manual bridge is the mechanism by which hardware observations become a futu
 ### Staged lifecycle qualification
 
 The read-only calibration and mutation probe deliberately split lifecycle evidence. Read-only calibration must establish a recognized `sceNetInit` result plus getter/interface evidence before any mutation probe can be armed. It does **not** require a previously known `sceNetTerm` success value. Once Init has matched the reviewed read-only profile, the one-shot mutation probe can safely perform its balanced `sceNetTerm` call and record that raw result together with Del/Set effects. The production native ABI gate still requires all eight operations; only the *probe prerequisite* is staged to avoid circularity.
+
+
+## Selective libSceNet route qualification — 2026-11-30
+
+The prior PF_ROUTE selective backend is now retained as a strict historical
+orphan/collision preflight, not as the active selective enforcement path.
+Firmware 13.60 showed that PF_ROUTE reject entries can block payload-local
+send probes without establishing Settings-process coverage.
+
+The libSceNet selective candidate resolves the typed public-research exports
+sceNetConfigAddRouteWithInterface, sceNetConfigDelRoute,
+sceNetConfigAddRoute6, sceNetConfigDelRoute6, sceNetConfigGetDefaultRoute and
+sceNetGetNameToIndex. No raw native return code is accepted as success.
+Instead, one IPv4 and one IPv6 host route are added and removed before mass
+activation, with PF_ROUTE readback and a send->reject->send transition
+required around each mutation.
+
+For IPv4, qualification also requires the added route to carry RTF_REJECT,
+RTF_GATEWAY and RTF_STATIC, to retain the exact default-route ifindex, and to
+carry the gateway returned by the native getter. This turns the previously
+ambiguous final integer of sceNetConfigAddRouteWithInterface into a measured
+runtime property rather than a hard-coded ABI assumption. If the route lacks
+RTF_REJECT on the console, the candidate refuses activation and restores the
+sample.
+
+IPv6 has no recovered reject-flag argument. The candidate therefore uses the
+typed add-route6 API with ::1 as gateway and admits it only if independent
+readback shows the loopback-gateway route and the sample send transitions to a
+routing rejection, followed by clean deletion and restored sending.

@@ -567,3 +567,30 @@ strong evidence that the selective route/IPFW enforcement context differs
 from the system networking path. A MISS would instead identify a concrete
 database/endpoint coverage gap. No result from this observer alone proves
 system-wide capture coverage.
+
+
+## 2026-11-30 — native selective-route candidate
+
+The 99f8e420 hardware run proved a strict split between payload-local routing
+and the Settings application path: the owned PF_ROUTE reject table blocked the
+same-process IPv4/IPv6 probes, while the Settings legal page remained
+reachable. The attempted sceNetDump observer was refused by firmware 13.60
+(raw 0x80410102), so it supplied no system traffic capture.
+
+The next candidate therefore moves selective route mutation onto libSceNet,
+the same Sony control plane whose default-route mutators already demonstrated
+whole-system effect in no_internet. PF_ROUTE remains readback/preflight only.
+
+Before mass application, the runtime performs a reversible one-address
+qualification per required family: baseline send, native add, independent
+PF_ROUTE shape readback, blocked send, native delete, exact absence readback,
+then restored send. IPv4 additionally requires RTF_REJECT and the exact
+current default-route interface, mapped to Sony's native interface id through
+sceNetGetNameToIndex. If any step fails, the mass native table is not applied.
+
+IPv4 native rejects are rebound if the default owner changes between Wi-Fi and
+Ethernet. The old native routes are removed and independently verified absent
+before the same deny table is installed on the newly mapped interface. IPv6
+uses the native IPv6 route API with loopback gateway and is independently
+qualified before use. Native return values are diagnostic only; route
+readback and packet transition are the authority.
