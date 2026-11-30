@@ -115,7 +115,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
     def test_runtime_requires_debug_independent_pfroute_packet_transition(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
         self.assertIn("authority=libSceNet",r)
-        self.assertIn("debug-independent=1",r)\n        self.assertIn("nf_native_selective_route_ps5_qualify(",r)\n        self.assertIn("nf_native_selective_route_ps5_enforce(",r)
+        self.assertIn("debug-independent=1",r)
+        self.assertIn("nf_native_selective_route_ps5_qualify(",r)
+        self.assertIn("nf_native_selective_route_ps5_enforce(",r)
         self.assertIn("PRE_BASELINE_ORPHAN_RECOVERY",r)
         self.assertLess(
             r.index("nf_selective_route_ps5_recover_current_orphans("),
@@ -123,7 +125,7 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("selective_probe_targets_from_table",r)
         self.assertIn("route_probe_targets",r)
         self.assertIn("PROBE_TARGET_SELECTION",r)
-        self.assertIn("BEFORE_REJECT_ROUTES",r)
+        self.assertIn("BEFORE_NATIVE_REJECT_ROUTES",r)
         self.assertIn("AFTER_NATIVE_REJECT_ROUTES",r)
         self.assertIn("selective_probe_transition_ok",r)
         self.assertIn("before->sent4==1",r)
@@ -145,13 +147,13 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES",r)
         self.assertIn("if(result==NF_PACKET_RUNTIME_OK&&policy->runtime.debug)",r)
         self.assertLess(
-            r.index("nf_selective_route_ps5_enforce("),
+            r.index("nf_native_selective_route_ps5_enforce("),
             r.index("/* Seed counter identities immediately after verified activation. */"))
         self.assertIn("selective-startup-failure=ROLLED_BACK",r)
-        rollback=r.split("Selective PF_ROUTE admission happens after the IPFW generation",1)[1]
+        rollback=r.split("Selective native route admission happens after the IPFW generation",1)[1]
         self.assertIn("nf_ipfw_backend_ps5_deactivate(&backend)",rollback)
         self.assertIn("nf_packet_runtime_restore(&runtime)",rollback)
-        self.assertIn("!selective_routes.compromised",rollback)
+        self.assertIn("!native_selective.compromised",rollback)
         self.assertIn("!runtime.tx_session.recovery_compromised",rollback)
 
     def test_selective_modes_refresh_interface_map_before_mutation_and_on_change(self):
@@ -162,7 +164,8 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_ps5_network_interfaces_poll",h)
         self.assertIn("interface-preflight=READY",r)
         self.assertIn("interface-preactivation=READY",r)
-        self.assertIn("selective-interface-change=OBSERVED",r)\n        self.assertIn("action=NATIVE_ROUTE_REBIND",r)
+        self.assertIn("selective-interface-change=OBSERVED",r)
+        self.assertIn("action=NATIVE_ROUTE_REBIND",r)
         self.assertIn("interface-refresh=CHANGED",c)
         self.assertLess(r.index("interface-preactivation=READY"),r.index("nf_packet_runtime_start(&runtime"))
         self.assertLess(r.index("nf_ps5_network_inventory_startup("),r.index("interface-baseline=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED"))

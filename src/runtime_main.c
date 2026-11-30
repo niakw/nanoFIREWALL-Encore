@@ -1117,7 +1117,7 @@ static int run_packet_runtime(
         }
     }
     /*
-     * Selective PF_ROUTE admission happens after the IPFW generation is
+     * Selective native route admission happens after the IPFW generation is
      * committed. If that admission fails without any ambiguous route/IPFW
      * mutation, restore the committed IPFW generation immediately rather
      * than falling into the generic fault-retention path.
