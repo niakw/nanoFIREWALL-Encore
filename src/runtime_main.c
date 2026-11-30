@@ -1042,32 +1042,56 @@ static int run_packet_runtime(
                                     result=native_selective.compromised?
                                            NF_PACKET_RUNTIME_COMPROMISED:
                                            NF_PACKET_RUNTIME_APPLY_FAILED;
-                                }else if(nf_native_selective_route_ps5_enforce(
-                                        &native_selective,
-                                        backend.table.entries,
-                                        backend.table.count)!=0){
-                                    nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_ENFORCE");
-                                    result=native_selective.compromised?
-                                           NF_PACKET_RUNTIME_COMPROMISED:
-                                           NF_PACKET_RUNTIME_APPLY_FAILED;
-                                }else if(selective_send_probe_targets(
-                                            route_probe_targets,route_probe_target_count,
-                                            table_has4,table_has6,&after_route,
-                                            "AFTER_NATIVE_REJECT_ROUTES")!=0||
-                                        !selective_probe_transition_ok(
-                                            &before_route,&after_route,table_has4,table_has6)){
-                                    nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_PACKET_EFFECT_TRANSITION before4=%d/%d before6=%d/%d after4=%d/%d after6=%d/%d; rolling back\n",
-                                                  before_route.sent4,before_route.errno4,
-                                                  before_route.sent6,before_route.errno6,
-                                                  after_route.sent4,after_route.errno4,
-                                                  after_route.sent6,after_route.errno6);
-                                    if(nf_native_selective_route_ps5_restore(&native_selective)!=0){
-                                        native_selective.compromised=1;
-                                        result=NF_PACKET_RUNTIME_COMPROMISED;
-                                    }else result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                                }else if(nf_route_containment_ps5_open(&route_guard)!=0){
+                                    nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=DEFAULT_ROUTE_GUARD_OPEN");
+                                    result=NF_PACKET_RUNTIME_APPLY_FAILED;
                                 }else{
-                                    selective_route_active=1;
-                                    nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=libSceNet native-interface-aware-v4=1 PF_ROUTE=READBACK_ONLY packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROBED_TARGET_CONFIRMED ipv6=PROBED_TARGET_CONFIRMED debug-independent=1 whole-system-coverage=QUALIFICATION_PENDING");
+                                    route_guard_open=1;
+                                    if(nf_route_containment_ps5_enforce(&route_guard)!=0){
+                                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=DEFAULT_ROUTE_REMOVAL");
+                                        result=route_guard.compromised?
+                                               NF_PACKET_RUNTIME_COMPROMISED:
+                                               NF_PACKET_RUNTIME_APPLY_FAILED;
+                                    }else{
+                                        route_guard_active=1;
+                                        nf_log_puts("[nanofirewall] selective-network-baseline=DEFAULTLESS ipv4=/0-REMOVED ipv6=/0-REMOVED LAN=CONNECTED_ROUTES_PRESERVED");
+                                        if(nf_native_selective_route_ps5_sync_split_transport(
+                                                &native_selective,
+                                                route_guard.gateway4,route_guard.route_ifindex4,
+                                                route_guard.gateway6,route_guard.route_ifindex6,
+                                                route_guard.initial4,route_guard.initial6)!=0){
+                                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=SPLIT_TRANSPORT_INSTALL");
+                                            result=native_selective.compromised?
+                                                   NF_PACKET_RUNTIME_COMPROMISED:
+                                                   NF_PACKET_RUNTIME_APPLY_FAILED;
+                                        }else if(nf_native_selective_route_ps5_enforce(
+                                                &native_selective,
+                                                backend.table.entries,
+                                                backend.table.count)!=0){
+                                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_ENFORCE");
+                                            result=native_selective.compromised?
+                                                   NF_PACKET_RUNTIME_COMPROMISED:
+                                                   NF_PACKET_RUNTIME_APPLY_FAILED;
+                                        }else if(selective_send_probe_targets(
+                                                    route_probe_targets,route_probe_target_count,
+                                                    table_has4,table_has6,&after_route,
+                                                    "AFTER_NATIVE_REJECT_ROUTES")!=0||
+                                                !selective_probe_transition_ok(
+                                                    &before_route,&after_route,table_has4,table_has6)){
+                                            nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_PACKET_EFFECT_TRANSITION before4=%d/%d before6=%d/%d after4=%d/%d after6=%d/%d; rolling back\n",
+                                                          before_route.sent4,before_route.errno4,
+                                                          before_route.sent6,before_route.errno6,
+                                                          after_route.sent4,after_route.errno4,
+                                                          after_route.sent6,after_route.errno6);
+                                            if(nf_native_selective_route_ps5_restore(&native_selective)!=0){
+                                                native_selective.compromised=1;
+                                                result=NF_PACKET_RUNTIME_COMPROMISED;
+                                            }else result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                                        }else{
+                                            selective_route_active=1;
+                                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=libSceNet default-route=ABSENT split-transport=/1+/1 deny=MORE_SPECIFIC_LOOPBACK PF_ROUTE=READBACK_ONLY packet-effect=TRANSITION_SEND_OK_TO_REJECTED debug-independent=1 whole-system-coverage=QUALIFICATION_PENDING");
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1105,7 +1129,8 @@ static int run_packet_runtime(
         selective_preflight_open=0;
     }
     if(result!=NF_PACKET_RUNTIME_OK&&selective_route_open){
-        if(native_selective.active&&!native_selective.compromised){
+        if((native_selective.active||native_selective.transport_active)&&
+           !native_selective.compromised){
             if(nf_native_selective_route_ps5_restore(&native_selective)==0)
                 selective_route_active=0;
             else
@@ -1116,6 +1141,29 @@ static int run_packet_runtime(
             selective_route_open=0;
         }
     }
+    if(result!=NF_PACKET_RUNTIME_OK&&
+       policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&route_guard_open){
+        if(route_guard.compromised){
+            nf_log_puts("[nanofirewall] selective-startup-failure=ROUTE_GUARD_COMPROMISED; IPFW retained; reboot/network reset required");
+            nf_kernel_trace_stop();nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);return 16;
+        }
+        if(route_guard_active){
+            if(nf_route_containment_ps5_restore(&route_guard)!=0){
+                nf_log_puts("[nanofirewall] selective-startup-failure=DEFAULT_ROUTE_RESTORE_FAILED; IPFW retained");
+                nf_kernel_trace_stop();nf_packet_runtime_fini(&runtime);
+                nf_ipfw_backend_ps5_close(&backend);return 16;
+            }
+            route_guard_active=0;
+        }
+        if(nf_route_containment_ps5_close(&route_guard)!=0){
+            nf_log_puts("[nanofirewall] selective-startup-failure=ROUTE_GUARD_CLOSE_FAILED; IPFW retained");
+            nf_kernel_trace_stop();nf_packet_runtime_fini(&runtime);
+            nf_ipfw_backend_ps5_close(&backend);return 16;
+        }
+        route_guard_open=0;
+    }
+
     /*
      * Selective native route admission happens after the IPFW generation is
      * committed. If that admission fails without any ambiguous route/IPFW
@@ -1193,15 +1241,30 @@ static int run_packet_runtime(
 
         if (result==NF_PACKET_RUNTIME_OK) {
             /* No DNS-derived runtime policy. ACTIVE IP/rule state remains frozen. */
-            if(route_guard_active&&nf_route_containment_ps5_reconcile(&route_guard)!=0){
-                puts("[nanofirewall] route-containment=LOST; retaining fail-closed state; reboot/network reset may be required");
-                result=NF_PACKET_RUNTIME_COMPROMISED;
+            if(route_guard_active){
+                int route_rc=policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?
+                    nf_route_containment_ps5_reconcile_defaults_only(&route_guard):
+                    nf_route_containment_ps5_reconcile(&route_guard);
+                if(route_rc!=0){
+                    puts("[nanofirewall] route-containment=LOST; retaining fail-closed state; reboot/network reset may be required");
+                    result=NF_PACKET_RUNTIME_COMPROMISED;
+                }else if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
+                         selective_route_open&&native_selective.transport_active){
+                    if(nf_native_selective_route_ps5_sync_split_transport(
+                            &native_selective,
+                            route_guard.gateway4,route_guard.route_ifindex4,
+                            route_guard.gateway6,route_guard.route_ifindex6,
+                            route_guard.initial4,route_guard.initial6)!=0){
+                        nf_log_puts("[nanofirewall] split-transport=LOST_OR_AMBIGUOUS; default route remains removed");
+                        result=NF_PACKET_RUNTIME_COMPROMISED;
+                    }
+                }
             }
         }
         /*
          * Every active mode continues to observe the current interfaces,
          * IPv4/IPv6 addresses and routes. Rules are not rewritten here:
-         * the native packet policy is global, while no_internet's route
+         * the native packet policy is global, while active route
          * guard alone performs separately verified default deletions.
          */
         if(result==NF_PACKET_RUNTIME_OK&&monotonic_ms()>=next_topology_poll){
@@ -1215,7 +1278,7 @@ static int run_packet_runtime(
                 if(interface_rc<0)
                     nf_log_puts("[nanofirewall] WARNING interface-refresh=FAILED; native global selective route coverage needs requalification");
                 if(interface_rc>0)
-                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=NATIVE_GLOBAL_ROUTE_REVERIFY no-wan-route-deletion=1");
+                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=DEFAULT_ROUTE_RECAPTURE_AND_SPLIT_REVERIFY default-route-policy=DELETE_RECREATED_/0");
                 if(nf_native_selective_route_ps5_reconcile(&native_selective)!=0){
                     nf_log_puts("[nanofirewall] native-selective-route=LOST_OR_AMBIGUOUS; retaining recovery state");
                     result=NF_PACKET_RUNTIME_COMPROMISED;
@@ -1311,7 +1374,7 @@ static int run_packet_runtime(
         /* The updater owns no route/IPFW state. Restore network enforcement
          * independently; never free or join the still-running worker. */
         int route_cleanup_ok=1;
-        if(selective_route_active){
+        if(selective_route_active||native_selective.transport_active){
             if(nf_native_selective_route_ps5_restore(&native_selective)==0){
                 selective_route_active=0;
                 puts("[nanofirewall] shutdown: selective routes restored despite worker stall");
@@ -1328,21 +1391,21 @@ static int run_packet_runtime(
         }
         /*
          * A stalled update worker must not drop IPFW hooks before the
-         * no_internet native default routes are safely restored. The worker
+         * native default-route guard state is safely restored. The worker
          * owns no firewall or route state; handle this independently.
          */
         if(route_guard_open){
             if(route_guard.compromised){
                 route_cleanup_ok=0;
-                puts("[nanofirewall] shutdown: no_internet route guard compromised during worker stall; IPFW retained");
+                puts("[nanofirewall] shutdown: route guard compromised during worker stall; IPFW retained");
             }else{
                 if(route_guard_active){
                     if(nf_route_containment_ps5_restore(&route_guard)==0){
                         route_guard_active=0;
-                        puts("[nanofirewall] shutdown: no_internet default routes restored despite worker stall");
+                        puts("[nanofirewall] shutdown: default routes restored despite worker stall");
                     }else{
                         route_cleanup_ok=0;
-                        puts("[nanofirewall] shutdown: no_internet default route restore FAILED during worker stall; IPFW retained");
+                        puts("[nanofirewall] shutdown: default route restore FAILED during worker stall; IPFW retained");
                     }
                 }
                 if(route_cleanup_ok){
@@ -1350,7 +1413,7 @@ static int run_packet_runtime(
                         route_guard_open=0;
                     else{
                         route_cleanup_ok=0;
-                        puts("[nanofirewall] shutdown: no_internet route guard close FAILED during worker stall; IPFW retained");
+                        puts("[nanofirewall] shutdown: route guard close FAILED during worker stall; IPFW retained");
                     }
                 }
             }
@@ -1399,7 +1462,7 @@ static int run_packet_runtime(
         return 16;
     }
     /* Restore owned selective reject routes while IPFW is still active. */
-    if(selective_route_active){
+    if(selective_route_active||native_selective.transport_active){
         if(nf_native_selective_route_ps5_restore(&native_selective)!=0){
             puts("[nanofirewall] selective-route restore failed; reboot/network reset may be required");
             nf_packet_runtime_fini(&runtime);
