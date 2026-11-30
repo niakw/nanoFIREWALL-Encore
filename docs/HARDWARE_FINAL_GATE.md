@@ -620,3 +620,33 @@ keeps the physical WAN context only as topology evidence. A single /32 must
 pass add/readback/send-reject/delete/absence/send-restored qualification
 before any mass table is installed. Physical wlan/eth changes do not cause
 the global deny routes to be rebuilt; they trigger re-verification instead.
+
+
+## 2026-11-30 — defaultless selective WAN ownership
+
+The selective deny architecture no longer leaves Sony's native IPv4/IPv6
+default routes in place during active enforcement. After the one-address
+native deny qualification passes, nanoFirewall reuses the same
+route-containment backend already validated by `no_internet`: it captures the
+current default gateways and interface identities, deletes the Sony `/0`
+routes through `sceNetConfigDelDefaultRoute*`, and independently verifies
+that both defaults are absent.
+
+Internet reachability is then reconstructed with nanoFirewall-owned split
+routes instead of a default route. IPv4 uses `0.0.0.0/1` and
+`128.0.0.0/1`; IPv6 uses `::/1` and `8000::/1`, each via the captured
+real gateway. Denied CIDRs remain more specific native loopback routes, so
+longest-prefix routing selects the deny route before either split carrier.
+Connected LAN routes are preserved.
+
+During reconciliation, any Sony `/0` recreated by DHCP/RA or a Wi-Fi/Ethernet
+handover is captured and removed again. The owned split carriers are then
+reverified or rebuilt against the new gateway/interface. The selective
+route-containment variant permits gateway-specific routes only because the
+native selective backend independently owns and verifies the exact split
+carriers; the strict `no_internet` path continues to reject all such escape
+routes.
+
+Cleanup is fail-closed: split `/1` carriers are removed before the selective
+deny routes, the captured Sony defaults are restored only after all
+nanoFirewall-owned WAN routes are gone, and IPFW state is restored last.
