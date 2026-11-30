@@ -30,6 +30,8 @@ class ShutdownContract(unittest.TestCase):
                         block.index("nf_ipfw_backend_ps5_deactivate(&backend)"))
         self.assertLess(block.index("nf_native_selective_route_ps5_restore(&native_selective)"),
                         block.index("nf_ipfw_backend_ps5_deactivate(&backend)"))
+        self.assertLess(block.index("nf_native_selective_route_ps5_restore(&native_selective)"),
+                        block.index("nf_route_containment_ps5_restore(&route_guard)"))
         self.assertIn("nf_ipfw_backend_ps5_deactivate(&backend)",block)
         self.assertIn("nf_packet_runtime_restore(&runtime)",block)
         self.assertLess(block.index("nf_ipfw_backend_ps5_deactivate(&backend)"),
