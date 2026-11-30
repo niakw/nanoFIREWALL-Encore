@@ -12,15 +12,21 @@ class SecurityHardeningContract(unittest.TestCase):
         self.assertIn("st.st_nlink!=1",s)
         self.assertIn("read_policy_bytes_status",s)
 
-    def test_unqualified_ipfw_only_active_modes_are_refused_before_inventory(self):
+    def test_unqualified_ipfw_only_active_modes_are_refused_after_readonly_interface_census(self):
         s=(ROOT/"src/runtime_main.c").read_text()
-        self.assertIn("IPFW_PACKET_EFFECT_UNQUALIFIED",s)
-        self.assertIn("NF_MODE_BLOCK_INTERNET_EXCEPT",s)
-        self.assertIn("NF_MODE_RULES",s)
-        refusal=s.index("IPFW_PACKET_EFFECT_UNQUALIFIED")
-        inventory=s.index("nf_ps5_network_inventory_startup(")
-        self.assertLess(refusal,inventory)
-        self.assertIn("no-network-mutation exit=13",s)
+        main=s.split("int main(void) {",1)[1]
+        self.assertIn("IPFW_PACKET_EFFECT_UNQUALIFIED",main)
+        self.assertIn("NF_MODE_BLOCK_INTERNET_EXCEPT",main)
+        self.assertIn("NF_MODE_RULES",main)
+        inventory=main.index("nf_ps5_network_inventory_startup(")
+        refusal=main.index("IPFW_PACKET_EFFECT_UNQUALIFIED")
+        status=main.index("nf_ps5_status_init(")
+        self.assertLess(inventory,refusal)
+        self.assertLess(refusal,status)
+        self.assertIn("interface-baseline=%s",main)
+        self.assertIn("filter=NOT_ACTIVE no-network-mutation exit=13",main)
+        self.assertIn("return 13;",main[refusal:status])
+        self.assertNotIn("nf_ipfw_backend_ps5_open(",main[inventory:refusal])
 
     def test_sensitive_probe_cleanup_is_not_dead_memset(self):
         for name in ("mutation_probe.c","ipfw_control_probe.c"):
