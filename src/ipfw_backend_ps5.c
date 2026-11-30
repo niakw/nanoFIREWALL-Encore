@@ -894,6 +894,35 @@ static int residual_recover_if_owned(nf_ipfw_backend_ps5 *b,
         return -1;
     }
 
+    /*
+     * A previous selective run may have terminated after enabling the L3
+     * hooks. Recover those hooks only when the residual rules are positively
+     * identified as nanoFirewall AND they reference our positively identified
+     * named table. A bare enabled hook, fixed-rule-only chain, or orphan table
+     * is not enough evidence to take ownership of pre-existing firewall state.
+     */
+    int l3_enabled=0;
+    for(unsigned i=0;i<2u;++i)
+        if(b->enable_present[i]&&b->original_enable[i]==1)
+            l3_enabled=1;
+    if(l3_enabled) {
+        if(!has_rules||!uses_table||!table_exists) {
+            nf_log_puts("[nanofirewall] residual-hooks=AMBIGUOUS enabled-l3-without-table-backed-owned-chain; refusing cleanup");
+            return -1;
+        }
+        for(unsigned i=0;i<2u;++i) {
+            if(!b->enable_present[i]||b->original_enable[i]!=1)
+                continue;
+            if(write_enable(i,0)!=0) {
+                nf_log_printf("[nanofirewall] residual-hooks=RECOVERY_FAILED index=%u\n",i);
+                return -1;
+            }
+            b->original_enable[i]=0;
+            b->enable_touched[i]=0;
+        }
+        nf_log_puts("[nanofirewall] residual-hooks=RECOVERED l3=DISABLED ownership=TABLE_BACKED_CHAIN");
+    }
+
     nf_log_printf("[nanofirewall] residual-ipfw=RECOVERY_CANDIDATE active=%zu staging=%zu table=%d\n",
                   active,staging,table_exists);
     if(active&&residual_delete_set(b,NF_IPFW_ACTIVE_SET)!=0)
@@ -943,9 +972,9 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
 
     backend->fd = fd;
     /*
-     * Read hook state before attempting any stale-state recovery. Residual
-     * cleanup is permitted only while the L3 hooks are already disabled;
-     * otherwise the pre-nanoFirewall firewall ownership is ambiguous.
+     * Snapshot hook state read-only first. An enabled L3 hook is not adopted
+     * merely because it exists; stale recovery below may reset it only after
+     * a complete table-backed nanoFirewall residual signature is proven.
      */
     for(unsigned i=0;i<3;++i){
         int v=-1;
@@ -960,10 +989,6 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
         }
         backend->enable_present[i]=1;backend->original_enable[i]=v;
         nf_log_printf("[nanofirewall] INFO stage=hook-baseline sysctl=%s value=%d\n",enable_names[i],v);
-        if(i<2u&&v!=0){
-            nf_log_puts("[nanofirewall] baseline=already-enabled; refusing stale cleanup or existing firewall mutation");
-            goto refuse;
-        }
     }
 
     dump_owner initial;
@@ -988,12 +1013,28 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
             goto refuse;
         }
         dump_owner_free(&initial);
+        for(unsigned i=0;i<2u;++i) {
+            if(backend->enable_present[i]&&backend->original_enable[i]!=0) {
+                nf_log_puts("[nanofirewall] baseline=already-enabled-without-owned-chain; refusing existing firewall mutation");
+                goto refuse;
+            }
+        }
         if(table_exists) {
             nf_log_puts("[nanofirewall] residual-table=ORPHAN recovery=attempt");
             if(residual_destroy_table(backend)!=0)goto refuse;
             if(residual_table_probe(backend,&table_exists)!=0||table_exists)goto refuse;
             nf_log_puts("[nanofirewall] residual-table=RECOVERED");
         }
+    }
+    for(unsigned i=0;i<2u;++i) {
+        int actual=-1;
+        if(backend->enable_present[i]&&
+           (read_enable(i,&actual)!=0||actual!=0)) {
+            nf_log_printf("[nanofirewall] baseline=hook-verify-failed index=%u actual=%d; refusing\n",i,actual);
+            goto refuse;
+        }
+        if(backend->enable_present[i])
+            backend->original_enable[i]=0;
     }
     nf_log_puts("[nanofirewall] baseline=OK default-rule-only, global-disabled");
     return NF_IPFW_BACKEND_OK;
