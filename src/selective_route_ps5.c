@@ -16,6 +16,10 @@
 
 #define NF_ROUTE_DUMP_MAX (8u * 1024u * 1024u)
 #define NF_ROUTE_OWNER_FLAGS (RTF_REJECT | RTF_STATIC | RTF_PROTO1 | RTF_GATEWAY)
+#define NF_ROUTE_STATE_ABSENT 0u
+#define NF_ROUTE_STATE_OWNED 1u
+#define NF_ROUTE_STATE_FOREIGN 2u
+#define NF_ROUTE_STATE_AMBIGUOUS 3u
 
 static size_t sa_span(size_t n) {
     size_t a = sizeof(long);
@@ -516,11 +520,13 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                 ssize_t index = cidr_find(c, &cidr);
                 uint32_t need = NF_ROUTE_OWNER_FLAGS;
                 if (index >= 0) {
-                    uint8_t found = ((flags & need) == need) ? 1u : 2u;
+                    uint8_t found = ((flags & need) == need) ?
+                                    NF_ROUTE_STATE_OWNED :
+                                    NF_ROUTE_STATE_FOREIGN;
                     /* Multiple exact routes are ambiguous even if one carries
                      * our marker; never collapse a multipath collision. */
-                    if (state[index] != 0u)
-                        state[index] = 2u;
+                    if (state[index] != NF_ROUTE_STATE_ABSENT)
+                        state[index] = NF_ROUTE_STATE_AMBIGUOUS;
                     else
                         state[index] = found;
                 } else if ((flags & need) == need) {
@@ -629,12 +635,18 @@ int nf_selective_route_ps5_recover_current_orphans(
     }
     size_t removed=0;
     for(size_t i=0;i<unique;++i){
-        if(state[i]==2u){
+        if(state[i]==NF_ROUTE_STATE_AMBIGUOUS){
+            nf_log_printf("[nanofirewall] selective-route preflight=REFUSED conflict-index=%zu state=AMBIGUOUS_DUPLICATE recovery=REBOOT_OR_NETWORK_RESET\n",i);
+            c->compromised=1;
+            free(state);
+            goto fail_preserve_compromise;
+        }
+        if(state[i]==NF_ROUTE_STATE_FOREIGN){
             nf_log_printf("[nanofirewall] selective-route preflight=REFUSED conflict-index=%zu state=FOREIGN_EXACT_ROUTE\n",i);
             free(state);
             goto fail;
         }
-        if(state[i]==1u){
+        if(state[i]==NF_ROUTE_STATE_OWNED){
             if(send_route(c,&c->owned[i],RTM_DELETE)!=0){
                 nf_log_printf("[nanofirewall] selective-route preflight-orphan-delete=FAILED index=%zu\n",i);
                 c->compromised=1;
@@ -717,13 +729,18 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
     }
     size_t recovered=0;
     for (size_t i = 0; i < unique; ++i) {
-        if(state[i]==2u){
-            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=%u\n",
-                          i,(unsigned)state[i]);
+        if(state[i]==NF_ROUTE_STATE_AMBIGUOUS){
+            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=AMBIGUOUS_DUPLICATE\n",i);
+            c->compromised=1;
+            free(state);
+            return -1;
+        }
+        if(state[i]==NF_ROUTE_STATE_FOREIGN){
+            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=FOREIGN_EXACT_ROUTE\n",i);
             free(state);
             goto fail;
         }
-        if(state[i]==1u){
+        if(state[i]==NF_ROUTE_STATE_OWNED){
             if(send_route(c,&c->owned[i],RTM_DELETE)!=0){
                 nf_log_printf("[nanofirewall] selective-route orphan-cleanup=FAILED index=%zu\n",i);
                 c->active=1;c->compromised=1;
@@ -833,10 +850,14 @@ int nf_selective_route_ps5_reconcile(nf_selective_route_ps5 *c) {
     }
     size_t restored = 0;
     for (size_t i = 0; i < c->owned_count; ++i) {
-        if (state[i] == 1u)
+        if (state[i] == NF_ROUTE_STATE_OWNED)
             continue;
-        if (state[i] == 2u) {
-            nf_log_printf("[nanofirewall] selective-route reconcile=REFUSED index=%zu reason=FOREIGN_OR_DUPLICATE_EXACT_ROUTE\n", i);
+        if (state[i] == NF_ROUTE_STATE_FOREIGN ||
+            state[i] == NF_ROUTE_STATE_AMBIGUOUS) {
+            nf_log_printf("[nanofirewall] selective-route reconcile=REFUSED index=%zu reason=%s\n",
+                          i,state[i]==NF_ROUTE_STATE_AMBIGUOUS?
+                          "AMBIGUOUS_DUPLICATE_EXACT_ROUTE":
+                          "FOREIGN_EXACT_ROUTE");
             free(state);
             c->compromised = 1;
             return -1;
