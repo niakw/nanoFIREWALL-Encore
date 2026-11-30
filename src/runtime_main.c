@@ -1014,7 +1014,7 @@ static int run_packet_runtime(
                                 backend.table.entries,
                                 backend.table.count)!=0){
                             nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_BASELINE_ORPHAN_RECOVERY");
-                            result=native_selective.compromised?
+                            result=selective_routes.compromised?
                                    NF_PACKET_RUNTIME_COMPROMISED:
                                    NF_PACKET_RUNTIME_APPLY_FAILED;
                         }else if(nf_selective_route_ps5_close(&selective_routes)!=0){
@@ -1072,6 +1072,7 @@ static int run_packet_runtime(
                             }
                         }
                     }
+                }
                 /* Seed counter identities immediately after verified activation. */
             if(result==NF_PACKET_RUNTIME_OK&&policy->runtime.debug){
             int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
