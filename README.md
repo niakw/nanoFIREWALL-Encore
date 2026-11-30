@@ -21,7 +21,7 @@
 
 It is built to give console owners a choice: prevent ordinary WAN access, deny selected Internet destinations, allow only selected destinations, or inspect the network without changing it. It does **not** require nanoDNS to run, and it does **not** patch the kernel to implement its route guard.
 
-> **Current release boundary:** firmware **13.60**, beta preview, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in `no_internet`; selective enforcement is still awaiting the final current-candidate console proof. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. The package **never edits autoload automatically**, but normal installed use is intended to run through a user-managed autoloader/Payload Manager chain.
+> **Current release boundary:** firmware **13.60**, beta preview, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in `no_internet`; selective enforcement is still awaiting the final current-candidate console proof. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. The package **never edits autoload automatically**. Current hardware qualification remains manual; once the hardware gate authorizes autoload, normal installed use is intended to run through a user-managed autoloader/Payload Manager chain.
 
 ## First manual beta · v0.1.0-13.60-beta.1
 
@@ -120,9 +120,9 @@ Clean stop
 
 The guard refuses ambiguous **multiple default routes**, **specific routes via other gateways**, unknown default-route interface identity and invalid routing-domain evidence. A successful shutdown/power-on trial was reported for an earlier manually tested configuration; the latest Ethernet/Wi-Fi switch recovery still needs real hardware validation.
 
-## Recommended boot chain
+## Recommended boot chain — after hardware qualification
 
-For a persistent jailbroken setup, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)**.
+Once [the hardware release gate](docs/HARDWARE_FINAL_GATE.md) authorizes autoload, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)** for a persistent jailbroken setup.
 
 WebKit Autoloader supports firmware 3.00–13.60 and can launch Payload Manager automatically. nanoFirewall is packaged directly in Payload Manager's local library at:
 
@@ -159,7 +159,7 @@ The artifact contains a standalone ELF and its INI/sidecars under their installe
 /data/nanofirewall/*-active.db
 ```
 
-Back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. For one-off qualification the payload can be launched manually; for normal installed use, add **`local/nanofirewall`** to Payload Manager autoload and keep it first in the boot sequence. The preview package does **not** edit `autoload.txt`, install nanoDNS or include unsafe qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
+Back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. During current qualification the payload must be launched manually. After the hardware gate is complete, add **`local/nanofirewall`** to Payload Manager autoload and keep it first in the boot sequence. The preview package does **not** edit `autoload.txt`, install nanoDNS or include unsafe qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
 
 ## Verified observations vs. open tests
 
