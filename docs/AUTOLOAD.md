@@ -1,6 +1,6 @@
 # Payload Manager autoload contract — 2026-11-27
 
-Reference implementation reviewed: [itsPLK/ps5-payload-manager @ 3f881e8e569eba3054d1784a1962439b2eee92c](https://github.com/itsPLK/ps5-payload-manager/tree/3f881e8e569eba3054d1784a1962439b2eee92c).
+Reference Payload Manager implementation reviewed: [itsPLK/ps5-payload-manager @ 3f881e8e569eba3054d1784a1962439b2eee92c](https://github.com/itsPLK/ps5-payload-manager/tree/3f881e8e569eba3054d1784a1962439b2eee92c). Recommended exploit/autoload front end: [itsPLK/ps5-webkit-autoloader](https://github.com/itsPLK/ps5-webkit-autoloader), whose current README documents firmware 3.00–13.60 support and automatic Payload Manager launch when no manual `autoload.txt` is present.
 
 ## What Payload Manager actually does
 
@@ -10,17 +10,25 @@ Most importantly, **a failed payload launch does not stop the sequence**. The wo
 
 Source: [src/autoload.c](https://github.com/itsPLK/ps5-payload-manager/blob/3f881e8e569eba3054d1784a1962439b2eee92c/src/autoload.c).
 
-## nanoSuite recommendation
+## Recommended boot path
 
-The suite archive does **not** modify `autoload.txt`. After both standalone components are independently qualified and installed, the recommended user-managed sequence is:
+The archive does **not** modify Payload Manager or WebKit Autoloader configuration. The preferred user-managed chain on firmware 13.60 is:
 
 ```text
-local/nanofirewall
-!1000
-local/nanodns
+PS5 WebKit Autoloader
+  -> exploit / jailbreak
+  -> Payload Manager
+       1. local/nanofirewall
+       2. !1000        # optional startup separation
+       3. local/nanodns
+       4. other resident payloads...
 ```
 
-The delay is a conservative startup separation, not a security guarantee and not yet hardware-qualified. Users should edit/reorder the sequence through Payload Manager rather than by an installer.
+Place **`local/nanofirewall` first in Payload Manager's Autoload list**. This minimizes the post-jailbreak interval before the available packet/routing policy is installed. It does not protect traffic generated before the exploit/jailbreak or before Payload Manager starts nanoFirewall.
+
+The optional delay is startup separation only, not a security guarantee. nanoDNS is optional. If it is installed, keeping it after nanoFirewall is preferred so the DNS layer starts after the packet/routing layer.
+
+Use one autoload authority for nanoFirewall. When WebKit Autoloader is being used to launch Payload Manager, do not also add a duplicate nanoFirewall ELF to a separate `/data/ps5_autoloader/autoload.txt`; manage the installed `local/nanofirewall` entry from Payload Manager.
 
 ## Security consequence
 
@@ -34,7 +42,7 @@ No future nanoSuite UI/documentation may present a successful autoload sequence 
 
 ## Coordination direction
 
-Standalone nanoDNS must keep working without nanoFirewall. Standalone nanoFirewall must not depend on nanoDNS.
+Standalone nanoDNS must keep working without nanoFirewall. Standalone nanoFirewall must not depend on nanoDNS. The firewall-first order is therefore a deployment recommendation, not a runtime dependency.
 
 The resident nanoFirewall candidate now publishes the versioned read-only status contract from [STATUS_CONTRACT.md](STATUS_CONTRACT.md) through `src/ps5_runtime_io.*`. Records are boot-bound, PID/freshness/sequence checked and atomically replaced; a publication failure removes the previous status so a stale VERIFIED record is not deliberately left visible. nanoDNS remains independent and does **not** consume this contract yet. The status path itself is not hardware-qualified until the resident console gate is completed.
 
