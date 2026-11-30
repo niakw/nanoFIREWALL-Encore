@@ -34,7 +34,7 @@ class ManualPreviewReleaseSafety(unittest.TestCase):
         for s in ("not a production-qualified firewall", "no autoload",
                   "not tested", "network reset"):
             self.assertIn(s,notes)
-        for s in ("manually launched preview", "nanodns encore",
+        for s in ("current hardware qualification remains manual", "nanodns encore",
                   "no hardware-qualified firewall release"):
             self.assertIn(s,readme)
 
