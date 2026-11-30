@@ -703,6 +703,222 @@ int nf_ipfw_backend_ps5_reject_sample(nf_ipfw_backend_ps5 *b,const nf_ipfw_plan 
     }
     dump_owner_free(&o);return rc;
 }
+
+static int residual_rule_opcode_allowed(uint8_t opcode) {
+    switch(opcode) {
+    case O_IN:
+    case O_IP4:
+    case O_IP6:
+    case O_PROTO:
+    case O_IP_SRC:
+    case O_IP_SRC_MASK:
+    case O_IP6_SRC:
+    case O_IP6_SRC_MASK:
+    case O_IP_DST:
+    case O_IP_DST_MASK:
+    case O_IP6_DST:
+    case O_IP6_DST_MASK:
+    case O_IP_SRCPORT:
+    case O_IP_DSTPORT:
+    case O_IP_SRC_LOOKUP:
+    case O_IP_DST_LOOKUP:
+    case O_LOG:
+    case O_ACCEPT:
+    case O_DENY:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static int residual_rule_looks_owned(const nf_ipfw_dump_rule_view *r,
+                                     int *uses_table) {
+    if(!r || !uses_table ||
+       (r->set!=NF_IPFW_ACTIVE_SET && r->set!=NF_IPFW_STAGING_SET) ||
+       r->flags || r->rule_number<NF_IPFW_RULE_BASE ||
+       r->rule_number>NF_IPFW_RULE_MAX ||
+       !r->commands || !r->command_bytes ||
+       r->command_bytes!=(size_t)r->cmd_len*4u ||
+       r->act_ofs>=r->cmd_len)
+        return 0;
+
+    size_t word=0;
+    int terminal=0;
+    while(word<r->cmd_len) {
+        ipfw_insn insn;
+        memcpy(&insn,r->commands+word*4u,sizeof(insn));
+        size_t words=(size_t)(insn.len & F_LEN_MASK);
+        uint8_t flags=(uint8_t)(insn.len & (F_OR|F_NOT));
+        if(!words || word+words>r->cmd_len ||
+           !residual_rule_opcode_allowed(insn.opcode))
+            return 0;
+        if(flags && !(insn.opcode==O_IN && flags==F_NOT))
+            return 0;
+
+        if(word<r->act_ofs) {
+            if(insn.opcode==O_LOG||insn.opcode==O_ACCEPT||insn.opcode==O_DENY)
+                return 0;
+        } else {
+            if(insn.opcode!=O_LOG&&insn.opcode!=O_ACCEPT&&insn.opcode!=O_DENY)
+                return 0;
+        }
+
+        if(insn.opcode==O_IP_SRC_LOOKUP||insn.opcode==O_IP_DST_LOOKUP)
+            *uses_table=1;
+        if(insn.opcode==O_ACCEPT||insn.opcode==O_DENY) {
+            if(word+words!=r->cmd_len || terminal)
+                return 0;
+            terminal=1;
+        }
+        word+=words;
+    }
+    return terminal;
+}
+
+static int residual_dump_looks_owned(const nf_ipfw_dump *d,
+                                     size_t *active_count,
+                                     size_t *staging_count,
+                                     int *uses_table) {
+    if(active_count)*active_count=0;
+    if(staging_count)*staging_count=0;
+    if(uses_table)*uses_table=0;
+    if(!d||!d->rules||!active_count||!staging_count||!uses_table)
+        return 0;
+
+    size_t defaults=0,residual=0;
+    for(size_t i=0;i<d->rule_count;++i) {
+        const nf_ipfw_dump_rule_view *r=&d->rules[i];
+        if(r->set==RESVD_SET&&r->rule_number==IPFW_DEFAULT_RULE) {
+            ++defaults;
+            continue;
+        }
+        ++residual;
+        if(!residual_rule_looks_owned(r,uses_table)) {
+            nf_log_printf("[nanofirewall] residual-ipfw=FOREIGN set=%u rule=%u flags=0x%x act=%u words=%u\n",
+                          (unsigned)r->set,(unsigned)r->rule_number,
+                          (unsigned)r->flags,(unsigned)r->act_ofs,
+                          (unsigned)r->cmd_len);
+            return 0;
+        }
+        if(r->set==NF_IPFW_ACTIVE_SET)++*active_count;
+        else ++*staging_count;
+    }
+    return defaults==1 && residual>0;
+}
+
+static int residual_table_probe(nf_ipfw_backend_ps5 *b,int *exists) {
+    if(exists)*exists=0;
+    if(!b||b->fd<0||!exists)return -1;
+    size_t cap=sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)+
+               NF_CIDR_TABLE_MAX_ENTRIES*sizeof(ipfw_obj_tentry);
+    uint8_t *buf=calloc(1,cap);
+    if(!buf)return -1;
+    size_t n=0;
+    if(nf_ipfw_table_list_wire(0,buf,cap,&n)) {
+        free(buf);
+        return -1;
+    }
+    errno=0;
+    int rc=ctl3_get(b->fd,buf,&n);
+    int e=errno;
+    if(rc!=0) {
+        free(buf);
+        if(e==ENOENT)return 0;
+        nf_log_printf("[nanofirewall] residual-table probe=FAILED errno=%d\n",e);
+        return -1;
+    }
+    if(n<sizeof(ipfw_obj_header)+sizeof(ipfw_xtable_info)) {
+        free(buf);
+        return -1;
+    }
+    const ipfw_obj_header *h=(const void *)buf;
+    const ipfw_xtable_info *i=(const void *)(h+1);
+    int ok=h->opheader.opcode==IP_FW_TABLE_XLIST &&
+           h->opheader.version==1 &&
+           i->type==IPFW_TABLE_ADDR &&
+           i->set==0 &&
+           i->vmask==IPFW_VTYPE_LEGACY &&
+           i->size==n &&
+           i->count<=NF_CIDR_TABLE_MAX_ENTRIES &&
+           !memcmp(i->tablename,NF_IPFW_TABLE_NAME,sizeof(NF_IPFW_TABLE_NAME)) &&
+           !memcmp(i->algoname,"addr:radix",sizeof("addr:radix"));
+    if(!ok) {
+        nf_log_puts("[nanofirewall] residual-table=FOREIGN_OR_UNEXPECTED; refusing cleanup");
+        free(buf);
+        return -1;
+    }
+    *exists=1;
+    nf_log_printf("[nanofirewall] residual-table=OWNED_SIGNATURE entries=%u kernel-index=%u\n",
+                  (unsigned)i->count,(unsigned)i->kidx);
+    free(buf);
+    return 0;
+}
+
+static int residual_delete_set(nf_ipfw_backend_ps5 *b,uint8_t set) {
+    uint8_t request[sizeof(ipfw_range_header)];
+    size_t request_size=0;
+    if(nf_ipfw_build_delete_set_request_ps5(
+            set,request,sizeof(request),&request_size)!=NF_IPFW_REQUEST_OK)
+        return -1;
+    int rc=execute_range_request(b,request,request_size);
+    memset(request,0,sizeof(request));
+    return rc;
+}
+
+static int residual_destroy_table(nf_ipfw_backend_ps5 *b) {
+    _Alignas(8) uint8_t buf[sizeof(ipfw_obj_header)];
+    size_t n=0;
+    if(nf_ipfw_table_destroy_wire(0,buf,sizeof(buf),&n))
+        return -1;
+    return table_set(b,buf,n);
+}
+
+static int residual_recover_if_owned(nf_ipfw_backend_ps5 *b,
+                                     const nf_ipfw_dump *initial) {
+    size_t active=0,staging=0;
+    int uses_table=0,table_exists=0;
+    int has_rules=residual_dump_looks_owned(
+        initial,&active,&staging,&uses_table);
+
+    if(residual_table_probe(b,&table_exists)!=0)
+        return -1;
+
+    if(!has_rules && !table_exists)
+        return 0;
+    if(!has_rules && initial->rule_count!=1) {
+        nf_log_puts("[nanofirewall] residual-ipfw=FOREIGN_OR_UNPROVEN; refusing cleanup");
+        return -1;
+    }
+    if(uses_table && !table_exists) {
+        nf_log_puts("[nanofirewall] residual-ipfw=INCOMPLETE missing-owned-table; refusing cleanup");
+        return -1;
+    }
+
+    nf_log_printf("[nanofirewall] residual-ipfw=RECOVERY_CANDIDATE active=%zu staging=%zu table=%d\n",
+                  active,staging,table_exists);
+    if(active&&residual_delete_set(b,NF_IPFW_ACTIVE_SET)!=0)
+        return -1;
+    if(staging&&residual_delete_set(b,NF_IPFW_STAGING_SET)!=0)
+        return -1;
+    if(table_exists&&residual_destroy_table(b)!=0)
+        return -1;
+
+    dump_owner verify;
+    if(get_dump(b,&verify,0)!=0)
+        return -1;
+    int baseline=verify.dump.rule_count==1 &&
+                 verify.dump.rules[0].set==RESVD_SET &&
+                 verify.dump.rules[0].rule_number==IPFW_DEFAULT_RULE;
+    dump_owner_free(&verify);
+    int remaining_table=0;
+    if(!baseline||residual_table_probe(b,&remaining_table)!=0||remaining_table) {
+        nf_log_puts("[nanofirewall] residual-ipfw=RECOVERY_VERIFY_FAILED");
+        return -1;
+    }
+    nf_log_puts("[nanofirewall] residual-ipfw=RECOVERED baseline=default-rule-only");
+    return 1;
+}
+
 nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     nf_ipfw_backend_ps5 *backend,
     const nf_ipfw_qualification_profile *qualification,
@@ -726,11 +942,11 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
     }
 
     backend->fd = fd;
-    dump_owner initial;
-    if(get_dump(backend,&initial,0)!=0){nf_log_puts("[nanofirewall] baseline-dump=FAILED");goto refuse;}
-    int baseline=initial.dump.rule_count==1&&initial.dump.rules[0].set==RESVD_SET&&initial.dump.rules[0].rule_number==IPFW_DEFAULT_RULE;
-    dump_owner_free(&initial);
-    if(!baseline){nf_log_puts("[nanofirewall] baseline=foreign-rules-or-residual-rules; refusing");goto refuse;}
+    /*
+     * Read hook state before attempting any stale-state recovery. Residual
+     * cleanup is permitted only while the L3 hooks are already disabled;
+     * otherwise the pre-nanoFirewall firewall ownership is ambiguous.
+     */
     for(unsigned i=0;i<3;++i){
         int v=-1;
         if(read_enable(i,&v)!=0){
@@ -744,10 +960,40 @@ nf_ipfw_backend_result nf_ipfw_backend_ps5_open(
         }
         backend->enable_present[i]=1;backend->original_enable[i]=v;
         nf_log_printf("[nanofirewall] INFO stage=hook-baseline sysctl=%s value=%d\n",enable_names[i],v);
-        /* Existing L3 activation is ambiguous and remains fail-closed.
-         * The optional L2 hook is only adopted when selective mode requests
-         * it later; preserve a pre-existing value without claiming ownership. */
-        if(i<2u&&v!=0){nf_log_puts("[nanofirewall] baseline=already-enabled; refusing to modify existing firewall");goto refuse;}
+        if(i<2u&&v!=0){
+            nf_log_puts("[nanofirewall] baseline=already-enabled; refusing stale cleanup or existing firewall mutation");
+            goto refuse;
+        }
+    }
+
+    dump_owner initial;
+    if(get_dump(backend,&initial,0)!=0){
+        nf_log_puts("[nanofirewall] baseline-dump=FAILED");
+        goto refuse;
+    }
+    int baseline=initial.dump.rule_count==1 &&
+                 initial.dump.rules[0].set==RESVD_SET &&
+                 initial.dump.rules[0].rule_number==IPFW_DEFAULT_RULE;
+    if(!baseline) {
+        int recovery=residual_recover_if_owned(backend,&initial.dump);
+        dump_owner_free(&initial);
+        if(recovery<=0) {
+            nf_log_puts("[nanofirewall] baseline=foreign-or-unrecoverable-rules; refusing");
+            goto refuse;
+        }
+    } else {
+        int table_exists=0;
+        if(residual_table_probe(backend,&table_exists)!=0) {
+            dump_owner_free(&initial);
+            goto refuse;
+        }
+        dump_owner_free(&initial);
+        if(table_exists) {
+            nf_log_puts("[nanofirewall] residual-table=ORPHAN recovery=attempt");
+            if(residual_destroy_table(backend)!=0)goto refuse;
+            if(residual_table_probe(backend,&table_exists)!=0||table_exists)goto refuse;
+            nf_log_puts("[nanofirewall] residual-table=RECOVERED");
+        }
     }
     nf_log_puts("[nanofirewall] baseline=OK default-rule-only, global-disabled");
     return NF_IPFW_BACKEND_OK;
