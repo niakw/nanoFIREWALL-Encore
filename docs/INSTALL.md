@@ -1,7 +1,7 @@
 # Installation — nanoFirewall-Encore (PS5 13.60)
 
 ## Status and prerequisites
-The current ZIP is a **publicly downloadable beta prerelease** for firmware 13.60, not a production-qualified firewall. Use a PS5 running the exact target firmware and independent WAN containment during qualification. For normal installed use, the recommended launcher chain is **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader) → [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) → nanoFirewall**. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
+The current ZIP is a **publicly downloadable beta prerelease** for firmware 13.60, not a production-qualified firewall. Use a PS5 running the exact target firmware and independent WAN containment during qualification. During the current hardware-qualification phase, keep launches manual. Once the hardware gate authorizes autoload, the recommended normal launcher chain is **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader) → [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) → nanoFirewall**. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
 
 ## Firmware 13.60 manual beta (2026-11-29)
 
@@ -23,11 +23,11 @@ Extract the archive at the console filesystem root, preserving paths:
 /data/nanofirewall/allow-active.db
 /data/nanofirewall/deny-active.db
 ```
-Back up existing INIs and databases before upgrading. Preserve personalized INIs and the local custom/negative-cache databases; they are not packaged. Package extraction may overwrite official NFA1/NFT1 files. A local custom cache automatically invalidates the packaged no-custom NFT1 and causes a local preparation before installation. For a one-off qualification run, the ELF can still be started manually through Payload Manager. For normal boot, use the Payload Manager autoload entry described below. Do not install probe binaries as resident payloads.
+Back up existing INIs and databases before upgrading. Preserve personalized INIs and the local custom/negative-cache databases; they are not packaged. Package extraction may overwrite official NFA1/NFT1 files. A local custom cache automatically invalidates the packaged no-custom NFT1 and causes a local preparation before installation. For the current qualification phase, start the ELF manually through Payload Manager. After the hardware gate is complete, normal boot should use the Payload Manager autoload entry described below. Do not install probe binaries as resident payloads.
 
-## Recommended automatic boot
+## Recommended automatic boot — after hardware qualification
 
-The preferred setup on firmware 13.60 is:
+After [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md) is complete and autoload is authorized, the preferred setup on firmware 13.60 is:
 
 1. Install **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)**. It performs the WebKit exploit/jailbreak flow and can launch **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)** automatically.
 2. Extract nanoFirewall so the ELF remains at the package's default Payload Manager local-library path: `/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf`.
