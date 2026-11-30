@@ -90,43 +90,50 @@ network reset/reboot. A source-order regression test covers both route guards
 and the IPFW-last invariant on the stalled-worker exit. Host tests and SDK
 compilation are not evidence of physical-console forced-stall behavior.
 
-## Follow-up — 2026-11-30, selective interface lifecycle
+## Follow-up — 2026-11-30, defaultless selective interface lifecycle
 
-On firmware 13.60, `no_internet` uses the independently verified native
-default-route getter/delete/set and re-captures the correct interface identity
-before deleting recreated IPv4/IPv6 WAN gateways. In contrast,
-`allow_internet_except` and `block_internet_except` are selectively routed
-and MUST retain WAN defaults and LAN. Deleting defaults or using an unverified
-`ifconfig` interface reset would silently turn them into `no_internet`.
+On firmware 13.60, `no_internet` already established the native mechanism
+needed to take ownership of system WAN routing: capture the live default
+gateway/interface, delete the IPv4/IPv6 defaults through libSceNet, verify
+their absence through PF_ROUTE, recapture defaults recreated after a
+Wi-Fi/Ethernet transition, and restore the captured state on shutdown.
 
-The new `allow_internet_except` startup captures fresh interfaces and
-addresses before IPFW initialization, again immediately before the atomic
-rule swap, and polls them every five seconds while selective reject routes
-are active. This independent census does not run the 8,192-entry-limited
-full PF_ROUTE inventory after thousands of owned reject routes have been
-installed. When interfaces change (wlan0 / wlan1 / eth0 are discovered,
-never hardcoded), the runtime logs the new identities and revalidates the
-entire owned reject-route set. Routes are explicitly bound to the current
-kernel loopback ifindex when created/deleted, not to an assumed active WLAN
-or Ethernet index. On failure it preserves existing recovery behavior;
-**it does not assert Sony's native browser packet path is covered**.
+`allow_internet_except` now deliberately reuses that route guard instead of
+leaving Sony's `/0` routes available as an unowned fallback. Once the
+reversible selective-route qualification succeeds, both native defaults are
+removed. General Internet transit is reconstructed with two owned `/1`
+routes per available family:
 
-For `block_internet_except` (default DENY/allowlist), the live interface
-inventory now runs before the existing unqualified-IPFW admission refusal.
-Its initial interface configuration is **discovered, not rewritten**;
-the firmware-13.60 mode remains disabled because a deny-by-default promise
-requires real packet-hook proof. Native Sony per-interface route-write
-exports have been reported but their ABI and safe restoration semantics
-are not verified, so none are invoked. The user will not be asked to
-hardware-test `block_internet_except` at this stage.
+- IPv4: `0.0.0.0/1` and `128.0.0.0/1` through the captured IPv4 gateway.
+- IPv6: `::/1` and `8000::/1` through the captured IPv6 gateway.
 
-The logged 2026-11-30 13:09 debug run showed zero DENY and only three
-small default-ALLOW IPFW packets while `playstation.com` was still visible.
-It did show 11/11 current DNS matches and correct reject-route probes.
-This means route-loopback ownership and native-console packet-path
-coverage remain separate questions. These changes are preventative
-topology correctness, **not** a claimed hardware fix for the Sony page.
+The deny CIDRs are more-specific native loopback routes. Connected LAN routes
+remain more specific than the split WAN carriers and are preserved. Therefore
+a successfully active selective policy contains **no Sony IPv4 or IPv6
+default route**.
 
+The selective reconciliation path deletes any `/0` recreated by DHCP/RA or a
+wlan/eth handover. Gateway-specific routes are tolerated only in this
+selective path because the native selective backend independently verifies
+the exact nanoFirewall-owned `/1` carriers and the deny-route set. The
+strict `no_internet` reconciler remains unchanged and still rejects any
+gateway-specific escape route.
+
+A topology change causes the current default to be recaptured and removed
+before the split transport is rebuilt against the new gateway/interface. No
+interface name is hard-coded. An `ifconfig down/up` reset is intentionally
+not used: the route state is rebuilt at the native Sony routing layer while
+interface addresses and LAN-connected routes remain intact.
+
+Shutdown ordering is explicit and fail-closed: remove split carriers first,
+remove selective deny routes, restore the captured Sony defaults, then restore
+IPFW. If route ownership/restoration becomes ambiguous, teardown refuses to
+reopen the network and requires reboot/network reset.
+
+`block_internet_except` remains unqualified for console testing at this
+stage. Its eventual default-deny design can reuse the same defaultless
+baseline but should install only explicitly allowed WAN prefixes rather than
+the general `/1` carriers.
 
 ## Sony native dump observation — 2026-11-30
 
