@@ -280,3 +280,27 @@ automatically.
 
 This remains a hardware candidate until one console run proves both selective
 blocking and complete route restoration.
+
+
+## PF_ROUTE IPv6 wire-format correction — 2026-11-30
+
+The 2026-11-30 hardware run at `a4376a04` installed exactly 4690
+selective reject routes and then failed at runtime table index 4690. Rebuilding
+the exact active table from the NFA1 snapshot plus the 25 qualification
+targets shows that index 4690 is the first IPv6 entry:
+`2001:df0:266::/48`. The backend buffer had room for two aligned
+`sockaddr_in6` values plus a fixed tail, while a non-host IPv6 route needs
+three aligned sockaddrs (destination, gateway, netmask). The buffer is now
+sized explicitly for all three.
+
+FreeBSD route dumps may also trim trailing zero bytes from destination
+sockaddrs. The ownership parser now zero-extends compact destinations and
+requires the exact loopback gateway in addition to the reject/static/PROTO1
+flags before claiming a route as nanoFirewall-owned. Orphaned routes from a
+previous interrupted nanoFirewall run are removed and verified before a fresh
+transaction.
+
+Finally, selective PF_ROUTE activation is no longer considered effective from
+readback alone. The same bounded IPv4 and IPv6 qualification sends used before
+fallback are repeated after route installation; both must be rejected before
+the fallback is marked ACTIVE.

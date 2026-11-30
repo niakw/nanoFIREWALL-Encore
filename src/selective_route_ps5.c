@@ -282,11 +282,18 @@ static int build_route_message(nf_selective_route_ps5 *c,
 static int send_route(nf_selective_route_ps5 *c,
                       const nf_cidr *cidr,
                       int type) {
+    /* Worst case is an IPv6 network route: destination + gateway + netmask.
+     * Every sockaddr is rounded to sizeof(long), so two sockaddr_in6 plus a
+     * fixed tail was 8 bytes too small on the PS5 ABI. */
     uint8_t buf[sizeof(struct rt_msghdr) +
-                2u * sizeof(struct sockaddr_in6) + 32u];
+                3u * (sizeof(struct sockaddr_in6) + sizeof(long))];
     size_t n = 0;
-    if (build_route_message(c, cidr, type, buf, sizeof(buf), &n))
+    if (build_route_message(c, cidr, type, buf, sizeof(buf), &n)) {
+        nf_log_printf("[nanofirewall] selective-route build=FAILED type=%d family=%u prefix=%u cap=%zu\n",
+                      type,(unsigned)cidr->family,(unsigned)cidr->prefix_length,
+                      sizeof(buf));
         return -1;
+    }
 
     ssize_t written;
     do {
@@ -374,6 +381,7 @@ static int extract_route(const uint8_t *msg,
         return -1;
 
     const struct sockaddr *dst = NULL;
+    const struct sockaddr *gateway = NULL;
     const struct sockaddr *mask = NULL;
     size_t off = sizeof(*rtm);
 
@@ -390,6 +398,8 @@ static int extract_route(const uint8_t *msg,
             return -1;
         if (flag == RTA_DST)
             dst = sa;
+        else if (flag == RTA_GATEWAY)
+            gateway = sa;
         else if (flag == RTA_NETMASK)
             mask = sa;
         off += span;
@@ -413,9 +423,15 @@ static int extract_route(const uint8_t *msg,
         return 1;
     }
 
-    if (dst->sa_len < addr_off + bytes)
-        return -1;
-    memcpy(out->address, (const uint8_t *)dst + addr_off, bytes);
+    /* Routing dumps compact sockaddr payloads by trimming trailing zero
+     * bytes. Network destinations therefore need zero-extension rather than
+     * a full sockaddr_in/sockaddr_in6 length requirement. */
+    if (dst->sa_len > addr_off) {
+        size_t available = dst->sa_len - addr_off;
+        if (available > bytes)
+            return -1;
+        memcpy(out->address,(const uint8_t *)dst+addr_off,available);
+    }
 
     if (rtm->rtm_flags & RTF_HOST) {
         out->prefix_length = (uint8_t)(bytes * 8u);
@@ -440,7 +456,28 @@ static int extract_route(const uint8_t *msg,
 
     out->any = 0;
     *flags = (uint32_t)rtm->rtm_flags;
-    return canonical(out) ? 0 : -1;
+    if(!canonical(out))
+        return -1;
+
+    /* An owned route must also point at the exact loopback gateway used by
+     * this backend; RTF_PROTO1 alone is not enough to claim ownership. */
+    if((*flags & NF_ROUTE_OWNER_FLAGS)==NF_ROUTE_OWNER_FLAGS){
+        int loopback=0;
+        if(out->family==NF_RULE_AF_IPV4&&gateway&&
+           gateway->sa_family==AF_INET&&
+           gateway->sa_len>=offsetof(struct sockaddr_in,sin_addr)+4u){
+            const struct sockaddr_in *g=(const struct sockaddr_in *)gateway;
+            loopback=g->sin_addr.s_addr==htonl(INADDR_LOOPBACK);
+        }else if(out->family==NF_RULE_AF_IPV6&&gateway&&
+                 gateway->sa_family==AF_INET6&&
+                 gateway->sa_len>=offsetof(struct sockaddr_in6,sin6_addr)+16u){
+            const struct sockaddr_in6 *g=(const struct sockaddr_in6 *)gateway;
+            loopback=IN6_IS_ADDR_LOOPBACK(&g->sin6_addr);
+        }
+        if(!loopback)
+            *flags&=~RTF_PROTO1;
+    }
+    return 0;
 }
 
 /* 0 absent, 1 exact nanoFirewall-owned reject, 2 exact foreign route. */
@@ -586,22 +623,46 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
         free(state);
         goto fail;
     }
+    size_t recovered=0;
     for (size_t i = 0; i < unique; ++i) {
-        if (state[i] != 0) {
+        if(state[i]==2u){
             nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=%u\n",
-                          i, (unsigned)state[i]);
+                          i,(unsigned)state[i]);
             free(state);
             goto fail;
         }
+        if(state[i]==1u){
+            if(send_route(c,&c->owned[i],RTM_DELETE)!=0){
+                nf_log_printf("[nanofirewall] selective-route orphan-cleanup=FAILED index=%zu\n",i);
+                c->active=1;c->compromised=1;
+                free(state);
+                return -1;
+            }
+            ++recovered;
+        }
     }
     free(state);
+    if(recovered){
+        uint8_t *verify=calloc(unique,1u);
+        if(!verify||scan_owned(c,verify)!=0){
+            free(verify);c->active=1;c->compromised=1;return -1;
+        }
+        for(size_t i=0;i<unique;++i)if(verify[i]!=0u){
+            nf_log_printf("[nanofirewall] selective-route orphan-cleanup=FAILED residual-index=%zu state=%u\n",
+                          i,(unsigned)verify[i]);
+            free(verify);c->active=1;c->compromised=1;return -1;
+        }
+        free(verify);
+        nf_log_printf("[nanofirewall] selective-route orphan-cleanup=COMPLETE removed=%zu\n",recovered);
+    }
 
     size_t intended = unique;
     c->owned_count = 0;
     for (size_t i = 0; i < intended; ++i) {
         if (send_route(c, &c->owned[i], RTM_ADD) != 0) {
-            nf_log_printf("[nanofirewall] selective-route add=FAILED index=%zu installed=%zu\n",
-                          i, c->owned_count);
+            nf_log_printf("[nanofirewall] selective-route add=FAILED index=%zu installed=%zu family=%u prefix=%u\n",
+                          i,c->owned_count,(unsigned)c->owned[i].family,
+                          (unsigned)c->owned[i].prefix_length);
             goto rollback;
         }
         c->owned_count = i + 1u;

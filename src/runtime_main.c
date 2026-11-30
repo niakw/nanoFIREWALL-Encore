@@ -133,7 +133,8 @@ static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index
     if(nf_ipfw_backend_ps5_rule_counter(backend,rule,&after,&after_bytes)!=0||
        nf_ipfw_backend_ps5_rule_counter(backend,backend->table.lookup_number,&table_after,&table_after_bytes)!=0||
        nf_ipfw_backend_ps5_rule_counter(backend,NF_IPFW_RULE_MAX,&allow_after,&allow_after_bytes)!=0)return -1;
-    const char *path=after>before?"SHADOW_DENY":
+    const char *path=sent<0?"SEND_REJECTED":
+                     after>before?"SHADOW_DENY":
                      table_after>table_before?"TABLE_DENY":
                      allow_after>allow_before?"DEFAULT_ALLOW":
                      "NO_OWNED_RULE";
@@ -142,9 +143,11 @@ static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index
                   (unsigned long long)before,(unsigned long long)after,
                   (unsigned long long)table_before,(unsigned long long)table_after,
                   (unsigned long long)allow_before,(unsigned long long)allow_after,path,
+                  sent<0?"SEND_REJECTED_BEFORE_IPFW":
                   (after>before||table_after>table_before)?"DENY_EFFECT_OBSERVED":
                   allow_after>allow_before?"ADDRESS_DENY_MISSED":
                   "PACKET_BYPASSED_OWNED_CHAIN");
+    if(sent<0)return 3;
     if(after>before||table_after>table_before)return 0;
     return allow_after>allow_before?2:1;
 }
@@ -158,11 +161,13 @@ static int qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
         else if(f==NF_RULE_AF_IPV6&&!tried6){tried6=1;ok6=qualification_selfprobe_one(backend,i);}
     }
     nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE_SUMMARY ipv4=%s ipv6=%s interpretation=%s\n",
-                  !tried4?"NO_TARGET":ok4==0?"BLOCKED_BY_OWNED_DENY":ok4==2?"FELL_THROUGH_TO_ALLOW":ok4>0?"BYPASSED_OWNED_CHAIN":"ERROR",
-                  !tried6?"NO_TARGET":ok6==0?"BLOCKED_BY_OWNED_DENY":ok6==2?"FELL_THROUGH_TO_ALLOW":ok6>0?"BYPASSED_OWNED_CHAIN":"ERROR",
+                  !tried4?"NO_TARGET":ok4==3?"SEND_REJECTED":ok4==0?"BLOCKED_BY_OWNED_DENY":ok4==2?"FELL_THROUGH_TO_ALLOW":ok4>0?"BYPASSED_OWNED_CHAIN":"ERROR",
+                  !tried6?"NO_TARGET":ok6==3?"SEND_REJECTED":ok6==0?"BLOCKED_BY_OWNED_DENY":ok6==2?"FELL_THROUGH_TO_ALLOW":ok6>0?"BYPASSED_OWNED_CHAIN":"ERROR",
+                  ((tried4?ok4==3:1)&&(tried6?ok6==3:1)&&(tried4||tried6))?"OUTBOUND_SEND_REJECT_OBSERVED":
                   (ok4==0||ok6==0)?"IPFW_DENY_EFFECT_OBSERVED":
                   (ok4==2||ok6==2)?"IPFW_CHAIN_SEEN_BUT_ADDRESS_DENY_MISSED":
                   "IPFW_OWNED_CHAIN_NOT_OBSERVED");
+    if((tried4?ok4==3:1)&&(tried6?ok6==3:1)&&(tried4||tried6))return 3;
     if(ok4==0||ok6==0)return 0;
     if(ok4==2||ok6==2)return 2;
     return (tried4||tried6)?1:-1;
@@ -850,8 +855,18 @@ static int run_packet_runtime(
                                 &selective_routes,
                                 backend.table.entries,
                                 backend.table.count)==0){
-                            selective_route_active=1;
-                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE reason=IPFW_OUTBOUND_EFFECT_NOT_OBSERVED");
+                            int route_probe=qualification_selfprobe(&backend);
+                            if(route_probe==3){
+                                selective_route_active=1;
+                                nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE packet-effect=SEND_REJECTED_IPV4_IPV6");
+                            }else{
+                                nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=PACKET_EFFECT_PROBE result=%d; rolling back\n",route_probe);
+                                if(nf_selective_route_ps5_restore(&selective_routes)!=0){
+                                    selective_routes.compromised=1;
+                                    result=NF_PACKET_RUNTIME_COMPROMISED;
+                                    g_running=0;
+                                }
+                            }
                         }else{
                             nf_log_puts("[nanofirewall] selective-route-fallback=FAILED; selective blocking remains unqualified");
                             if(selective_routes.active||selective_routes.compromised){

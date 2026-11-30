@@ -10,6 +10,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("socket(PF_ROUTE, SOCK_RAW, 0)",c)
         self.assertIn("RTF_REJECT | RTF_STATIC | RTF_PROTO1 | RTF_GATEWAY",c)
         self.assertIn("RTA_DST | RTA_GATEWAY",c)
+        self.assertIn("3u * (sizeof(struct sockaddr_in6) + sizeof(long))",c)
+        self.assertIn("orphan-cleanup=COMPLETE",c)
+        self.assertIn("trimming trailing zero",c)
         self.assertIn("INADDR_LOOPBACK",c)
         self.assertIn("in6addr_loopback",c)
         self.assertIn("public_route_target",c)
@@ -30,6 +33,8 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         if "selective-route-fallback=ACTIVE" in r:
             self.assertIn("probe_result>0&&backend.table.count",r)
             self.assertIn("IPFW_OUTBOUND_EFFECT_NOT_OBSERVED",r)
+            self.assertIn("packet-effect=SEND_REJECTED_IPV4_IPV6",r)
+            self.assertIn("route_probe==3",r)
             self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
 
 if __name__=="__main__":
