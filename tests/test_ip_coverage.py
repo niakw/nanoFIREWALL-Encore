@@ -25,8 +25,8 @@ class CoverageTests(unittest.TestCase):
         self.assertIn("security.jail.jailed", source)
         self.assertIn("qualification_selfprobe(&backend,NULL)", source)
         self.assertIn("Debug-only IPFW evidence never controls PF_ROUTE authority.", source)
-        self.assertIn('"BEFORE_REJECT_ROUTES"', source)
-        self.assertIn('"AFTER_REJECT_ROUTES"', source)
+        self.assertIn('"BEFORE_NATIVE_REJECT_ROUTES"', source)
+        self.assertIn('"AFTER_NATIVE_REJECT_ROUTES"', source)
         ipfw_probe=source.split("static int qualification_selfprobe_one",1)[1].split("typedef struct {",1)[0]
         route_probe=source.split("static int selective_send_one",1)[1].split("static int selective_send_probe_targets",1)[0]
         self.assertEqual(ipfw_probe.count("sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT"),2)

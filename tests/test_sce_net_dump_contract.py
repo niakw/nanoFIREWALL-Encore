@@ -32,7 +32,7 @@ class SceNetDumpContract(unittest.TestCase):
         start=r.index("sce_dump_active=nf_sce_net_dump_start()==0")
         loop=r.index("while (g_running)")
         stop=r.index("nf_sce_net_dump_stop();")
-        route_restore=r.index("nf_selective_route_ps5_restore(&selective_routes)", stop)
+        route_restore=r.index("nf_native_selective_route_ps5_restore(&native_selective)", stop)
         self.assertLess(start,loop)
         self.assertLess(loop,stop)
         self.assertLess(stop,route_restore)
