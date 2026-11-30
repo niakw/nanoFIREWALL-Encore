@@ -1,11 +1,11 @@
 {
   "custom_headroom": 512,
   "dropped_by_priority": {
-    "critical": 2891,
-    "exact": 2189,
-    "general": 125,
+    "critical": 3693,
+    "exact": 2006,
+    "general": 109,
     "provider": 0,
-    "publisher": 1158
+    "publisher": 986
   },
   "dropped_dns_domain_sample": [
     "11bitstudios.com",
@@ -109,13 +109,13 @@
     "blackdesertonline.com",
     "blackforestgames.com"
   ],
-  "dropped_dns_domains": 1038,
+  "dropped_dns_domains": 1046,
   "evidence_retained_off_console": true,
   "hard_ceiling": 8192,
   "official_target": 7680,
   "projected": true,
   "projected_effective_cidrs": 7680,
-  "raw_effective_cidrs": 14043,
+  "raw_effective_cidrs": 14474,
   "retained_by_priority": {
     "critical": 7448,
     "exact": 0,
@@ -123,7 +123,7 @@
     "provider": 232,
     "publisher": 0
   },
-  "rows_after": 19136,
-  "rows_before": 26363,
+  "rows_after": 18357,
+  "rows_before": 25989,
   "schema": 1
 }
