@@ -304,3 +304,53 @@ Finally, selective PF_ROUTE activation is no longer considered effective from
 readback alone. The same bounded IPv4 and IPv6 qualification sends used before
 fallback are repeated after route installation; both must be rejected before
 the fallback is marked ACTIVE.
+
+
+## Pre-test software audit — 2026-11-30
+
+This section supersedes earlier selective-mode implementation notes where they
+describe PF_ROUTE as debug-only or conditional on an IPFW self-probe.
+
+For firmware 13.60 while the versioned IPFW qualification profile remains
+unqualified, `allow_internet_except` now has a mandatory, debug-independent
+selective authority:
+
+1. The verified canonical deny table is retained as the policy source.
+2. PF_ROUTE is opened only after single-FIB scope is proven.
+3. Current-policy nanoFirewall reject-route orphans are detected and removed
+   before packet-effect baseline measurement; ambiguous/stale ownership is
+   fail-closed and marked compromised.
+4. IPv4 and IPv6 probe destinations are derived deterministically from the
+   actual installed deny CIDR table, not from DNS qualification targets.
+5. Before reject routes are installed, every address family represented in the
+   table must produce a successful nonblocking UDP send.
+6. The full canonical table is installed as owned
+   `RTF_REJECT|RTF_STATIC|RTF_PROTO1|RTF_GATEWAY` routes without modifying
+   the default route.
+7. Exact readback must prove every owned route. Foreign exact collisions,
+   ambiguous duplicates, undecodable foreign IP routes, and more-specific
+   foreign routes capable of winning longest-prefix match all prevent a
+   selective ACTIVE state.
+8. The same per-family probes are repeated after installation. Each required
+   family must transition from send-success to `EHOSTUNREACH`; readback alone
+   cannot mark packet effect ACTIVE.
+9. Reconciliation detects removed owned routes and restores them, but refuses
+   foreign/ambiguous/more-specific bypass state.
+10. Clean shutdown restores owned selective routes before IPFW teardown.
+    Stalled update-worker shutdown independently attempts the same network-state
+    restoration because the worker owns no firewall state.
+11. A clean selective admission failure rolls back the already-committed IPFW
+    generation instead of leaving a dirty baseline. Compromised ownership is
+    intentionally retained and requires reboot/network reset rather than an
+    unsafe automatic cleanup.
+12. `block_internet_except` and `rules` are refused before network mutation
+    while IPFW packet effects remain unqualified. `no_internet` keeps its
+    separate dual-containment route path.
+
+Software/CI status is not hardware qualification. The remaining console gate
+is one later run proving: the complete current IPv4+IPv6 reject table installs,
+both per-family sends transition to `EHOSTUNREACH`, a denied destination is
+unreachable while unrelated Internet remains usable, and clean shutdown removes
+all owned reject routes and restores the original IPFW state. Until that evidence
+exists, no production qualification bit, autoload approval, or release claim is
+authorized.
