@@ -450,3 +450,10 @@ The original old-generation list was not persisted as an ownership
 manifest, so no fully authenticated provenance is available for that
 generation. The whitelist is deliberately restrictive and may refuse
 some old shapes; that is preferable to deleting system routes.
+
+### Historical cleanup diagnostics correction
+
+The recovered historical route count is propagated to the caller. A later
+read-only scan failure does not falsely claim that absolutely no routing
+table entries were changed: it reports how many previously owned reject
+routes were removed and that no **current-policy** route was mutated yet.

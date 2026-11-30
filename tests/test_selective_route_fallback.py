@@ -52,7 +52,7 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertNotIn("c->compromised=1;",scan)
         self.assertIn("STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY",scan)
         self.assertIn("UNDECODABLE_OWNED_ROUTE",scan)
-        self.assertIn("routes-mutated=0 previous-kernel-routes=UNTOUCHED",code)
+        self.assertIn("current-policy-routes-mutated=0 historical-rejects-removed=%zu",code)
         recover=code.split("int nf_selective_route_ps5_recover_current_orphans(",1)[1].split("int nf_selective_route_ps5_enforce(",1)[0]
         self.assertLess(recover.index("if(scan_owned(c,state)!=0)"),
                         recover.index("if(send_route(c,&c->owned[i],RTM_DELETE)!=0)"))
@@ -74,6 +74,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("memcmp(plan,check,count*sizeof(*plan))",code)
         self.assertIn("historical-preclean=COMPLETE",code)
         self.assertIn("stage=HISTORICAL_OWNED_CLEANUP",code)
+        self.assertIn("size_t historical_removed=0",code)
+        self.assertIn("historical-rejects-removed=%zu",code)
+        self.assertIn("if(removed_out)*removed_out=removed",code)
         recovery=code.split("int nf_selective_route_ps5_recover_current_orphans(",1)[1].split("int nf_selective_route_ps5_enforce(",1)[0]
         self.assertLess(recovery.index("cleanup_historical_stale(c)"),
                         recovery.index("scan_owned(c,state)"))

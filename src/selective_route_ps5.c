@@ -682,7 +682,7 @@ static int plan_historical_stale(nf_selective_route_ps5 *c,
             uint32_t validated_flags=0;
             int parsed=extract_route(buf+off,rtm->rtm_msglen,&cidr,&validated_flags);
             if(parsed<0){
-                nf_log_printf("[nanofirewall] historical-preclean=REFUSED reason=UNDECODABLE_ROUTE family=%d offset=%zu potential-owner=%u\\n",
+                nf_log_printf("[nanofirewall] historical-preclean=REFUSED reason=UNDECODABLE_ROUTE family=%d offset=%zu potential-owner=%u\n",
                               families[family_index],off,(unsigned)potentially_owned);
                 free(buf);return -1;
             }
@@ -698,7 +698,7 @@ static int plan_historical_stale(nf_selective_route_ps5 *c,
                          NF_ROUTE_OWNER_FLAGS,RTF_UP,RTF_HOST,
                          (unsigned)rtm->rtm_index,lo0,
                          (unsigned)cidr.prefix_length,family_bits,public_cidr)){
-                    nf_log_printf("[nanofirewall] historical-preclean=REFUSED reason=UNVERIFIED_OWNER_IDENTITY family=%d prefix=%u ifindex=%u loopback=%u flags=0x%x\\n",
+                    nf_log_printf("[nanofirewall] historical-preclean=REFUSED reason=UNVERIFIED_OWNER_IDENTITY family=%d prefix=%u ifindex=%u loopback=%u flags=0x%x\n",
                                   families[family_index],(unsigned)cidr.prefix_length,
                                   (unsigned)rtm->rtm_index,lo0,(unsigned)validated_flags);
                     free(buf);return -1;
@@ -725,7 +725,8 @@ static int plan_historical_stale(nf_selective_route_ps5 *c,
     return 0;
 }
 
-static int cleanup_historical_stale(nf_selective_route_ps5 *c){
+static int cleanup_historical_stale(nf_selective_route_ps5 *c,size_t *removed_out){
+    if(removed_out)*removed_out=0;
     nf_cidr *plan=calloc(NF_CIDR_TABLE_MAX_ENTRIES,sizeof(*plan));
     nf_cidr *check=calloc(NF_CIDR_TABLE_MAX_ENTRIES,sizeof(*check));
     if(!plan||!check){
@@ -747,26 +748,27 @@ static int cleanup_historical_stale(nf_selective_route_ps5 *c){
         nf_log_puts("[nanofirewall] historical-preclean=REFUSED reason=BASELINE_CHANGED mutations=0");
         free(plan);free(check);return -1;
     }
-    nf_log_printf("[nanofirewall] historical-preclean=BEGIN stale-prefixes=%zu lo0-owner-signature=VERIFIED mutations=PENDING\\n",count);
+    nf_log_printf("[nanofirewall] historical-preclean=BEGIN stale-prefixes=%zu lo0-owner-signature=VERIFIED mutations=PENDING\n",count);
     size_t removed=0;
     for(size_t i=0;i<count;++i){
         if(send_route(c,&plan[i],RTM_DELETE)!=0){
-            nf_log_printf("[nanofirewall] historical-preclean=FAILED removed=%zu of=%zu recovery=REBOOT_OR_NETWORK_RESET\\n",removed,count);
+            nf_log_printf("[nanofirewall] historical-preclean=FAILED removed=%zu of=%zu recovery=REBOOT_OR_NETWORK_RESET\n",removed,count);
             c->compromised=1;
             free(plan);free(check);return -1;
         }
         ++removed;
         if((removed&255u)==0u)
-            nf_log_printf("[nanofirewall] historical-preclean progress=%zu/%zu\\n",removed,count);
+            nf_log_printf("[nanofirewall] historical-preclean progress=%zu/%zu\n",removed,count);
     }
     size_t residual=0;
     int recheck=plan_historical_stale(c,check,NF_CIDR_TABLE_MAX_ENTRIES,&residual);
     free(plan);free(check);
     if(recheck!=0||residual!=0){
-        nf_log_printf("[nanofirewall] historical-preclean=FAILED stage=FINAL_READBACK remaining=%zu state=COMPROMISED\\n",residual);
+        nf_log_printf("[nanofirewall] historical-preclean=FAILED stage=FINAL_READBACK remaining=%zu state=COMPROMISED\n",residual);
         c->compromised=1;return -1;
     }
-    nf_log_printf("[nanofirewall] historical-preclean=COMPLETE removed=%zu final-readback=CLEAN\\n",removed);
+    nf_log_printf("[nanofirewall] historical-preclean=COMPLETE removed=%zu final-readback=CLEAN\n",removed);
+    if(removed_out)*removed_out=removed;
     return 0;
 }
 
@@ -795,7 +797,8 @@ int nf_selective_route_ps5_recover_current_orphans(
     c->owned_count=unique;
     /* Clean former generations' strictly identified reject routes before
      * staging any new PF_ROUTE DENY routes. No global route-table flush. */
-    if(cleanup_historical_stale(c)!=0){
+    size_t historical_removed=0;
+    if(cleanup_historical_stale(c,&historical_removed)!=0){
         nf_log_puts("[nanofirewall] selective-route preflight=REFUSED stage=HISTORICAL_OWNED_CLEANUP");
         goto fail_preserve_compromise;
     }
@@ -803,9 +806,9 @@ int nf_selective_route_ps5_recover_current_orphans(
     if(!state)goto fail;
     if(scan_owned(c,state)!=0){
         free(state);
-        /* No PF_ROUTE mutation happened yet. Abort admission but keep any
-         * pre-existing routes intact, permitting own IPFW rollback. */
-        nf_log_puts("[nanofirewall] selective-route preflight-orphan-scan=REFUSED routes-mutated=0 previous-kernel-routes=UNTOUCHED");
+        /* The current-policy scan did not mutate routes; a prior successful
+         * historical cleanup may have removed stale legacy reject routes. */
+        nf_log_printf("[nanofirewall] selective-route preflight-orphan-scan=REFUSED current-policy-routes-mutated=0 historical-rejects-removed=%zu\n",historical_removed);
         goto fail_preserve_compromise;
     }
     size_t removed=0;
