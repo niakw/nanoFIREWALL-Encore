@@ -88,6 +88,20 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertLess(open_fn.index("read_enable(i,&v)"),
                         open_fn.index("residual_recover_if_owned(backend,&initial.dump)"))
 
+    def test_enabled_hook_recovery_requires_table_backed_owned_residual(self):
+        s=self.source
+        self.assertIn("residual-hooks=RECOVERED l3=DISABLED ownership=TABLE_BACKED_CHAIN",s)
+        self.assertIn("enabled-l3-without-table-backed-owned-chain",s)
+        self.assertIn("baseline=already-enabled-without-owned-chain",s)
+        self.assertIn("baseline=hook-verify-failed",s)
+        recover=s.split("static int residual_recover_if_owned",1)[1].split("nf_ipfw_backend_result nf_ipfw_backend_ps5_open",1)[0]
+        self.assertIn("!has_rules||!uses_table||!table_exists",recover)
+        self.assertIn("write_enable(i,0)",recover)
+        open_fn=s.split("nf_ipfw_backend_result nf_ipfw_backend_ps5_open(",1)[1]
+        self.assertLess(open_fn.index("get_dump(backend,&initial,0)"),
+                        open_fn.index("residual_recover_if_owned(backend,&initial.dump)"))
+        self.assertNotIn("baseline=already-enabled; refusing stale cleanup",open_fn)
+
     def test_mutation_transport_is_confined_to_backend(self):
         for path in (
             ROOT/"src"/"ipfw_encode_ps5.c",
