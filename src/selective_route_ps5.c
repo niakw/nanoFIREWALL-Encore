@@ -449,6 +449,7 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
         return -1;
     memset(state, 0, c->owned_count);
 
+    size_t skipped_foreign = 0;
     const int families[] = {AF_INET, AF_INET6};
     for (size_t f = 0; f < 2; ++f) {
         uint8_t *buf = NULL;
@@ -487,13 +488,31 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
                         state[index] = found;
                 }
             } else if (parsed < 0) {
-                free(buf);
-                return -1;
+                /*
+                 * PF_ROUTE dumps contain kernel-owned route shapes outside
+                 * the subset needed by this backend. They must not prevent
+                 * selective containment merely because their sockaddr/mask
+                 * encoding is irrelevant to our exact CIDRs.
+                 *
+                 * A malformed entry carrying our ownership marker is
+                 * different: never ignore state that could be ours.
+                 */
+                uint32_t flags = (uint32_t)rtm->rtm_flags;
+                if ((flags & NF_ROUTE_OWNER_FLAGS) == NF_ROUTE_OWNER_FLAGS) {
+                    nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_OWNED_ROUTE flags=0x%x\n",
+                                  families[f], off, (unsigned)flags);
+                    free(buf);
+                    return -1;
+                }
+                ++skipped_foreign;
             }
             off += rtm->rtm_msglen;
         }
         free(buf);
     }
+    if (skipped_foreign)
+        nf_log_printf("[nanofirewall] selective-route scan=OK skipped-foreign-unparsed=%zu ownership-impact=NONE\n",
+                      skipped_foreign);
     return 0;
 }
 
@@ -563,6 +582,7 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
     if (!state)
         goto fail;
     if (scan_owned(c, state) != 0) {
+        nf_log_puts("[nanofirewall] selective-route enforce=FAILED stage=PREEXISTING_ROUTE_SCAN");
         free(state);
         goto fail;
     }
