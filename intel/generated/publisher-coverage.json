@@ -18,7 +18,7 @@
     "exact_selectors_with_ip": 3,
     "label": "Bandai Namco",
     "observed_domains": 29,
-    "observed_host_cidrs": 104,
+    "observed_host_cidrs": 140,
     "provider_cidrs": 2,
     "wildcard_selector_coverage_pct": 66.67,
     "wildcard_selectors_with_evidence": 2
@@ -42,7 +42,7 @@
     "exact_selectors_with_ip": 2,
     "label": "Blizzard / Battle.net",
     "observed_domains": 125,
-    "observed_host_cidrs": 1079,
+    "observed_host_cidrs": 1238,
     "provider_cidrs": 176,
     "wildcard_selector_coverage_pct": 100.0,
     "wildcard_selectors_with_evidence": 2
@@ -60,7 +60,7 @@
     "exact_selectors_with_ip": 3,
     "label": "Capcom",
     "observed_domains": 82,
-    "observed_host_cidrs": 799,
+    "observed_host_cidrs": 1234,
     "provider_cidrs": 0,
     "wildcard_selector_coverage_pct": 33.33,
     "wildcard_selectors_with_evidence": 1
@@ -123,7 +123,7 @@
     "exact_selectors_with_ip": 3,
     "label": "Epic Games",
     "observed_domains": 15,
-    "observed_host_cidrs": 127,
+    "observed_host_cidrs": 184,
     "provider_cidrs": 3,
     "wildcard_selector_coverage_pct": 100.0,
     "wildcard_selectors_with_evidence": 3
@@ -141,7 +141,7 @@
     "exact_selectors_with_ip": 1,
     "label": "Konami",
     "observed_domains": 42,
-    "observed_host_cidrs": 165,
+    "observed_host_cidrs": 204,
     "provider_cidrs": 0,
     "wildcard_selector_coverage_pct": 33.33,
     "wildcard_selectors_with_evidence": 1
@@ -165,7 +165,7 @@
     "exact_selectors_with_ip": 0,
     "label": "Nintendo",
     "observed_domains": 265,
-    "observed_host_cidrs": 753,
+    "observed_host_cidrs": 953,
     "provider_cidrs": 14,
     "wildcard_selector_coverage_pct": 100.0,
     "wildcard_selectors_with_evidence": 2
@@ -189,7 +189,7 @@
     "exact_selectors_with_ip": 2,
     "label": "Riot Games",
     "observed_domains": 3,
-    "observed_host_cidrs": 44,
+    "observed_host_cidrs": 49,
     "provider_cidrs": 37,
     "wildcard_selector_coverage_pct": 100.0,
     "wildcard_selectors_with_evidence": 3
@@ -243,15 +243,15 @@
     "configured_exact_selectors": 2,
     "configured_selectors": 5,
     "configured_wildcard_selectors": 3,
-    "discovered_candidates": 1270,
-    "discovered_with_ip": 0,
-    "discovery_coverage_pct": 0.0,
+    "discovered_candidates": 1271,
+    "discovered_with_ip": 1,
+    "discovery_coverage_pct": 0.08,
     "discovery_never_attempted": 0,
     "discovery_pending": 1270,
     "exact_selectors_with_ip": 2,
     "label": "Sony / PlayStation",
-    "observed_domains": 1090,
-    "observed_host_cidrs": 10159,
+    "observed_domains": 1091,
+    "observed_host_cidrs": 11458,
     "provider_cidrs": 189,
     "wildcard_selector_coverage_pct": 66.67,
     "wildcard_selectors_with_evidence": 2
@@ -319,7 +319,7 @@
     "exact_selectors_with_ip": 3,
     "label": "Take-Two / Rockstar",
     "observed_domains": 3,
-    "observed_host_cidrs": 11,
+    "observed_host_cidrs": 13,
     "provider_cidrs": 32,
     "wildcard_selector_coverage_pct": 100.0,
     "wildcard_selectors_with_evidence": 4
@@ -337,7 +337,7 @@
     "exact_selectors_with_ip": 3,
     "label": "Ubisoft",
     "observed_domains": 3,
-    "observed_host_cidrs": 8,
+    "observed_host_cidrs": 16,
     "provider_cidrs": 0,
     "wildcard_selector_coverage_pct": 0.0,
     "wildcard_selectors_with_evidence": 0
@@ -361,7 +361,7 @@
     "exact_selectors_with_ip": 3,
     "label": "Valve / Steam",
     "observed_domains": 6,
-    "observed_host_cidrs": 210,
+    "observed_host_cidrs": 225,
     "provider_cidrs": 78,
     "wildcard_selector_coverage_pct": 100.0,
     "wildcard_selectors_with_evidence": 3
@@ -379,7 +379,7 @@
     "exact_selectors_with_ip": 2,
     "label": "Xbox / Microsoft Gaming",
     "observed_domains": 3,
-    "observed_host_cidrs": 48,
+    "observed_host_cidrs": 54,
     "provider_cidrs": 0,
     "wildcard_selector_coverage_pct": 0.0,
     "wildcard_selectors_with_evidence": 0

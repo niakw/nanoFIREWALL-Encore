@@ -9,14 +9,14 @@
           "holder": "AMAZON-02 - Amazon.com, Inc.",
           "max_groups_per_sample_ip": 1,
           "prefixes": [
-            "13.249.136.0/21"
+            "13.35.78.0/23"
           ],
           "review_status": "holder-review-required",
           "samples": [
-            "13.249.141.2",
-            "13.249.141.28",
-            "13.249.141.78",
-            "13.249.141.120"
+            "13.35.78.17",
+            "13.35.78.66",
+            "13.35.78.87",
+            "13.35.78.105"
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []
@@ -27,23 +27,6 @@
     },
     "konami": {
       "candidates": [
-        {
-          "asn": 16509,
-          "hits": 3,
-          "holder": "AMAZON-02 - Amazon.com, Inc.",
-          "max_groups_per_sample_ip": 1,
-          "prefixes": [
-            "3.168.48.0/21"
-          ],
-          "review_status": "holder-review-required",
-          "samples": [
-            "3.168.51.30",
-            "3.168.51.81",
-            "3.168.51.108"
-          ],
-          "shared_observation_risk": false,
-          "shared_sample_ips": []
-        },
         {
           "asn": 19551,
           "hits": 1,
@@ -58,6 +41,25 @@
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []
+        },
+        {
+          "asn": 16509,
+          "hits": 3,
+          "holder": "AMAZON-02 - Amazon.com, Inc.",
+          "max_groups_per_sample_ip": 2,
+          "prefixes": [
+            "3.167.32.0/21"
+          ],
+          "review_status": "shared-origin-review",
+          "samples": [
+            "3.167.37.35",
+            "3.167.37.63",
+            "3.167.37.70"
+          ],
+          "shared_observation_risk": true,
+          "shared_sample_ips": [
+            "3.167.37.63"
+          ]
         }
       ],
       "label": "Konami",

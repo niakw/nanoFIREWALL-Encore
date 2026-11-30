@@ -1,11 +1,11 @@
 {
   "custom_headroom": 512,
   "dropped_by_priority": {
-    "critical": 3693,
-    "exact": 2006,
-    "general": 109,
+    "critical": 5199,
+    "exact": 2228,
+    "general": 130,
     "provider": 0,
-    "publisher": 986
+    "publisher": 1362
   },
   "dropped_dns_domain_sample": [
     "11bitstudios.com",
@@ -23,7 +23,6 @@
     "admin.new-dev.captown.capcom.com",
     "admin.new-stg.captown.capcom.com",
     "admin.qa.captown.capcom.com",
-    "admin.qa.dmclegacy.captown.capcom.com",
     "admin.stg.dmclegacy.captown.capcom.com",
     "admin.stg2.dmclegacy.captown.capcom.com",
     "aerosoft.com",
@@ -107,15 +106,16 @@
     "bioware.com",
     "bistudio.com",
     "blackdesertonline.com",
-    "blackforestgames.com"
+    "blackforestgames.com",
+    "blacknut.com"
   ],
-  "dropped_dns_domains": 1046,
+  "dropped_dns_domains": 1051,
   "evidence_retained_off_console": true,
   "hard_ceiling": 8192,
   "official_target": 7680,
   "projected": true,
   "projected_effective_cidrs": 7680,
-  "raw_effective_cidrs": 14474,
+  "raw_effective_cidrs": 16599,
   "retained_by_priority": {
     "critical": 7448,
     "exact": 0,
@@ -123,7 +123,7 @@
     "provider": 232,
     "publisher": 0
   },
-  "rows_after": 18357,
-  "rows_before": 25989,
+  "rows_after": 20245,
+  "rows_before": 30108,
   "schema": 1
 }

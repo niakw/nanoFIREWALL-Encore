@@ -4,7 +4,7 @@
     "githubusercontent.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 2495,
+  "deny_fresh": 2498,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -103,8 +103,7 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [
-    "mobile-service.blizzard.com",
-    "nintendotoday.com"
+    "mobile-service.blizzard.com"
   ],
-  "generated_at": "2026-11-30T01:47:00+00:00"
+  "generated_at": "2026-11-30T15:21:20+00:00"
 }

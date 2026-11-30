@@ -1,3 +1,3 @@
 # nanoFirewall domain-ip manifest v1
-allow-ip.db	3403	a9a5e0974bb0e00949708f470453183c4a3d49db872d4e8d7c0a5608559f03b5
-deny-ip.db	912455	c5ffeb3b7a8a3ea29a61cf782e68c5573eed421a27773b34ed0af9b8547de77b
+allow-ip.db	3417	b48fcba43bfe5c86089eec774b91abec76e8bd93aa7aa646a5d08c5b8efb5d3a
+deny-ip.db	988927	43cf231e01c8eb593ed952841adbf0ffa5d8477b59bf2af770d43acfa4003cd8
