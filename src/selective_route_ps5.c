@@ -686,7 +686,7 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
     }
 
     c->active = 1;
-    nf_log_printf("[nanofirewall] selective-route=ACTIVE reject-prefixes=%zu owner=RTF_PROTO1 default-route=UNCHANGED\n",
+    nf_log_printf("[nanofirewall] selective-route=INSTALLED_READBACK_OK reject-prefixes=%zu owner=RTF_PROTO1 default-route=UNCHANGED packet-effect=PENDING\n",
                   c->owned_count);
     return 0;
 

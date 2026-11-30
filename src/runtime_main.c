@@ -152,13 +152,24 @@ static int qualification_selfprobe_one(nf_ipfw_backend_ps5 *backend,size_t index
     return allow_after>allow_before?2:1;
 }
 
-static int qualification_selfprobe(nf_ipfw_backend_ps5 *backend) {
+typedef struct {
+    int tried4,tried6;
+    int result4,result6;
+} nf_qualification_probe;
+
+static int qualification_selfprobe(nf_ipfw_backend_ps5 *backend,
+                                   nf_qualification_probe *detail) {
+    if(detail)*detail=(nf_qualification_probe){0,0,-1,-1};
     if(!backend||!backend->qualification_shadows_installed)return -1;
     int tried4=0,tried6=0,ok4=-1,ok6=-1;
     for(size_t i=0;i<backend->qualification_shadow_count&&(!tried4||!tried6);++i){
         nf_rule_family f=backend->qualification_shadow_targets[i].family;
         if(f==NF_RULE_AF_IPV4&&!tried4){tried4=1;ok4=qualification_selfprobe_one(backend,i);}
         else if(f==NF_RULE_AF_IPV6&&!tried6){tried6=1;ok6=qualification_selfprobe_one(backend,i);}
+    }
+    if(detail){
+        detail->tried4=tried4;detail->tried6=tried6;
+        detail->result4=ok4;detail->result6=ok6;
     }
     nf_log_printf("[nanofirewall] QUALIFICATION_SELFPROBE_SUMMARY ipv4=%s ipv6=%s interpretation=%s\n",
                   !tried4?"NO_TARGET":ok4==3?"SEND_REJECTED":ok4==0?"BLOCKED_BY_OWNED_DENY":ok4==2?"FELL_THROUGH_TO_ALLOW":ok4>0?"BYPASSED_OWNED_CHAIN":"ERROR",
@@ -862,7 +873,8 @@ static int run_packet_runtime(
                 (void)diagnostic_target_coverage(&backend,NULL);
                 if(qualification_counter_sample(&backend,&qualification_counters)!=0)
                     nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
-                int probe_result=qualification_selfprobe(&backend);
+                nf_qualification_probe pre_probe={0};
+                int probe_result=qualification_selfprobe(&backend,&pre_probe);
                 /* If the outbound IPFW chain is not observed, switch the
                  * same verified deny CIDRs to owned PF_ROUTE RTF_REJECT
                  * entries. The default route remains untouched. */
@@ -873,12 +885,24 @@ static int run_packet_runtime(
                                 &selective_routes,
                                 backend.table.entries,
                                 backend.table.count)==0){
-                            int route_probe=qualification_selfprobe(&backend);
-                            if(route_probe==3){
+                            nf_qualification_probe post_probe={0};
+                            int route_probe=qualification_selfprobe(&backend,&post_probe);
+                            int table_has4=0,table_has6=0;
+                            for(size_t qi=0;qi<backend.table.count;++qi){
+                                if(backend.table.entries[qi].family==NF_RULE_AF_IPV4)table_has4=1;
+                                else if(backend.table.entries[qi].family==NF_RULE_AF_IPV6)table_has6=1;
+                            }
+                            int pre_ok4=!table_has4||(pre_probe.tried4&&pre_probe.result4!=3&&pre_probe.result4>=0);
+                            int pre_ok6=!table_has6||(pre_probe.tried6&&pre_probe.result6!=3&&pre_probe.result6>=0);
+                            int post_ok4=!table_has4||(post_probe.tried4&&post_probe.result4==3);
+                            int post_ok6=!table_has6||(post_probe.tried6&&post_probe.result6==3);
+                            if(route_probe==3&&pre_ok4&&pre_ok6&&post_ok4&&post_ok6){
                                 selective_route_active=1;
-                                nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE packet-effect=SEND_REJECTED_IPV4_IPV6");
+                                nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROVEN ipv6=PROVEN");
                             }else{
-                                nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=PACKET_EFFECT_PROBE result=%d; rolling back\n",route_probe);
+                                nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=PACKET_EFFECT_PROBE result=%d pre4=%d pre6=%d post4=%d post6=%d table4=%d table6=%d; rolling back\n",
+                                              route_probe,pre_probe.result4,pre_probe.result6,
+                                              post_probe.result4,post_probe.result6,table_has4,table_has6);
                                 if(nf_selective_route_ps5_restore(&selective_routes)!=0){
                                     selective_routes.compromised=1;
                                     result=NF_PACKET_RUNTIME_COMPROMISED;

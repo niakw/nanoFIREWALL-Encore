@@ -17,6 +17,8 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("in6addr_loopback",c)
         self.assertIn("public_route_target",c)
         self.assertIn("EXACT_ROUTE_NOT_OWNED",c)
+        self.assertIn("selective-route=INSTALLED_READBACK_OK",c)
+        self.assertIn("packet-effect=PENDING",c)
         self.assertIn("selective-route restore=COMPLETE",c)
         self.assertIn("nf_selective_route_ps5_reconcile",h)
         self.assertIn("FOREIGN_OR_DUPLICATE_EXACT_ROUTE",c)
@@ -32,7 +34,11 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         # Runtime integration is added atomically with the Makefile update.
         if "selective-route-fallback=ACTIVE" in r:
             self.assertIn("probe_result>0&&backend.table.count",r)
-            self.assertIn("packet-effect=SEND_REJECTED_IPV4_IPV6",r)
+            self.assertIn("packet-effect=TRANSITION_SEND_OK_TO_REJECTED",r)
+            self.assertIn("pre_probe.result4!=3",r)
+            self.assertIn("post_probe.result4==3",r)
+            self.assertIn("pre_probe.result6!=3",r)
+            self.assertIn("post_probe.result6==3",r)
             self.assertIn("route_probe==3",r)
             self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
             self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)
