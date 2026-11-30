@@ -544,3 +544,26 @@ A real interface rewrite in that mode requires independently verified
 packet-hook coverage or a qualified native route ABI with reversible,
 interface-scoped enforcement. Nothing here proves that the Sony Settings
 browser uses the FreeBSD routing context observed by these probes.
+
+
+## 2026-11-30 — single-test Sony dump observer
+
+The direct BPF observer is not being re-enabled: the 13.60 console previously
+returned ENOENT for the /dev/bpf device path. The next selective denylist
+candidate instead attempts the typed libSceNet sceNetDumpCreate/Read/Destroy
+API after the IPFW/PF_ROUTE policy is fully admitted. This observer is
+read-only and is not enforcement authority.
+
+The observer stores no packet payload. It reports at most 128 unique remote
+HTTP/HTTPS/QUIC endpoints (TCP/UDP port 80 or 443), inferred direction, and
+whether the remote address is inside the already active deny table. Reads use
+the documented nonblocking 0x20 flag and are bounded to four reads per runtime
+poll. sceNetDumpDestroy and the matching sceNetTerm run before route/IPFW
+teardown. If sceNetDumpCreate is unavailable or refused, the firewall remains
+unchanged and logs the raw result.
+
+A Sony-dump MATCH for an outbound destination that remains reachable would be
+strong evidence that the selective route/IPFW enforcement context differs
+from the system networking path. A MISS would instead identify a concrete
+database/endpoint coverage gap. No result from this observer alone proves
+system-wide capture coverage.

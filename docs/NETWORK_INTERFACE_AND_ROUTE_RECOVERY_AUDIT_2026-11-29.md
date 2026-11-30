@@ -126,3 +126,18 @@ It did show 11/11 current DNS matches and correct reject-route probes.
 This means route-loopback ownership and native-console packet-path
 coverage remain separate questions. These changes are preventative
 topology correctness, **not** a claimed hardware fix for the Sony page.
+
+
+## Sony native dump observation — 2026-11-30
+
+To avoid repeated blind console tests, the denylist runtime now contains one
+bounded read-only libSceNet dump observer. It is intentionally separate from
+the historical direct-BPF implementation: direct /dev/bpf access was already
+observed unavailable on firmware 13.60.
+
+The observer starts only after selective policy admission, never mutates an
+interface or route, and logs only unique remote port-80/443 endpoints plus
+active deny-table membership. It is stopped before any selective-route or
+IPFW cleanup. The purpose is to distinguish, in one console session, a
+destination coverage miss from a networking-context bypass. The dump API's
+system-wide coverage on PS5 13.60 is not assumed.

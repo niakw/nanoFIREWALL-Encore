@@ -25,6 +25,7 @@
 #include <time.h>
 #include "runtime_log.h"
 #include "kernel_trace_ps5.h"
+#include "sce_net_dump_ps5.h"
 #include "custom_startup_resolver_ps5.h"
 #include "custom_ip_cache.h"
 #include "local_dns_ps5.h"
@@ -1146,6 +1147,16 @@ static int run_packet_runtime(
         g_running=0;
     }
 
+    /*
+     * One read-only Sony networking observer for the selective denylist.
+     * Direct /dev/bpf is known unavailable on the tested console; libSceNet
+     * may still expose its own dump service. Failure never changes policy.
+     */
+    int sce_dump_active=0;
+    if(g_running&&result==NF_PACKET_RUNTIME_OK&&
+       policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT)
+        sce_dump_active=nf_sce_net_dump_start()==0;
+
     /* Exactly one startup attempt, only after the local plan is active and verified. */
     if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded&&nf_db_mode_supported(policy->runtime.mode)) {
         if(nf_https_ready(&update.https)&&pthread_create(&update.thread,NULL,update_worker,&update)==0) {
@@ -1202,6 +1213,9 @@ static int run_packet_runtime(
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
+        if(sce_dump_active&&result==NF_PACKET_RUNTIME_OK)
+            nf_sce_net_dump_poll(&backend.table);
+
         if(policy->runtime.debug&&result==NF_PACKET_RUNTIME_OK&&backend.log_quota){
             unsigned evidence=nf_kernel_trace_poll(&backend.table,monotonic_ms());
             if(evidence)record_packet_evidence(evidence,&packet_evidence,"IPFW_O_LOG");
@@ -1249,6 +1263,11 @@ static int run_packet_runtime(
         }
     }
 
+    if(sce_dump_active){
+        nf_sce_net_dump_poll(&backend.table);
+        nf_sce_net_dump_stop();
+        sce_dump_active=0;
+    }
     if(backend.log_quota){
         unsigned evidence=nf_kernel_trace_poll(&backend.table,UINT64_MAX-2000u);
         if(evidence)record_packet_evidence(evidence,&packet_evidence,"IPFW_O_LOG");
