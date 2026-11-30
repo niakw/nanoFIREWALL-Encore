@@ -481,7 +481,7 @@ static int extract_route(const uint8_t *msg,
 }
 
 /* 0 absent, 1 exact nanoFirewall-owned reject, 2 exact foreign route. */
-static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
+static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
     if (!c || (!state && c->owned_count))
         return -1;
     memset(state, 0, c->owned_count);
@@ -531,8 +531,9 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
                      * without a persisted ownership manifest, automatic
                      * deletion of an out-of-policy PROTO1 route is unsafe.
                      */
-                    nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d reason=STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY prefix=%u\n",
+                    nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d reason=STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY prefix=%u recovery=REBOOT_OR_NETWORK_RESET\n",
                                   families[f],(unsigned)cidr.prefix_length);
+                    c->compromised=1;
                     free(buf);
                     return -1;
                 }
@@ -548,8 +549,9 @@ static int scan_owned(const nf_selective_route_ps5 *c, uint8_t *state) {
                  */
                 uint32_t flags = (uint32_t)rtm->rtm_flags;
                 if ((flags & NF_ROUTE_OWNER_FLAGS) == NF_ROUTE_OWNER_FLAGS) {
-                    nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_OWNED_ROUTE flags=0x%x\n",
+                    nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_OWNED_ROUTE flags=0x%x recovery=REBOOT_OR_NETWORK_RESET\n",
                                   families[f], off, (unsigned)flags);
+                    c->compromised=1;
                     free(buf);
                     return -1;
                 }

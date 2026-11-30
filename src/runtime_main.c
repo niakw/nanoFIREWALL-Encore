@@ -986,7 +986,7 @@ static int run_packet_runtime(
                     }
                 }
                 /* Seed counter identities immediately after verified activation. */
-            if(policy->runtime.debug){
+            if(result==NF_PACKET_RUNTIME_OK&&policy->runtime.debug){
             int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
             counters_available=initial_counter_rc==0;
             if(initial_counter_rc!=0) {

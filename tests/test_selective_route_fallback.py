@@ -25,6 +25,8 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("skipped-foreign-unparsed",c)
         self.assertIn("UNDECODABLE_OWNED_ROUTE",c)
         self.assertIn("STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY",c)
+        self.assertIn("recovery=REBOOT_OR_NETWORK_RESET",c)
+        self.assertIn("c->compromised=1",c)
         self.assertIn("PREEXISTING_ROUTE_SCAN",c)
         self.assertIn("reconcile=RESTORED",c)
         self.assertIn("nf_selective_route_ps5_restore",h)
@@ -47,6 +49,7 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
         self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)
         self.assertIn("CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES",r)
+        self.assertIn("if(result==NF_PACKET_RUNTIME_OK&&policy->runtime.debug)",r)
         self.assertLess(
             r.index("nf_selective_route_ps5_enforce("),
             r.index("/* Seed counter identities immediately after verified activation. */"))
