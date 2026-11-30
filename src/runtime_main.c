@@ -1247,6 +1247,35 @@ static int run_packet_runtime(
             else
                 route_cleanup_ok=0;
         }
+        /*
+         * A stalled update worker must not drop IPFW hooks before the
+         * no_internet native default routes are safely restored. The worker
+         * owns no firewall or route state; handle this independently.
+         */
+        if(route_guard_open){
+            if(route_guard.compromised){
+                route_cleanup_ok=0;
+                puts("[nanofirewall] shutdown: no_internet route guard compromised during worker stall; IPFW retained");
+            }else{
+                if(route_guard_active){
+                    if(nf_route_containment_ps5_restore(&route_guard)==0){
+                        route_guard_active=0;
+                        puts("[nanofirewall] shutdown: no_internet default routes restored despite worker stall");
+                    }else{
+                        route_cleanup_ok=0;
+                        puts("[nanofirewall] shutdown: no_internet default route restore FAILED during worker stall; IPFW retained");
+                    }
+                }
+                if(route_cleanup_ok){
+                    if(nf_route_containment_ps5_close(&route_guard)==0)
+                        route_guard_open=0;
+                    else{
+                        route_cleanup_ok=0;
+                        puts("[nanofirewall] shutdown: no_internet route guard close FAILED during worker stall; IPFW retained");
+                    }
+                }
+            }
+        }
         int firewall_cleanup_ok=0;
         if(route_cleanup_ok&&!runtime.tx_session.recovery_compromised){
             int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);

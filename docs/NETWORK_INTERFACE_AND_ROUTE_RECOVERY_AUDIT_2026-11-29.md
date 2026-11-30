@@ -77,3 +77,15 @@ The user-requested distribution is a labeled **manual beta prerelease only**. Pr
 ## Release boundary
 
 Only `main` is used. No additional branch, merge, **hardware-qualified production release** or autoload. The manual beta is explicitly identified as unqualified. The user does not plan to run console tests for `block_internet_except`; no release qualification is inferred for that mode.
+
+## Stalled update worker — no_internet shutdown fix (2026-11-30)
+
+Source audit found that the 500 ms worker-stall exit branch restored selective
+reject routes but could deactivate IPFW while `no_internet` still had its
+IPv4/IPv6 default routes removed. The exceptional shutdown path now restores
+and independently closes the `no_internet` route guard **before** IPFW
+deactivation. If route ownership/restoration is compromised or the native
+close refuses, IPFW is not intentionally disabled; recovery may require a
+network reset/reboot. A source-order regression test covers both route guards
+and the IPFW-last invariant on the stalled-worker exit. Host tests and SDK
+compilation are not evidence of physical-console forced-stall behavior.
