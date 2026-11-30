@@ -165,7 +165,7 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("interface-preflight=READY",r)
         self.assertIn("interface-preactivation=READY",r)
         self.assertIn("selective-interface-change=OBSERVED",r)
-        self.assertIn("action=NATIVE_ROUTE_REBIND",r)
+        self.assertIn("action=NATIVE_GLOBAL_ROUTE_REVERIFY",r)
         self.assertIn("interface-refresh=CHANGED",c)
         self.assertLess(r.index("interface-preactivation=READY"),r.index("nf_packet_runtime_start(&runtime"))
         self.assertLess(r.index("nf_ps5_network_inventory_startup("),r.index("interface-baseline=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED"))

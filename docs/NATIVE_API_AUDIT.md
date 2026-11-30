@@ -218,3 +218,17 @@ IPv6 has no recovered reject-flag argument. The candidate therefore uses the
 typed add-route6 API with ::1 as gateway and admits it only if independent
 readback shows the loopback-gateway route and the sample send transitions to a
 routing rejection, followed by clean deletion and restored sending.
+
+
+## Global selective IPv4 route candidate — 2026-11-30
+
+Hardware dc26c942 established that sceNetConfigAddRouteWithInterface plus a
+loopback gateway is non-blocking on firmware 13.60: the native call returned,
+but readback shape mismatched and the packet probe remained sendable. The
+backend now treats that strategy as disproven.
+
+The follow-up uses the typed sceNetConfigAddRoute(destination, gateway,
+netmask, hostRoute) export with gateway 127.0.0.1. The expected PF_ROUTE owner
+is lo0, not wlan0/eth0. hostRoute remains 1 only for /32 and 0 for network
+prefixes. The strategy is admitted only by a reversible one-address hardware
+transition; raw return codes never authorize mass installation.

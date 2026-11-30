@@ -9,7 +9,7 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         h=(ROOT/"src"/"native_selective_route_ps5.h").read_text()
         r=(ROOT/"src"/"runtime_main.c").read_text()
         mk=(ROOT/"Makefile").read_text()
-        for symbol in ("sceNetConfigAddRouteWithInterface","sceNetConfigDelRoute",
+        for symbol in ("sceNetConfigAddRoute","sceNetConfigAddRouteWithInterface","sceNetConfigDelRoute",
                        "sceNetConfigAddRoute6","sceNetConfigDelRoute6",
                        "sceNetConfigGetDefaultRoute","sceNetGetNameToIndex"):
             self.assertIn(symbol,c)
@@ -18,16 +18,20 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertIn("gateway4_loopback",c)
         self.assertIn("int host=c->prefix_length==32u?1:0",c)
         self.assertIn("ipv4-block-gateway=LOOPBACK",c)
+        self.assertIn("strategy=GLOBAL_LOOPBACK",c)
+        self.assertIn("ipv4-scope=GLOBAL",c)
+        self.assertIn('if_nametoindex("lo0")',c)
+        self.assertIn("return s->add4(&dst,&block_gateway,&mask,host)",c)
         self.assertIn("NATIVE_ROUTE_QUALIFY",c)
         self.assertIn("restored-send=%u",c)
-        self.assertIn("interface-rebind=COMPLETE",c)
+        self.assertIn("WAN_CONTEXT_CHANGED",c)
         self.assertIn("native-selective restore=COMPLETE",c)
         self.assertIn("src/native_selective_route_ps5.c",mk)
         self.assertIn("nf_native_selective_route_ps5_qualify(",h)
         self.assertIn("nf_native_selective_route_ps5_enforce(",h)
         self.assertIn("authority=libSceNet",r)
         self.assertIn("PF_ROUTE=READBACK_ONLY",r)
-        self.assertIn("action=NATIVE_ROUTE_REBIND",r)
+        self.assertIn("action=NATIVE_GLOBAL_ROUTE_REVERIFY",r)
 
     def test_native_return_codes_are_not_enforcement_authority(self):
         c=(ROOT/"src"/"native_selective_route_ps5.c").read_text()

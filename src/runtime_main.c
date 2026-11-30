@@ -1209,13 +1209,13 @@ static int run_packet_runtime(
              * the route table beyond the normal topology census ceiling. */
             if(selective_route_active){
                 /* The native backend re-reads the current default owner and
-                 * rebinds IPv4 rejects if Wi-Fi/Ethernet changes. */
+                 * re-verifies global IPv4 loopback denies if Wi-Fi/Ethernet changes. */
                 int interface_rc=nf_ps5_network_interfaces_poll(
                     &app->snapshot,&app->interface_signature);
                 if(interface_rc<0)
-                    nf_log_puts("[nanofirewall] WARNING interface-refresh=FAILED; native selective route coverage needs requalification");
+                    nf_log_puts("[nanofirewall] WARNING interface-refresh=FAILED; native global selective route coverage needs requalification");
                 if(interface_rc>0)
-                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=NATIVE_ROUTE_REBIND no-wan-route-deletion=1");
+                    nf_log_puts("[nanofirewall] selective-interface-change=OBSERVED action=NATIVE_GLOBAL_ROUTE_REVERIFY no-wan-route-deletion=1");
                 if(nf_native_selective_route_ps5_reconcile(&native_selective)!=0){
                     nf_log_puts("[nanofirewall] native-selective-route=LOST_OR_AMBIGUOUS; retaining recovery state");
                     result=NF_PACKET_RUNTIME_COMPROMISED;

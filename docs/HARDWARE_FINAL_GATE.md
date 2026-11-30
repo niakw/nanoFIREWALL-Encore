@@ -603,3 +603,20 @@ interface. IPv6
 uses the native IPv6 route API with loopback gateway and is independently
 qualified before use. Native return values are diagnostic only; route
 readback and packet transition are the authority.
+
+
+## 2026-11-30 — dc26c942 hardware result and global-loopback follow-up
+
+The dc26c942 console run rejected the interface-scoped IPv4 candidate before
+mass activation. sceNetConfigAddRouteWithInterface returned raw zero for add
+and delete, but independent readback showed a shape mismatch, the expected
+host bit was absent, and the UDP probe remained sendable. Cleanup was clean
+and startup rolled back with exit 15. Therefore interface-scoped loopback
+routing is not an enforcement mechanism on this firmware.
+
+The next candidate uses sceNetConfigAddRoute (without an interface argument)
+with 127.0.0.1 as gateway. It expects the kernel-selected owner to be lo0 and
+keeps the physical WAN context only as topology evidence. A single /32 must
+pass add/readback/send-reject/delete/absence/send-restored qualification
+before any mass table is installed. Physical wlan/eth changes do not cause
+the global deny routes to be rebuilt; they trigger re-verification instead.
