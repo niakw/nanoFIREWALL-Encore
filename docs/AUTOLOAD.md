@@ -10,9 +10,9 @@ Most importantly, **a failed payload launch does not stop the sequence**. The wo
 
 Source: [src/autoload.c](https://github.com/itsPLK/ps5-payload-manager/blob/3f881e8e569eba3054d1784a1962439b2eee92c/src/autoload.c).
 
-## Recommended boot path
+## Recommended boot path — after hardware qualification
 
-The archive does **not** modify Payload Manager or WebKit Autoloader configuration. The preferred user-managed chain on firmware 13.60 is:
+The archive does **not** modify Payload Manager or WebKit Autoloader configuration. During current hardware qualification, launch nanoFirewall manually. After [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md) authorizes autoload, the preferred user-managed chain on firmware 13.60 is:
 
 ```text
 PS5 WebKit Autoloader
