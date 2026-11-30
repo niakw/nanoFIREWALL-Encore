@@ -244,11 +244,9 @@ static int selective_probe_transition_ok(const nf_selective_send_probe *before,
                                          int need4,int need6) {
     if(!before||!after)return 0;
     int v4=!need4||(before->tried4&&after->tried4&&before->sent4==1&&
-                    after->sent4==0&&
-                    (after->errno4==EHOSTUNREACH||after->errno4==ENETUNREACH));
+                    after->sent4==0&&after->errno4==EHOSTUNREACH);
     int v6=!need6||(before->tried6&&after->tried6&&before->sent6==1&&
-                    after->sent6==0&&
-                    (after->errno6==EHOSTUNREACH||after->errno6==ENETUNREACH));
+                    after->sent6==0&&after->errno6==EHOSTUNREACH);
     return v4&&v6;
 }
 
