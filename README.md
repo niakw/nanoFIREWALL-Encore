@@ -21,7 +21,7 @@
 
 It is built to give console owners a choice: prevent ordinary WAN access, deny selected Internet destinations, allow only selected destinations, or inspect the network without changing it. It does **not** require nanoDNS to run, and it does **not** patch the kernel to implement its route guard.
 
-> **Current release boundary:** firmware **13.60**, **manually launched preview**, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in both `no_internet` and `allow_internet_except` modes. The latter result was **not independently attributed to a specific IPFW DENY counter**. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. **No autoload is installed or authorized by the package.**
+> **Current release boundary:** firmware **13.60**, beta preview, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in `no_internet`; selective enforcement is still awaiting the final current-candidate console proof. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. The package **never edits autoload automatically**, but normal installed use is intended to run through a user-managed autoloader/Payload Manager chain.
 
 ## First manual beta · v0.1.0-13.60-beta.1
 
@@ -78,7 +78,7 @@ nanoFirewall works at the **packet and routing** layers. nanoDNS adds a separate
 | Can act on direct IP destinations when IPFW matches | Cannot block direct-IP traffic by itself |
 | Does not require DNS traffic to function | Does not remove routes or enforce general packet rules |
 
-Using the two can provide **defense in depth**, not an absolute guarantee. Encrypted DNS, alternate resolvers, privileged network paths and unobserved packet paths need separate verification. In `no_internet`, public DNS upstreams are normally unreachable; nanoDNS must tolerate this without reopening WAN. **Both payloads are independent:** no forced boot order, no shared daemon and no automatic installation of the companion.
+Using the two can provide **defense in depth**, not an absolute guarantee. Encrypted DNS, alternate resolvers, privileged network paths and unobserved packet paths need separate verification. In `no_internet`, public DNS upstreams are normally unreachable; nanoDNS must tolerate this without reopening WAN. **Both payloads are independent:** there is no hard runtime dependency or shared daemon. For automatic startup, however, the recommended order is **nanoFirewall first, nanoDNS second**, so the packet/routing policy comes up before the DNS companion.
 
 ## Choose a mode
 
@@ -120,6 +120,31 @@ Clean stop
 
 The guard refuses ambiguous **multiple default routes**, **specific routes via other gateways**, unknown default-route interface identity and invalid routing-domain evidence. A successful shutdown/power-on trial was reported for an earlier manually tested configuration; the latest Ethernet/Wi-Fi switch recovery still needs real hardware validation.
 
+## Recommended boot chain
+
+For a persistent jailbroken setup, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)**.
+
+WebKit Autoloader supports firmware 3.00–13.60 and can launch Payload Manager automatically. nanoFirewall is packaged directly in Payload Manager's local library at:
+
+```text
+/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
+```
+
+After refreshing Payload Manager, add **`local/nanofirewall`** to its **Autoload** list and place it **first**. This is the preferred order because nanoFirewall should establish its available packet/routing policy as early as possible after the exploit/jailbreak and Payload Manager startup, before other resident payloads begin ordinary network activity.
+
+If nanoDNS-Encore is also installed, use:
+
+```text
+local/nanofirewall
+!1000
+local/nanodns
+# other resident payloads...
+```
+
+The delay is optional and only separates startup. nanoFirewall cannot protect traffic that occurs before the jailbreak/payload-loader stage. Do not configure the same payload in both Payload Manager autoload and a separate WebKit Autoloader `autoload.txt`; keep one startup authority to avoid duplicate launches.
+
+The ZIP itself remains non-invasive: it installs files but does not create, delete or reorder autoload entries. See the complete [installation guide](docs/INSTALL.md) and [autoload contract](docs/AUTOLOAD.md).
+
 ## Install the manual preview
 
 The artifact contains a standalone ELF and its INI/sidecars under their installed filesystem paths:
@@ -134,7 +159,7 @@ The artifact contains a standalone ELF and its INI/sidecars under their installe
 /data/nanofirewall/*-active.db
 ```
 
-Back up personalized INIs and databases, stop the old instance cleanly, extract at the console filesystem root, then launch **manually** through your payload manager. The preview package does **not** edit `autoload.txt`, install nanoDNS, enable startup hooks or include unsafe qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
+Back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. For one-off qualification the payload can be launched manually; for normal installed use, add **`local/nanofirewall`** to Payload Manager autoload and keep it first in the boot sequence. The preview package does **not** edit `autoload.txt`, install nanoDNS or include unsafe qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
 
 ## Verified observations vs. open tests
 
