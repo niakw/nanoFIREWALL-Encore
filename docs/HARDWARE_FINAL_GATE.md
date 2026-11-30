@@ -384,3 +384,35 @@ explicit inventory bounds are now 4 MiB per family and 8,192 entries total,
 with the same reject-on-overflow behavior and no route mutation. This
 does **not** bypass strict FIB proof or make an incomplete inventory trusted;
 it simply allows the observed bounded dump to be examined.
+
+## 2026-11-30 03:55 UTC — stale legacy PF_ROUTE reject routes
+
+Console run `667518671a25c329dcd0eaad4759e9dc5cf82466` confirmed that
+the widened inventory and BSD sockaddr parsing now work: 4 interfaces,
+5 addresses, **4,707 routes**, with exactly **4,690 IPv4 gateway-specific
+routes on `lo0`** plus the previously observed 17 ordinary routes.
+After loading 7,698 active CIDRs and enabling the IPFW controls,
+`nf_selective_route_ps5_recover_current_orphans` correctly refused an
+owned-signature IPv4 `/32` not present in the current policy:
+`STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY`. The number strongly matches
+the 4,690 routes installed in an earlier failed-generation console trial.
+This is evidence of retained old reject routes, **not** an authenticated
+historical ownership manifest for every prefix.
+
+Importantly, this refusal occurs during a read-only preflight scan, before
+this session issues any PF_ROUTE add/delete. The earlier implementation
+marked the entire new session `COMPROMISED` and intentionally left the
+newly enabled IPFW hooks/rules in place (exit 16). The read-only decoder
+now reports the conflict without marking this new session's routes
+compromised. `recover_current_orphans` aborts admission without any
+PF_ROUTE mutation; the existing clean-startup rollback path can therefore
+remove **only the new session's IPFW hooks/rules**, returning exit 15 when
+the readback verifies restoration. Errors after any owned route write
+still mark the session compromised and retain its conservative handling.
+
+**No automatic cleanup was added for out-of-policy historical prefixes.**
+The ownership signature alone is insufficient to authenticate all 4,690
+entries for destructive cleanup. Before another selective console test,
+a full PS5 restart is recommended to discard prior kernel routes/hooks.
+A clean inventory should be close to 17 routes rather than 4,707.
+A host/SDK green build cannot substitute for kernel state proof.

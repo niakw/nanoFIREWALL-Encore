@@ -570,7 +570,10 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                      */
                     nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d reason=STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY prefix=%u recovery=REBOOT_OR_NETWORK_RESET\n",
                                   families[f],(unsigned)cidr.prefix_length);
-                    c->compromised=1;
+                    /* Scan itself is read-only. Preflight callers may safely
+                     * undo their own IPFW transaction without modifying a
+                     * foreign/stale routing state; callers which have already
+                     * written routes mark the transaction compromised. */
                     free(buf);
                     return -1;
                 } else {
@@ -585,7 +588,9 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                 if ((flags & NF_ROUTE_OWNER_FLAGS) == NF_ROUTE_OWNER_FLAGS) {
                     nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_OWNED_ROUTE flags=0x%x recovery=REBOOT_OR_NETWORK_RESET\n",
                                   families[f], off, (unsigned)flags);
-                    c->compromised=1;
+                    /* Unreadable pre-existing ownership does not prove this
+                     * session mutated routes. Restore IPFW on clean preflight
+                     * failure; preserve compromise on later mutation failure. */
                     free(buf);
                     return -1;
                 }
@@ -665,6 +670,9 @@ int nf_selective_route_ps5_recover_current_orphans(
     if(!state)goto fail;
     if(scan_owned(c,state)!=0){
         free(state);
+        /* No PF_ROUTE mutation happened yet. Abort admission but keep any
+         * pre-existing routes intact, permitting own IPFW rollback. */
+        nf_log_puts("[nanofirewall] selective-route preflight-orphan-scan=REFUSED routes-mutated=0 previous-kernel-routes=UNTOUCHED");
         goto fail_preserve_compromise;
     }
     size_t removed=0;

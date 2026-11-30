@@ -44,6 +44,25 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_selective_route_ps5_restore",h)
         self.assertIn("default route: never part of selective ownership",c)
 
+    def test_preexisting_stale_route_refusal_does_not_trap_current_ipfw_hooks(self):
+        code=(ROOT/"src"/"selective_route_ps5.c").read_text()
+        runtime=(ROOT/"src"/"runtime_main.c").read_text()
+        scan=code.split("static int scan_owned(",1)[1].split("int nf_selective_route_ps5_open(",1)[0]
+        # A read-only scan cannot itself declare our new session mutated.
+        self.assertNotIn("c->compromised=1;",scan)
+        self.assertIn("STALE_OWNED_ROUTE_OUTSIDE_CURRENT_POLICY",scan)
+        self.assertIn("UNDECODABLE_OWNED_ROUTE",scan)
+        self.assertIn("routes-mutated=0 previous-kernel-routes=UNTOUCHED",code)
+        recover=code.split("int nf_selective_route_ps5_recover_current_orphans(",1)[1].split("int nf_selective_route_ps5_enforce(",1)[0]
+        self.assertLess(recover.index("if(scan_owned(c,state)!=0)"),
+                        recover.index("if(send_route(c,&c->owned[i],RTM_DELETE)!=0)"))
+        self.assertIn("if(!c->compromised)",recover)
+        self.assertIn("c->compromised=1",recover)
+        # Errors after a route write must still retain compromised state.
+        self.assertIn("c->compromised = 1;",code.split("int nf_selective_route_ps5_restore(",1)[1])
+        self.assertIn("!selective_routes.compromised",runtime)
+        self.assertIn("selective-startup-failure=ROLLED_BACK",runtime)
+
     def test_bsd_full_sockaddr_is_zero_padded_not_rejected(self):
         c=(ROOT/"src"/"selective_route_ps5.c").read_text()
         h=(ROOT/"src"/"route_sockaddr_bytes.h").read_text()
