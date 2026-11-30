@@ -416,3 +416,37 @@ entries for destructive cleanup. Before another selective console test,
 a full PS5 restart is recommended to discard prior kernel routes/hooks.
 A clean inventory should be close to 17 routes rather than 4,707.
 A host/SDK green build cannot substitute for kernel state proof.
+
+## Scoped stale-route preclean before selective DENY rules — 2026-11-30
+
+Following the user console run showing **4,690** former-generation IPv4
+reject routes on `lo0`, a bounded, automatic **historical-owned preclean**
+runs once before new selective `PF_ROUTE` DENY routes are created.
+It does **not** flush the entire routing table, disable interfaces or
+remove PS5-provided loopback/default/LAN routes.
+
+The preclean recognizes only canonical **public** CIDRs with the exact
+legacy nanoFirewall route flag whitelist
+(`RTF_UP | RTF_REJECT | RTF_STATIC | RTF_PROTO1 | RTF_GATEWAY`,
+plus `RTF_HOST` for /32 or /128), exact loopback gateway and the
+actual `lo0` kernel interface index. Unknown flags, unknown route
+layouts, non-loopback ownership, nonpublic destinations, duplicated
+CIDRs or changed readbacks all **refuse** mutation. This multi-factor
+signature is a compatibility heuristic, not a cryptographic proof
+that a third-party kernel subsystem can never create a matching entry.
+
+Only matching old entries absent from the current policy are planned.
+The application takes a second full kernel readback and compares the
+exact sorted CIDRs before deletion, uses targeted `RTM_DELETE` messages,
+and demands a third fresh readback with **zero stale** entries.
+The current-policy orphan cleanup remains separate and guarded.
+If any write or final readback fails after mutation, the session becomes
+compromised and refuses new enforcement; it does not blindly disable
+retained IPFW hooks. The preclean does not assert the network is
+isolated; separate before/after packet-effect qualification is still
+required.
+
+The original old-generation list was not persisted as an ownership
+manifest, so no fully authenticated provenance is available for that
+generation. The whitelist is deliberately restrictive and may refuse
+some old shapes; that is preferable to deleting system routes.

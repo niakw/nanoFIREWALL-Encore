@@ -63,6 +63,27 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("!selective_routes.compromised",runtime)
         self.assertIn("selective-startup-failure=ROLLED_BACK",runtime)
 
+    def test_historical_clean_is_pre_rule_and_owner_scoped(self):
+        code=(ROOT/"src"/"selective_route_ps5.c").read_text()
+        guard=(ROOT/"src"/"legacy_route_cleanup_guard.h").read_text()
+        workflow=(ROOT/".github"/"workflows"/"diagnostic.yml").read_text()
+        self.assertIn('if_nametoindex("lo0")',code)
+        self.assertIn("nf_legacy_route_cleanup_allowed",code)
+        self.assertIn("public_route_target(&cidr)",code)
+        self.assertIn("cidr_find(c,&cidr)<0",code)
+        self.assertIn("memcmp(plan,check,count*sizeof(*plan))",code)
+        self.assertIn("historical-preclean=COMPLETE",code)
+        self.assertIn("stage=HISTORICAL_OWNED_CLEANUP",code)
+        recovery=code.split("int nf_selective_route_ps5_recover_current_orphans(",1)[1].split("int nf_selective_route_ps5_enforce(",1)[0]
+        self.assertLess(recovery.index("cleanup_historical_stale(c)"),
+                        recovery.index("scan_owned(c,state)"))
+        self.assertLess(recovery.index("cleanup_historical_stale(c)"),
+                        recovery.index("send_route(c,&c->owned[i],RTM_DELETE)"))
+        self.assertIn("c->compromised=1;",code.split("static int cleanup_historical_stale(",1)[1].split("int nf_selective_route_ps5_recover_current_orphans(",1)[0])
+        self.assertIn("observed_ifindex != loopback_ifindex",guard)
+        self.assertIn("observed_flags & ~allowed_flags",guard)
+        self.assertIn("test_legacy_route_cleanup_guard.c",workflow)
+
     def test_bsd_full_sockaddr_is_zero_padded_not_rejected(self):
         c=(ROOT/"src"/"selective_route_ps5.c").read_text()
         h=(ROOT/"src"/"route_sockaddr_bytes.h").read_text()
