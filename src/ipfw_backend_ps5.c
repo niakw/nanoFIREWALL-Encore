@@ -823,7 +823,10 @@ static int residual_table_probe(nf_ipfw_backend_ps5 *b,int *exists) {
     int e=errno;
     if(rc!=0) {
         free(buf);
-        if(e==ENOENT)return 0;
+        if(e==ENOENT||e==ESRCH) {
+            nf_log_printf("[nanofirewall] residual-table=ABSENT errno=%d\n",e);
+            return 0;
+        }
         nf_log_printf("[nanofirewall] residual-table probe=FAILED errno=%d\n",e);
         return -1;
     }
