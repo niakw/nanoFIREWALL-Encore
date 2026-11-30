@@ -69,6 +69,25 @@ class IpfwBackendSafetyTests(unittest.TestCase):
         self.assertNotIn("outbound deny-all",self.source)
 
 
+    def test_stale_ipfw_recovery_is_owned_bounded_and_fail_closed(self):
+        s=self.source
+        self.assertIn("residual_rule_looks_owned",s)
+        self.assertIn("residual_dump_looks_owned",s)
+        self.assertIn("residual_table_probe",s)
+        self.assertIn("residual_recover_if_owned",s)
+        self.assertIn("NF_IPFW_ACTIVE_SET",s)
+        self.assertIn("NF_IPFW_STAGING_SET",s)
+        self.assertIn("NF_IPFW_RULE_BASE",s)
+        self.assertIn("NF_IPFW_RULE_MAX",s)
+        self.assertIn("residual-ipfw=FOREIGN",s)
+        self.assertIn("residual-ipfw=RECOVERED",s)
+        self.assertIn("residual-table=FOREIGN_OR_UNEXPECTED",s)
+        self.assertIn("baseline=already-enabled; refusing stale cleanup",s)
+        self.assertNotIn("IP_FW_FLUSH",s)
+        open_fn=s.split("nf_ipfw_backend_result nf_ipfw_backend_ps5_open(",1)[1]
+        self.assertLess(open_fn.index("read_enable(i,&v)"),
+                        open_fn.index("residual_recover_if_owned(backend,&initial.dump)"))
+
     def test_mutation_transport_is_confined_to_backend(self):
         for path in (
             ROOT/"src"/"ipfw_encode_ps5.c",
