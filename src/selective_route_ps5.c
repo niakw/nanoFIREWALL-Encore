@@ -507,13 +507,14 @@ static int extract_route(const uint8_t *msg,
     return 0;
 }
 
-/* 0 absent, 1 exact nanoFirewall-owned reject, 2 exact foreign route. */
+/* Route-state map for each current-policy deny prefix. Exact ownership and
+ * more-specific foreign bypasses are tracked independently enough to make
+ * admission, reconciliation and restoration fail closed. */
 static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
     if (!c || (!state && c->owned_count))
         return -1;
     memset(state, 0, c->owned_count);
 
-    size_t skipped_foreign = 0;
     const int families[] = {AF_INET, AF_INET6};
     for (size_t f = 0; f < 2; ++f) {
         uint8_t *buf = NULL;
@@ -576,15 +577,6 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                     mark_more_specific_bypass(c,&cidr,state);
                 }
             } else if (parsed < 0) {
-                /*
-                 * PF_ROUTE dumps contain kernel-owned route shapes outside
-                 * the subset needed by this backend. They must not prevent
-                 * selective containment merely because their sockaddr/mask
-                 * encoding is irrelevant to our exact CIDRs.
-                 *
-                 * A malformed entry carrying our ownership marker is
-                 * different: never ignore state that could be ours.
-                 */
                 uint32_t flags = (uint32_t)rtm->rtm_flags;
                 if ((flags & NF_ROUTE_OWNER_FLAGS) == NF_ROUTE_OWNER_FLAGS) {
                     nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_OWNED_ROUTE flags=0x%x recovery=REBOOT_OR_NETWORK_RESET\n",
@@ -593,15 +585,21 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                     free(buf);
                     return -1;
                 }
-                ++skipped_foreign;
+                /*
+                 * After compact BSD destination/netmask handling, a negative
+                 * decode result means the route cannot be proven harmless.
+                 * It could be a more-specific forwarding route, so selective
+                 * enforcement must not claim coverage around it.
+                 */
+                nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_FOREIGN_IP_ROUTE flags=0x%x coverage=UNPROVEN\n",
+                              families[f],off,(unsigned)flags);
+                free(buf);
+                return -1;
             }
             off += rtm->rtm_msglen;
         }
         free(buf);
     }
-    if (skipped_foreign)
-        nf_log_printf("[nanofirewall] selective-route scan=OK skipped-foreign-unparsed=%zu ownership-impact=NONE\n",
-                      skipped_foreign);
     return 0;
 }
 
