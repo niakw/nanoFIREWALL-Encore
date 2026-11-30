@@ -20,6 +20,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("selective-route=INSTALLED_READBACK_OK",c)
         self.assertIn("packet-effect=PENDING",c)
         self.assertIn("selective-route restore=COMPLETE",c)
+        self.assertIn("nf_selective_route_ps5_recover_current_orphans",h)
+        self.assertIn("preflight-orphan-cleanup=COMPLETE",c)
+        self.assertIn("preflight-orphan-cleanup=CLEAN",c)
         self.assertIn("nf_selective_route_ps5_reconcile",h)
         self.assertIn("FOREIGN_OR_DUPLICATE_EXACT_ROUTE",c)
         self.assertIn("skipped-foreign-unparsed",c)
@@ -36,6 +39,10 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         r=(ROOT/"src"/"runtime_main.c").read_text()
         self.assertIn("authority=PF_ROUTE",r)
         self.assertIn("debug-independent=1",r)
+        self.assertIn("PRE_BASELINE_ORPHAN_RECOVERY",r)
+        self.assertLess(
+            r.index("nf_selective_route_ps5_recover_current_orphans("),
+            r.index('"BEFORE_REJECT_ROUTES"'))
         self.assertIn("BEFORE_REJECT_ROUTES",r)
         self.assertIn("AFTER_REJECT_ROUTES",r)
         self.assertIn("selective_probe_transition_ok",r)

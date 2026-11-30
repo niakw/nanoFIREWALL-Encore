@@ -940,20 +940,29 @@ static int run_packet_runtime(
                         else if(backend.table.entries[qi].family==NF_RULE_AF_IPV6)table_has6=1;
                     }
                     nf_selective_send_probe before_route={0},after_route={0};
-                    int pre_probe=selective_send_probe_targets(
-                        qualification_shadow_targets,qualification_shadow_count,
-                        table_has4,table_has6,&before_route,"BEFORE_REJECT_ROUTES");
-                    if(pre_probe!=0||
-                       (table_has4&&before_route.sent4!=1)||
-                       (table_has6&&before_route.sent6!=1)){
-                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_ROUTE_BASELINE reason=SEND_NOT_PROVEN");
-                        result=NF_PACKET_RUNTIME_APPLY_FAILED;
-                    }else if(nf_selective_route_ps5_open(&selective_routes)!=0){
+                    if(nf_selective_route_ps5_open(&selective_routes)!=0){
                         nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=OPEN");
                         result=NF_PACKET_RUNTIME_APPLY_FAILED;
                     }else{
                         selective_route_open=1;
-                        if(nf_selective_route_ps5_enforce(
+                        if(nf_selective_route_ps5_recover_current_orphans(
+                                &selective_routes,
+                                backend.table.entries,
+                                backend.table.count)!=0){
+                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_BASELINE_ORPHAN_RECOVERY");
+                            result=selective_routes.compromised?
+                                   NF_PACKET_RUNTIME_COMPROMISED:
+                                   NF_PACKET_RUNTIME_APPLY_FAILED;
+                        }else{
+                            int pre_probe=selective_send_probe_targets(
+                                qualification_shadow_targets,qualification_shadow_count,
+                                table_has4,table_has6,&before_route,"BEFORE_REJECT_ROUTES");
+                            if(pre_probe!=0||
+                               (table_has4&&before_route.sent4!=1)||
+                               (table_has6&&before_route.sent6!=1)){
+                                nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_ROUTE_BASELINE reason=SEND_NOT_PROVEN");
+                                result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                            }else if(nf_selective_route_ps5_enforce(
                                 &selective_routes,
                                 backend.table.entries,
                                 backend.table.count)!=0){
@@ -982,6 +991,7 @@ static int run_packet_runtime(
                         }else{
                             selective_route_active=1;
                             nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=PF_ROUTE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROVEN ipv6=PROVEN debug-independent=1");
+                            }
                         }
                     }
                 }

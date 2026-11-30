@@ -16,6 +16,10 @@ typedef struct {
 } nf_selective_route_ps5;
 
 int nf_selective_route_ps5_open(nf_selective_route_ps5 *ctx);
+int nf_selective_route_ps5_recover_current_orphans(
+                                   nf_selective_route_ps5 *ctx,
+                                   const nf_cidr *entries,
+                                   size_t count);
 int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *ctx,
                                    const nf_cidr *entries,
                                    size_t count);

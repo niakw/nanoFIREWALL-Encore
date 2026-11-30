@@ -598,6 +598,84 @@ int nf_selective_route_ps5_open(nf_selective_route_ps5 *c) {
     return 0;
 }
 
+int nf_selective_route_ps5_recover_current_orphans(
+                                   nf_selective_route_ps5 *c,
+                                   const nf_cidr *entries,
+                                   size_t count) {
+    if(!c||c->fd<0||c->active||c->owned_count||c->compromised||
+       !entries||!count||count>NF_CIDR_TABLE_MAX_ENTRIES)return -1;
+    c->owned=calloc(count,sizeof(*c->owned));
+    if(!c->owned)return -1;
+    c->owned_capacity=count;
+    for(size_t i=0;i<count;++i){
+        if(!public_route_target(&entries[i])){
+            nf_log_printf("[nanofirewall] selective-route preflight=REFUSED index=%zu reason=NON_PUBLIC_OR_NONCANONICAL\n",i);
+            goto fail;
+        }
+        c->owned[i]=entries[i];
+    }
+    qsort(c->owned,count,sizeof(*c->owned),cidr_cmp);
+    size_t unique=0;
+    for(size_t i=0;i<count;++i){
+        if(unique&&cidr_cmp(&c->owned[unique-1u],&c->owned[i])==0)continue;
+        c->owned[unique++]=c->owned[i];
+    }
+    c->owned_count=unique;
+    uint8_t *state=calloc(unique,1u);
+    if(!state)goto fail;
+    if(scan_owned(c,state)!=0){
+        free(state);
+        goto fail_preserve_compromise;
+    }
+    size_t removed=0;
+    for(size_t i=0;i<unique;++i){
+        if(state[i]==2u){
+            nf_log_printf("[nanofirewall] selective-route preflight=REFUSED conflict-index=%zu state=FOREIGN_EXACT_ROUTE\n",i);
+            free(state);
+            goto fail;
+        }
+        if(state[i]==1u){
+            if(send_route(c,&c->owned[i],RTM_DELETE)!=0){
+                nf_log_printf("[nanofirewall] selective-route preflight-orphan-delete=FAILED index=%zu\n",i);
+                c->compromised=1;
+                free(state);
+                goto fail_preserve_compromise;
+            }
+            ++removed;
+        }
+    }
+    free(state);
+    if(removed){
+        state=calloc(unique,1u);
+        if(!state){c->compromised=1;goto fail_preserve_compromise;}
+        if(scan_owned(c,state)!=0){
+            free(state);c->compromised=1;goto fail_preserve_compromise;
+        }
+        for(size_t i=0;i<unique;++i){
+            if(state[i]!=0u){
+                nf_log_printf("[nanofirewall] selective-route preflight-orphan-delete=FAILED residual-index=%zu state=%u\n",
+                              i,(unsigned)state[i]);
+                free(state);c->compromised=1;goto fail_preserve_compromise;
+            }
+        }
+        free(state);
+        nf_log_printf("[nanofirewall] selective-route preflight-orphan-cleanup=COMPLETE removed=%zu\n",removed);
+    }else{
+        nf_log_puts("[nanofirewall] selective-route preflight-orphan-cleanup=CLEAN removed=0");
+    }
+    free(c->owned);c->owned=NULL;c->owned_count=0;c->owned_capacity=0;
+    return 0;
+
+fail:
+    free(c->owned);c->owned=NULL;c->owned_count=0;c->owned_capacity=0;
+    return -1;
+fail_preserve_compromise:
+    if(!c->compromised){
+        free(c->owned);c->owned=NULL;c->owned_count=0;c->owned_capacity=0;
+    }
+    return -1;
+}
+
 int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
                                    const nf_cidr *entries,
                                    size_t count) {
