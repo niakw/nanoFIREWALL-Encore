@@ -51,6 +51,7 @@ typedef struct {
 int nf_route_containment_ps5_open(nf_route_containment_ps5 *ctx);
 int nf_route_containment_ps5_enforce(nf_route_containment_ps5 *ctx);
 int nf_route_containment_ps5_reconcile(nf_route_containment_ps5 *ctx);
+int nf_route_containment_ps5_reconcile_defaults_only(nf_route_containment_ps5 *ctx);
 int nf_route_containment_ps5_restore(nf_route_containment_ps5 *ctx);
 int nf_route_containment_ps5_close(nf_route_containment_ps5 *ctx);
 
