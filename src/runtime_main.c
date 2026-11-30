@@ -190,6 +190,31 @@ static int selective_send_one(const nf_cidr *target,int *saved_errno) {
     return sent==(ssize_t)sizeof(payload)?1:sent<0?0:-1;
 }
 
+static size_t selective_probe_targets_from_table(
+        const nf_cidr *entries,size_t count,nf_cidr out[2],
+        int *need4,int *need6) {
+    if(need4)*need4=0;if(need6)*need6=0;
+    if(!entries||!out)return 0;
+    size_t used=0;
+    for(size_t i=0;i<count&&used<2u;++i){
+        const nf_cidr *src=&entries[i];
+        unsigned bits=src->family==NF_RULE_AF_IPV4?32u:
+                      src->family==NF_RULE_AF_IPV6?128u:0u;
+        if(!bits||!src->prefix_length||src->prefix_length>bits)continue;
+        int *needed=src->family==NF_RULE_AF_IPV4?need4:need6;
+        if(!needed||*needed)continue;
+        nf_cidr host=*src;
+        host.prefix_length=(uint8_t)bits;
+        if(src->prefix_length<bits) {
+            size_t bytes=bits/8u;
+            host.address[bytes-1u]|=1u;
+        }
+        out[used++]=host;
+        *needed=1;
+    }
+    return used;
+}
+
 static int selective_send_probe_targets(const nf_cidr *targets,size_t count,
                                         int need4,int need6,
                                         nf_selective_send_probe *out,
@@ -935,17 +960,23 @@ static int run_packet_runtime(
                 if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
                    backend.table.action==NF_ACTION_DENY&&!qualified){
                     int table_has4=0,table_has6=0;
-                    for(size_t qi=0;qi<backend.table.count;++qi){
-                        if(backend.table.entries[qi].family==NF_RULE_AF_IPV4)table_has4=1;
-                        else if(backend.table.entries[qi].family==NF_RULE_AF_IPV6)table_has6=1;
-                    }
+                    nf_cidr route_probe_targets[2]={{0}};
+                    size_t route_probe_target_count=selective_probe_targets_from_table(
+                        backend.table.entries,backend.table.count,
+                        route_probe_targets,&table_has4,&table_has6);
                     nf_selective_send_probe before_route={0},after_route={0};
+                    if(!route_probe_target_count){
+                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PROBE_TARGET_SELECTION");
+                        result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                    }
                     if(nf_selective_route_ps5_open(&selective_routes)!=0){
                         nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=OPEN");
                         result=NF_PACKET_RUNTIME_APPLY_FAILED;
                     }else{
                         selective_route_open=1;
-                        if(nf_selective_route_ps5_recover_current_orphans(
+                        if(result!=NF_PACKET_RUNTIME_OK){
+                            /* No deterministic table probe target: do not mutate routes. */
+                        }else if(nf_selective_route_ps5_recover_current_orphans(
                                 &selective_routes,
                                 backend.table.entries,
                                 backend.table.count)!=0){
@@ -955,7 +986,7 @@ static int run_packet_runtime(
                                    NF_PACKET_RUNTIME_APPLY_FAILED;
                         }else{
                             int pre_probe=selective_send_probe_targets(
-                                qualification_shadow_targets,qualification_shadow_count,
+                                route_probe_targets,route_probe_target_count,
                                 table_has4,table_has6,&before_route,"BEFORE_REJECT_ROUTES");
                             if(pre_probe!=0||
                                (table_has4&&before_route.sent4!=1)||
@@ -972,7 +1003,7 @@ static int run_packet_runtime(
                             else
                                 result=NF_PACKET_RUNTIME_APPLY_FAILED;
                         }else if(selective_send_probe_targets(
-                                    qualification_shadow_targets,qualification_shadow_count,
+                                    route_probe_targets,route_probe_target_count,
                                     table_has4,table_has6,&after_route,
                                     "AFTER_REJECT_ROUTES")!=0||
                                 !selective_probe_transition_ok(
