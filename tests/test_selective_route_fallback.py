@@ -45,6 +45,9 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertLess(
             r.index("nf_selective_route_ps5_recover_current_orphans("),
             r.index('"BEFORE_REJECT_ROUTES"'))
+        self.assertIn("selective_probe_targets_from_table",r)
+        self.assertIn("route_probe_targets",r)
+        self.assertIn("PROBE_TARGET_SELECTION",r)
         self.assertIn("BEFORE_REJECT_ROUTES",r)
         self.assertIn("AFTER_REJECT_ROUTES",r)
         self.assertIn("selective_probe_transition_ok",r)
