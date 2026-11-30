@@ -1065,6 +1065,31 @@ static int run_packet_runtime(
             selective_route_open=0;
         }
     }
+    /*
+     * Selective PF_ROUTE admission happens after the IPFW generation is
+     * committed. If that admission fails without any ambiguous route/IPFW
+     * mutation, restore the committed IPFW generation immediately rather
+     * than falling into the generic fault-retention path.
+     */
+    if(result!=NF_PACKET_RUNTIME_OK&&
+       policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
+       !selective_route_active&&!selective_routes.compromised&&
+       !runtime.tx_session.recovery_compromised){
+        int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
+        nf_packet_runtime_result tx_restore=NF_PACKET_RUNTIME_APPLY_FAILED;
+        if(hook_restore==0)
+            tx_restore=nf_packet_runtime_restore(&runtime);
+        nf_kernel_trace_stop();
+        nf_packet_runtime_fini(&runtime);
+        nf_ipfw_backend_ps5_close(&backend);
+        if(hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED){
+            nf_log_puts("[nanofirewall] selective-startup-failure=ROLLED_BACK; PF_ROUTE/IPFW startup state restored");
+            return 15;
+        }
+        nf_log_puts("[nanofirewall] selective-startup-failure=ROLLBACK_FAILED; reboot/network reset required");
+        return 16;
+    }
+
     (void)publish_packet_status(app, result, &runtime, sequence++);
     next_status=monotonic_ms()+app->status.heartbeat_ms;
 
