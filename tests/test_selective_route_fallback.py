@@ -35,6 +35,12 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         # Runtime integration is added atomically with the Makefile update.
         if "selective-route-fallback=ACTIVE" in r:
             self.assertIn("probe_result>0&&backend.table.count",r)
+            self.assertIn("authority=PF_ROUTE",r)
+            self.assertIn("debug-independent=1",r)
+            self.assertIn("BEFORE_REJECT_ROUTES",r)
+            self.assertIn("AFTER_REJECT_ROUTES",r)
+            self.assertIn("EHOSTUNREACH",r)
+            self.assertIn("ENETUNREACH",r)
             self.assertIn("packet-effect=TRANSITION_SEND_OK_TO_REJECTED",r)
             self.assertIn("pre_probe.result4!=3",r)
             self.assertIn("post_probe.result4==3",r)

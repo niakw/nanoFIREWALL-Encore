@@ -157,6 +157,76 @@ typedef struct {
     int result4,result6;
 } nf_qualification_probe;
 
+
+typedef struct {
+    int tried4,tried6;
+    int sent4,sent6;
+    int errno4,errno6;
+} nf_selective_send_probe;
+
+static int selective_send_one(const nf_cidr *target,int *saved_errno) {
+    if(saved_errno)*saved_errno=0;
+    if(!target)return -1;
+    int af=target->family==NF_RULE_AF_IPV4?AF_INET:
+           target->family==NF_RULE_AF_IPV6?AF_INET6:0;
+    if(!af||target->prefix_length!=(af==AF_INET?32u:128u))return -1;
+    int fd=socket(af,SOCK_DGRAM,IPPROTO_UDP);
+    if(fd<0){if(saved_errno)*saved_errno=errno;return -1;}
+    unsigned char payload=0x52u;
+    ssize_t sent=-1;errno=0;
+    if(af==AF_INET){
+        struct sockaddr_in dst={0};dst.sin_family=AF_INET;dst.sin_port=htons(443);
+        memcpy(&dst.sin_addr,target->address,4);
+        sent=sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT,
+                    (const struct sockaddr *)&dst,sizeof(dst));
+    }else{
+        struct sockaddr_in6 dst={0};dst.sin6_family=AF_INET6;dst.sin6_port=htons(443);
+        memcpy(&dst.sin6_addr,target->address,16);
+        sent=sendto(fd,&payload,sizeof(payload),MSG_DONTWAIT,
+                    (const struct sockaddr *)&dst,sizeof(dst));
+    }
+    int e=errno;close(fd);
+    if(saved_errno)*saved_errno=e;
+    return sent==(ssize_t)sizeof(payload)?1:sent<0?0:-1;
+}
+
+static int selective_send_probe_targets(const nf_cidr *targets,size_t count,
+                                        int need4,int need6,
+                                        nf_selective_send_probe *out,
+                                        const char *phase) {
+    if(!out)return -1;
+    *out=(nf_selective_send_probe){0};
+    for(size_t i=0;i<count&&((!need4||!out->tried4)||(!need6||!out->tried6));++i){
+        const nf_cidr *c=&targets[i];
+        if(need4&&!out->tried4&&c->family==NF_RULE_AF_IPV4&&c->prefix_length==32u){
+            out->tried4=1;out->sent4=selective_send_one(c,&out->errno4);
+        }else if(need6&&!out->tried6&&c->family==NF_RULE_AF_IPV6&&c->prefix_length==128u){
+            out->tried6=1;out->sent6=selective_send_one(c,&out->errno6);
+        }
+    }
+    nf_log_printf("[nanofirewall] SELECTIVE_ROUTE_PROBE phase=%s ipv4=%s rc4=%d errno4=%d ipv6=%s rc6=%d errno6=%d\n",
+                  phase?phase:"unknown",
+                  need4?(out->tried4?"TRIED":"NO_TARGET"):"NOT_REQUIRED",
+                  out->sent4,out->errno4,
+                  need6?(out->tried6?"TRIED":"NO_TARGET"):"NOT_REQUIRED",
+                  out->sent6,out->errno6);
+    if((need4&&!out->tried4)||(need6&&!out->tried6))return -1;
+    return 0;
+}
+
+static int selective_probe_transition_ok(const nf_selective_send_probe *before,
+                                         const nf_selective_send_probe *after,
+                                         int need4,int need6) {
+    if(!before||!after)return 0;
+    int v4=!need4||(before->tried4&&after->tried4&&before->sent4==1&&
+                    after->sent4==0&&
+                    (after->errno4==EHOSTUNREACH||after->errno4==ENETUNREACH));
+    int v6=!need6||(before->tried6&&after->tried6&&before->sent6==1&&
+                    after->sent6==0&&
+                    (after->errno6==EHOSTUNREACH||after->errno6==ENETUNREACH));
+    return v4&&v6;
+}
+
 static int qualification_selfprobe(nf_ipfw_backend_ps5 *backend,
                                    nf_qualification_probe *detail) {
     if(detail)*detail=(nf_qualification_probe){0,0,-1,-1};
@@ -856,6 +926,65 @@ static int run_packet_runtime(
                     route_guard_active=1;
                     puts("[nanofirewall] no_internet=DUAL_CONTAINMENT IPFW=ACTIVE ROUTE_DEFAULTS=REMOVED");
                 }
+                /*
+                 * Firmware 13.60 is not packet-effect-qualified for IPFW
+                 * egress. In manual-unqualified allow_internet_except,
+                 * PF_ROUTE RTF_REJECT is therefore mandatory enforcement,
+                 * independent of debug logging.
+                 */
+                if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
+                   backend.table.action==NF_ACTION_DENY&&!qualified){
+                    int table_has4=0,table_has6=0;
+                    for(size_t qi=0;qi<backend.table.count;++qi){
+                        if(backend.table.entries[qi].family==NF_RULE_AF_IPV4)table_has4=1;
+                        else if(backend.table.entries[qi].family==NF_RULE_AF_IPV6)table_has6=1;
+                    }
+                    nf_selective_send_probe before_route={0},after_route={0};
+                    int pre_probe=selective_send_probe_targets(
+                        qualification_shadow_targets,qualification_shadow_count,
+                        table_has4,table_has6,&before_route,"BEFORE_REJECT_ROUTES");
+                    if(pre_probe!=0||
+                       (table_has4&&before_route.sent4!=1)||
+                       (table_has6&&before_route.sent6!=1)){
+                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_ROUTE_BASELINE reason=SEND_NOT_PROVEN");
+                        result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                    }else if(nf_selective_route_ps5_open(&selective_routes)!=0){
+                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=OPEN");
+                        result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                    }else{
+                        selective_route_open=1;
+                        if(nf_selective_route_ps5_enforce(
+                                &selective_routes,
+                                backend.table.entries,
+                                backend.table.count)!=0){
+                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=ENFORCE");
+                            if(selective_routes.active||selective_routes.compromised)
+                                result=NF_PACKET_RUNTIME_COMPROMISED;
+                            else
+                                result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                        }else if(selective_send_probe_targets(
+                                    qualification_shadow_targets,qualification_shadow_count,
+                                    table_has4,table_has6,&after_route,
+                                    "AFTER_REJECT_ROUTES")!=0||
+                                !selective_probe_transition_ok(
+                                    &before_route,&after_route,table_has4,table_has6)){
+                            nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=PACKET_EFFECT_TRANSITION before4=%d/%d before6=%d/%d after4=%d/%d after6=%d/%d; rolling back\n",
+                                          before_route.sent4,before_route.errno4,
+                                          before_route.sent6,before_route.errno6,
+                                          after_route.sent4,after_route.errno4,
+                                          after_route.sent6,after_route.errno6);
+                            if(nf_selective_route_ps5_restore(&selective_routes)!=0){
+                                selective_routes.compromised=1;
+                                result=NF_PACKET_RUNTIME_COMPROMISED;
+                            }else{
+                                result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                            }
+                        }else{
+                            selective_route_active=1;
+                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=PF_ROUTE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROVEN ipv6=PROVEN debug-independent=1");
+                        }
+                    }
+                }
                 /* Seed counter identities immediately after verified activation. */
             if(policy->runtime.debug){
             int initial_counter_rc=sample_reject_counters(&backend,&runtime,&tracker,&packet_evidence);
@@ -873,74 +1002,26 @@ static int run_packet_runtime(
                 (void)diagnostic_target_coverage(&backend,NULL);
                 if(qualification_counter_sample(&backend,&qualification_counters)!=0)
                     nf_log_puts("[nanofirewall] QUALIFICATION_TRAFFIC_BASELINE result=COUNTER_UNAVAILABLE");
-                nf_qualification_probe pre_probe={0};
-                int probe_result=qualification_selfprobe(&backend,&pre_probe);
-                /* If the outbound IPFW chain is not observed, switch the
-                 * same verified deny CIDRs to owned PF_ROUTE RTF_REJECT
-                 * entries. The default route remains untouched. */
-                if(probe_result>0&&backend.table.count){
-                    if(nf_selective_route_ps5_open(&selective_routes)==0){
-                        selective_route_open=1;
-                        if(nf_selective_route_ps5_enforce(
-                                &selective_routes,
-                                backend.table.entries,
-                                backend.table.count)==0){
-                            nf_qualification_probe post_probe={0};
-                            int route_probe=qualification_selfprobe(&backend,&post_probe);
-                            int table_has4=0,table_has6=0;
-                            for(size_t qi=0;qi<backend.table.count;++qi){
-                                if(backend.table.entries[qi].family==NF_RULE_AF_IPV4)table_has4=1;
-                                else if(backend.table.entries[qi].family==NF_RULE_AF_IPV6)table_has6=1;
-                            }
-                            int pre_ok4=!table_has4||(pre_probe.tried4&&pre_probe.result4!=3&&pre_probe.result4>=0);
-                            int pre_ok6=!table_has6||(pre_probe.tried6&&pre_probe.result6!=3&&pre_probe.result6>=0);
-                            int post_ok4=!table_has4||(post_probe.tried4&&post_probe.result4==3);
-                            int post_ok6=!table_has6||(post_probe.tried6&&post_probe.result6==3);
-                            if(route_probe==3&&pre_ok4&&pre_ok6&&post_ok4&&post_ok6){
-                                selective_route_active=1;
-                                nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE packet-effect=TRANSITION_SEND_OK_TO_REJECTED ipv4=PROVEN ipv6=PROVEN");
-                            }else{
-                                nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=PACKET_EFFECT_PROBE result=%d pre4=%d pre6=%d post4=%d post6=%d table4=%d table6=%d; rolling back\n",
-                                              route_probe,pre_probe.result4,pre_probe.result6,
-                                              post_probe.result4,post_probe.result6,table_has4,table_has6);
-                                if(nf_selective_route_ps5_restore(&selective_routes)!=0){
-                                    selective_routes.compromised=1;
-                                    result=NF_PACKET_RUNTIME_COMPROMISED;
-                                    g_running=0;
-                                }
-                            }
-                        }else{
-                            nf_log_puts("[nanofirewall] selective-route-fallback=FAILED; selective blocking remains unqualified");
-                            if(selective_routes.active||selective_routes.compromised){
-                                nf_log_puts("[nanofirewall] selective-route-fallback=COMPROMISED; owned route recovery state retained");
-                                result=NF_PACKET_RUNTIME_COMPROMISED;
-                                g_running=0;
-                            }
-                        }
-                    }else{
-                        nf_log_puts("[nanofirewall] selective-route-fallback=UNAVAILABLE");
-                    }
-                }
-                if(probe_result!=0&&!selective_route_active&&
-                   !selective_routes.active&&!selective_routes.compromised){
-                    if(selective_route_open){
-                        (void)nf_selective_route_ps5_close(&selective_routes);
-                        selective_route_open=0;
-                    }
-                    nf_log_puts("[nanofirewall] selective-enforcement=NOT_ACTIVE; restoring startup state");
-                    int hook_restore=nf_ipfw_backend_ps5_deactivate(&backend);
-                    nf_packet_runtime_result tx_restore=nf_packet_runtime_restore(&runtime);
-                    nf_kernel_trace_stop();
-                    nf_packet_runtime_fini(&runtime);
-                    nf_ipfw_backend_ps5_close(&backend);
-                    return hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED?15:16;
-                }
-                /* Rebase qualification deltas after the deliberate two-packet probe. */
+                if(backend.qualification_shadows_installed)
+                    (void)qualification_selfprobe(&backend,NULL);
+                /* Debug-only IPFW evidence never controls PF_ROUTE authority. */
                 (void)qualification_counter_sample(&backend,&qualification_counters);
             }
             next_sample=monotonic_ms()+counter_interval_ms;
                 }
             }
+        }
+    }
+    if(result!=NF_PACKET_RUNTIME_OK&&selective_route_open){
+        if(selective_routes.active&&!selective_routes.compromised){
+            if(nf_selective_route_ps5_restore(&selective_routes)==0)
+                selective_route_active=0;
+            else
+                selective_routes.compromised=1;
+        }
+        if(!selective_routes.active&&!selective_routes.compromised){
+            (void)nf_selective_route_ps5_close(&selective_routes);
+            selective_route_open=0;
         }
     }
     (void)publish_packet_status(app, result, &runtime, sequence++);
