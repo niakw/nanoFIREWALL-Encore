@@ -1,4 +1,5 @@
 #include "selective_route_ps5.h"
+#include "route_sockaddr_bytes.h"
 #include "runtime_log.h"
 
 #include <sys/types.h>
@@ -451,13 +452,15 @@ static int extract_route(const uint8_t *msg,
     }
 
     /* Routing dumps compact sockaddr payloads by trimming trailing zero
-     * bytes. Network destinations therefore need zero-extension rather than
-     * a full sockaddr_in/sockaddr_in6 length requirement. */
-    if (dst->sa_len > addr_off) {
-        size_t available = dst->sa_len - addr_off;
-        if (available > bytes)
-            return -1;
-        memcpy(out->address,(const uint8_t *)dst+addr_off,available);
+     * bytes, but full BSD structures also include zero padding. */
+    size_t sockaddr_bytes = out->family == NF_RULE_AF_IPV4 ?
+                             sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+    if (nf_route_sockaddr_copy_address((const uint8_t *)dst,
+                                      dst->sa_len,addr_off,
+                                      out->address,bytes,sockaddr_bytes)!=0) {
+        nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=destination family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\\n",
+                      dst->sa_family,(unsigned)dst->sa_len);
+        return -1;
     }
 
     if (rtm->rtm_flags & RTF_HOST) {
@@ -466,12 +469,13 @@ static int extract_route(const uint8_t *msg,
         if (!mask)
             return 1;
         uint8_t mask_bytes[16] = {0};
-        if (mask->sa_len > addr_off) {
-            size_t available = mask->sa_len - addr_off;
-            size_t copy = available < bytes ? available : bytes;
-            memcpy(mask_bytes, (const uint8_t *)mask + addr_off, copy);
-            if (available > bytes)
-                return -1;
+        if (mask->sa_len != 0u &&
+            nf_route_sockaddr_copy_address((const uint8_t *)mask,
+                                           mask->sa_len,addr_off,
+                                           mask_bytes,bytes,sockaddr_bytes)!=0) {
+            nf_log_printf("[nanofirewall] selective-route decode=REFUSED field=netmask family=%d sa-len=%u reason=NONZERO_OR_OVERSIZE_TRAILER\\n",
+                          dst->sa_family,(unsigned)mask->sa_len);
+            return -1;
         }
         if (mask_prefix(mask_bytes, bytes, &out->prefix_length))
             return -1;
@@ -591,8 +595,8 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                  * It could be a more-specific forwarding route, so selective
                  * enforcement must not claim coverage around it.
                  */
-                nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_FOREIGN_IP_ROUTE flags=0x%x coverage=UNPROVEN\n",
-                              families[f],off,(unsigned)flags);
+                nf_log_printf("[nanofirewall] selective-route scan=FAILED family=%d offset=%zu reason=UNDECODABLE_FOREIGN_IP_ROUTE flags=0x%x addrs=0x%x msglen=%u coverage=UNPROVEN\n",
+                              families[f],off,(unsigned)flags,(unsigned)rtm->rtm_addrs,(unsigned)rtm->rtm_msglen);
                 free(buf);
                 return -1;
             }

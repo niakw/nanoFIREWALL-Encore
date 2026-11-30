@@ -44,6 +44,18 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("nf_selective_route_ps5_restore",h)
         self.assertIn("default route: never part of selective ownership",c)
 
+    def test_bsd_full_sockaddr_is_zero_padded_not_rejected(self):
+        c=(ROOT/"src"/"selective_route_ps5.c").read_text()
+        h=(ROOT/"src"/"route_sockaddr_bytes.h").read_text()
+        workflow=(ROOT/".github/workflows/diagnostic.yml").read_text()
+        self.assertIn('#include "route_sockaddr_bytes.h"',c)
+        self.assertEqual(c.count("nf_route_sockaddr_copy_address("),2)
+        self.assertIn("dst->sa_len,addr_off",c)
+        self.assertIn("mask->sa_len,addr_off",c)
+        self.assertIn("NONZERO_OR_OVERSIZE_TRAILER",c)
+        self.assertIn("sa[address_offset + i] != 0u",h)
+        self.assertIn("test_route_sockaddr_bytes.c",workflow)
+
     def test_runtime_requires_debug_independent_pfroute_packet_transition(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
         self.assertIn("authority=PF_ROUTE",r)

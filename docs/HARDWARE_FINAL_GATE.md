@@ -354,3 +354,21 @@ unreachable while unrelated Internet remains usable, and clean shutdown removes
 all owned reject routes and restores the original IPFW state. Until that evidence
 exists, no production qualification bit, autoload approval, or release claim is
 authorized.
+
+## Console log — selective preflight failed (2026-11-30 03:45 UTC)
+
+On firmware 13.60, build `f0be104b` loaded and verified 7,698
+IPFW table entries, then refused `allow_internet_except` at the first
+existing IPv4 PF_ROUTE entry: `offset=0`, `flags=0x803`,
+`UNDECODABLE_FOREIGN_IP_ROUTE`. No selective reject routes were installed;
+the program logged a successful IPFW rollback and exit 15.
+The IPv4 routing dump measured 1,216,920 bytes. That alone does not prove
+that the large table consists of owned orphan routes.
+
+A confirmed source defect in `extract_route` rejected full-length BSD
+`sockaddr_in` or `sockaddr_in6` destinations and netmasks merely because
+zero padding followed the 4- or 16-byte address. The decoder now accepts
+compact and zero-padded full structures, but refuses overlong structures
+or nonzero trailing bytes. ASan/UBSan host fixtures cover both families and
+malformed tails. Actual console routing compatibility and packet blocking
+remain unqualified until the next hardware run.
