@@ -59,3 +59,16 @@ class DiagnosticSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class EnlargedRouteInventoryBounds(unittest.TestCase):
+    def test_ps5_inventory_capacity_covers_observed_large_ipv4_dump(self):
+        h=(ROOT/"src"/"ps5_snapshot_source.h").read_text()
+        source=(ROOT/"src"/"ps5_snapshot_source.c").read_text()
+        self.assertIn("#define NF_PS5_MAX_ROUTES 8192u",h)
+        self.assertIn("#define NF_PS5_MAX_ROUTE_DUMP_BYTES (4u * 1024u * 1024u)",h)
+        self.assertIn("bytes > NF_PS5_MAX_ROUTE_DUMP_BYTES",source)
+        self.assertIn("*total >= NF_PS5_MAX_ROUTES",source)
+        self.assertIn("NF_PS5_MAX_ROUTES - *total",source)
+        self.assertGreater(4*1024*1024,1216920)
+        self.assertGreater(8192,4690)
+

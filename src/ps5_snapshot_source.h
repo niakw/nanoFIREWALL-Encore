@@ -9,10 +9,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NF_PS5_MAX_ROUTES 4096u
+#define NF_PS5_MAX_ROUTES 8192u
 #define NF_PS5_MAX_INTERFACES 64u
 #define NF_PS5_MAX_ADDRESSES 128u
-#define NF_PS5_MAX_ROUTE_DUMP_BYTES (1024u * 1024u)
+#define NF_PS5_MAX_ROUTE_DUMP_BYTES (4u * 1024u * 1024u)
 
 typedef struct {
     nf_config config;

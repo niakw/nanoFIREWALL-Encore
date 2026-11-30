@@ -372,3 +372,15 @@ compact and zero-padded full structures, but refuses overlong structures
 or nonzero trailing bytes. ASan/UBSan host fixtures cover both families and
 malformed tails. Actual console routing compatibility and packet blocking
 remain unqualified until the next hardware run.
+
+## Bounded startup inventory capacity — 2026-11-30 03:45 log
+
+The same console log proved that the IPv4 dump size was 1,216,920 bytes,
+exceeding the old read-only inventory cap of 1 MiB. Thus the `PF_ROUTE
+IPv4` inventory failed before parsing; it did not prove that all route
+entries were malformed. The old fixed 4,096-entry capacity also fell below
+the previously observed 4,690-entry selective route prefix count. The
+explicit inventory bounds are now 4 MiB per family and 8,192 entries total,
+with the same reject-on-overflow behavior and no route mutation. This
+does **not** bypass strict FIB proof or make an incomplete inventory trusted;
+it simply allows the observed bounded dump to be examined.
