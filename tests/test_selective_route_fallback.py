@@ -65,6 +65,12 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertLess(
             r.index("nf_selective_route_ps5_enforce("),
             r.index("/* Seed counter identities immediately after verified activation. */"))
+        self.assertIn("selective-startup-failure=ROLLED_BACK",r)
+        rollback=r.split("Selective PF_ROUTE admission happens after the IPFW generation",1)[1]
+        self.assertIn("nf_ipfw_backend_ps5_deactivate(&backend)",rollback)
+        self.assertIn("nf_packet_runtime_restore(&runtime)",rollback)
+        self.assertIn("!selective_routes.compromised",rollback)
+        self.assertIn("!runtime.tx_session.recovery_compromised",rollback)
 
 if __name__=="__main__":
     unittest.main()
