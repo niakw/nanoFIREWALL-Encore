@@ -20,6 +20,8 @@
 #define NF_ROUTE_STATE_OWNED 1u
 #define NF_ROUTE_STATE_FOREIGN 2u
 #define NF_ROUTE_STATE_AMBIGUOUS 3u
+#define NF_ROUTE_STATE_BYPASS 4u
+#define NF_ROUTE_STATE_OWNED_BYPASS 5u
 
 static size_t sa_span(size_t n) {
     size_t a = sizeof(long);
@@ -160,6 +162,27 @@ static int cidr_cmp(const void *ap, const void *bp) {
         return cmp;
     return (a->prefix_length > b->prefix_length) -
            (a->prefix_length < b->prefix_length);
+}
+
+static int cidr_contains(const nf_cidr *parent,const nf_cidr *child) {
+    if(!parent||!child||parent->family!=child->family||
+       parent->prefix_length>=child->prefix_length)return 0;
+    return cidr_overlap(child,parent->family,parent->address,parent->prefix_length);
+}
+
+static void mark_more_specific_bypass(const nf_selective_route_ps5 *c,
+                                      const nf_cidr *route,uint8_t *state) {
+    if(!c||!route||!state)return;
+    for(size_t i=0;i<c->owned_count;++i){
+        if(!cidr_contains(&c->owned[i],route))continue;
+        if(state[i]==NF_ROUTE_STATE_ABSENT)
+            state[i]=NF_ROUTE_STATE_BYPASS;
+        else if(state[i]==NF_ROUTE_STATE_OWNED)
+            state[i]=NF_ROUTE_STATE_OWNED_BYPASS;
+        else if(state[i]!=NF_ROUTE_STATE_BYPASS&&
+                state[i]!=NF_ROUTE_STATE_OWNED_BYPASS)
+            state[i]=NF_ROUTE_STATE_AMBIGUOUS;
+    }
 }
 
 static ssize_t cidr_find(const nf_selective_route_ps5 *c,
@@ -523,12 +546,15 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                     uint8_t found = ((flags & need) == need) ?
                                     NF_ROUTE_STATE_OWNED :
                                     NF_ROUTE_STATE_FOREIGN;
-                    /* Multiple exact routes are ambiguous even if one carries
-                     * our marker; never collapse a multipath collision. */
-                    if (state[index] != NF_ROUTE_STATE_ABSENT)
-                        state[index] = NF_ROUTE_STATE_AMBIGUOUS;
+                    /* Preserve a previously observed more-specific bypass
+                     * while recording whether the exact reject is ours. */
+                    if(state[index]==NF_ROUTE_STATE_BYPASS&&
+                       found==NF_ROUTE_STATE_OWNED)
+                        state[index]=NF_ROUTE_STATE_OWNED_BYPASS;
+                    else if(state[index]!=NF_ROUTE_STATE_ABSENT)
+                        state[index]=NF_ROUTE_STATE_AMBIGUOUS;
                     else
-                        state[index] = found;
+                        state[index]=found;
                 } else if ((flags & need) == need) {
                     /*
                      * A prior nanoFirewall generation may have left an owned
@@ -542,6 +568,12 @@ static int scan_owned(nf_selective_route_ps5 *c, uint8_t *state) {
                     c->compromised=1;
                     free(buf);
                     return -1;
+                } else {
+                    /* A foreign route that is more specific than an owned
+                     * deny prefix wins longest-prefix match and can bypass
+                     * the reject route even though there is no exact
+                     * collision. Track that condition explicitly. */
+                    mark_more_specific_bypass(c,&cidr,state);
                 }
             } else if (parsed < 0) {
                 /*
@@ -641,6 +673,17 @@ int nf_selective_route_ps5_recover_current_orphans(
             free(state);
             goto fail_preserve_compromise;
         }
+        if(state[i]==NF_ROUTE_STATE_OWNED_BYPASS){
+            nf_log_printf("[nanofirewall] selective-route preflight=REFUSED conflict-index=%zu state=OWNED_WITH_MORE_SPECIFIC_BYPASS recovery=REBOOT_OR_NETWORK_RESET\n",i);
+            c->compromised=1;
+            free(state);
+            goto fail_preserve_compromise;
+        }
+        if(state[i]==NF_ROUTE_STATE_BYPASS){
+            nf_log_printf("[nanofirewall] selective-route preflight=REFUSED conflict-index=%zu state=MORE_SPECIFIC_FOREIGN_BYPASS\n",i);
+            free(state);
+            goto fail;
+        }
         if(state[i]==NF_ROUTE_STATE_FOREIGN){
             nf_log_printf("[nanofirewall] selective-route preflight=REFUSED conflict-index=%zu state=FOREIGN_EXACT_ROUTE\n",i);
             free(state);
@@ -734,6 +777,17 @@ int nf_selective_route_ps5_enforce(nf_selective_route_ps5 *c,
             c->compromised=1;
             free(state);
             return -1;
+        }
+        if(state[i]==NF_ROUTE_STATE_OWNED_BYPASS){
+            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=OWNED_WITH_MORE_SPECIFIC_BYPASS\n",i);
+            c->compromised=1;
+            free(state);
+            return -1;
+        }
+        if(state[i]==NF_ROUTE_STATE_BYPASS){
+            nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=MORE_SPECIFIC_FOREIGN_BYPASS\n",i);
+            free(state);
+            goto fail;
         }
         if(state[i]==NF_ROUTE_STATE_FOREIGN){
             nf_log_printf("[nanofirewall] selective-route enforce=REFUSED conflict-index=%zu state=FOREIGN_EXACT_ROUTE\n",i);
@@ -853,11 +907,16 @@ int nf_selective_route_ps5_reconcile(nf_selective_route_ps5 *c) {
         if (state[i] == NF_ROUTE_STATE_OWNED)
             continue;
         if (state[i] == NF_ROUTE_STATE_FOREIGN ||
-            state[i] == NF_ROUTE_STATE_AMBIGUOUS) {
+            state[i] == NF_ROUTE_STATE_AMBIGUOUS ||
+            state[i] == NF_ROUTE_STATE_BYPASS ||
+            state[i] == NF_ROUTE_STATE_OWNED_BYPASS) {
+            const char *reason=
+                state[i]==NF_ROUTE_STATE_AMBIGUOUS?"AMBIGUOUS_DUPLICATE_EXACT_ROUTE":
+                state[i]==NF_ROUTE_STATE_BYPASS?"MORE_SPECIFIC_FOREIGN_BYPASS":
+                state[i]==NF_ROUTE_STATE_OWNED_BYPASS?"OWNED_WITH_MORE_SPECIFIC_BYPASS":
+                "FOREIGN_EXACT_ROUTE";
             nf_log_printf("[nanofirewall] selective-route reconcile=REFUSED index=%zu reason=%s\n",
-                          i,state[i]==NF_ROUTE_STATE_AMBIGUOUS?
-                          "AMBIGUOUS_DUPLICATE_EXACT_ROUTE":
-                          "FOREIGN_EXACT_ROUTE");
+                          i,reason);
             free(state);
             c->compromised = 1;
             return -1;
@@ -900,9 +959,11 @@ int nf_selective_route_ps5_restore(nf_selective_route_ps5 *c) {
     int failed = 0;
     for (size_t i = c->owned_count; i > 0; --i) {
         size_t index = i - 1u;
-        if (state[index] == 0u)
+        if (state[index] == NF_ROUTE_STATE_ABSENT ||
+            state[index] == NF_ROUTE_STATE_BYPASS)
             continue;
-        if (state[index] != 1u) {
+        if (state[index] != NF_ROUTE_STATE_OWNED &&
+            state[index] != NF_ROUTE_STATE_OWNED_BYPASS) {
             failed = 1;
             nf_log_printf("[nanofirewall] selective-route restore=REFUSED index=%zu reason=EXACT_ROUTE_NOT_OWNED\n",
                           index);
@@ -925,7 +986,8 @@ int nf_selective_route_ps5_restore(nf_selective_route_ps5 *c) {
         failed = 1;
     } else {
         for (size_t i = 0; i < c->owned_count; ++i)
-            if (state[i] == 1u)
+            if (state[i] == NF_ROUTE_STATE_OWNED ||
+                state[i] == NF_ROUTE_STATE_OWNED_BYPASS)
                 failed = 1;
     }
     free(state);
