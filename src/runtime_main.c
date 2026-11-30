@@ -1549,6 +1549,20 @@ int main(void) {
            raw_firmware,
            (int)policy.runtime.mode);
 
+    int ipfw_ready = nf_ipfw_qualification_allows_runtime(
+        nf_ipfw_qualification_current(),
+        firmware.major, firmware.minor);
+    if(!ipfw_ready&&
+       (policy.runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT||
+        policy.runtime.mode==NF_MODE_RULES)){
+        printf("[nanofirewall] ERROR stage=backend-admission mode=%s reason=IPFW_PACKET_EFFECT_UNQUALIFIED filter=NOT_ACTIVE no-network-mutation exit=13\n",
+               runtime_mode_name(policy.runtime.mode));
+        nf_log_close();
+        nf_ps5_lock_release(&lock_fd);
+        nf_firewall_policy_free(&policy);
+        return 13;
+    }
+
     if (policy.runtime.mode == NF_MODE_OBSERVE) {
         puts("[nanofirewall] IPFW capability inventory: read-only");
         nf_ipfw_probe_readonly();
@@ -1596,10 +1610,6 @@ int main(void) {
             policy.runtime.mode==NF_MODE_OBSERVE?"OBSERVE_NO_FILTER":"ACTIVE_CANDIDATE");
     }
     int exit_code;
-    int ipfw_ready = nf_ipfw_qualification_allows_runtime(
-        nf_ipfw_qualification_current(),
-        firmware.major, firmware.minor);
-
     printf("[nanofirewall] INFO stage=backend-selection mode=%s ipfw-qualified=%d planned-backend=%s\n",
            runtime_mode_name(policy.runtime.mode),ipfw_ready,
            policy.runtime.mode==NF_MODE_OBSERVE?"observe":
