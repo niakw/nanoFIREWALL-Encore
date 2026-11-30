@@ -43,6 +43,25 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertNotIn("before.route_ifindex!=c->route_ifindex4||",route)
         self.assertNotIn("before.route_ifindex!=c->route_ifindex6||",route)
 
+    def test_selective_deny_is_defaultless_and_reuses_no_internet_guard(self):
+        runtime=(ROOT/"src/runtime_main.c").read_text()
+        route=(ROOT/"src/route_containment_ps5.c").read_text()
+        native=(ROOT/"src/native_selective_route_ps5.c").read_text()
+        self.assertIn("selective-network-baseline=DEFAULTLESS",runtime)
+        self.assertIn("nf_route_containment_ps5_reconcile_defaults_only",runtime)
+        self.assertIn("nf_native_selective_route_ps5_sync_split_transport(",runtime)
+        self.assertIn("split-transport=/1+/1",runtime)
+        self.assertIn("default-route-policy=DELETE_RECREATED_/0",runtime)
+        self.assertIn("selective-defaultless=OK",route)
+        self.assertIn("PRESERVE_WHILE_REMOVING_DEFAULT",route)
+        self.assertIn(".prefix_length=1",native)
+        self.assertIn("default-route=ABSENT split-transport=ACTIVE",native)
+        shutdown=runtime.split("shutdown: update worker drained",1)[1]
+        self.assertLess(shutdown.index("nf_native_selective_route_ps5_restore(&native_selective)"),
+                        shutdown.index("nf_route_containment_ps5_restore(&route_guard)"))
+        self.assertLess(shutdown.index("nf_route_containment_ps5_restore(&route_guard)"),
+                        shutdown.index("nf_ipfw_backend_ps5_deactivate(&backend)"))
+
     def test_failure_proof_and_route_rollback_contract(self):
         route=(ROOT/"src/route_containment_ps5.c").read_text()
         runtime=(ROOT/"src/runtime_main.c").read_text()
