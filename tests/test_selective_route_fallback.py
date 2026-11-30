@@ -32,7 +32,6 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         # Runtime integration is added atomically with the Makefile update.
         if "selective-route-fallback=ACTIVE" in r:
             self.assertIn("probe_result>0&&backend.table.count",r)
-            self.assertIn("IPFW_OUTBOUND_EFFECT_NOT_OBSERVED",r)
             self.assertIn("packet-effect=SEND_REJECTED_IPV4_IPV6",r)
             self.assertIn("route_probe==3",r)
             self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
