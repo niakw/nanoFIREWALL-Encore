@@ -285,6 +285,33 @@ static void detailed_prefix_matrix_accepts_all_canonical_lengths(void) {
     }
 }
 
+static void detailed_short_bsd_destination_is_zero_extended(void) {
+    nf_route_wire_layout l=layout();
+    uint8_t data[256]={0};
+    data[H_VERSION]=5; data[H_TYPE]=4;
+    uint16_t index=7; memcpy(data+H_INDEX,&index,sizeof(index));
+    uint32_t addrs=RTA_DST_T|RTA_MASK_T;
+    memcpy(data+H_ADDRS,&addrs,sizeof(addrs));
+
+    size_t off=H_SIZE;
+    uint8_t *dst=data+off;
+    memset(dst,0,8);
+    dst[0]=7; /* addr offset 4 + 192.168.50, trailing .0 omitted */
+    dst[1]=AF4_T;
+    dst[4]=192; dst[5]=168; dst[6]=50;
+    off+=8;
+
+    off+=mask_sockaddr_write(data+off,AF4_T,24);
+    uint16_t len=(uint16_t)off; memcpy(data+H_MSG_LEN,&len,sizeof(len));
+
+    nf_route route; nf_route_network_detail detail; size_t count=0;
+    uint8_t expected[4]={192,168,50,0};
+    assert(nf_parse_route_snapshot_detailed(
+        data,off,&l,&route,&detail,1,&count)==NF_ROUTE_PARSE_OK);
+    assert(count==1 && detail.valid && detail.prefix_length==24);
+    assert(memcmp(detail.network,expected,4)==0);
+}
+
 static void detailed_short_bsd_netmask_is_zero_extended(void) {
     nf_route_wire_layout l=layout();
     uint8_t data[256]={0};
@@ -423,6 +450,7 @@ int main(void) {
     detailed_host_route_without_mask_gets_full_prefix();
     detailed_noncanonical_network_and_bad_mask_fail();
     detailed_prefix_matrix_accepts_all_canonical_lengths();
+    detailed_short_bsd_destination_is_zero_extended();
     detailed_short_bsd_netmask_is_zero_extended();
     rejects_ambiguous_or_impossible_layout();
     rejects_malformed_and_unknown_input();

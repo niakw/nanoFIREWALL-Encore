@@ -169,13 +169,22 @@ static nf_route_parse_result build_network_detail(
 
     memset(detail, 0, sizeof(*detail));
 
-    if (!dst || !dst->data ||
-        dst->logical_len < address_offset + address_bytes)
+    if (!dst || !dst->data || dst->logical_len < 2)
         return NF_ROUTE_PARSE_BAD_SOCKADDR;
 
     uint8_t destination[16] = {0};
     uint8_t mask[16] = {0};
-    memcpy(destination, dst->data + address_offset, address_bytes);
+    /*
+     * BSD route dumps may shorten destination sockaddrs by trimming trailing
+     * zero bytes. Zero-extend the omitted address suffix exactly like we do
+     * for compact netmasks; requiring a full sockaddr rejects valid network
+     * routes such as 192.168.50.0/24 or 2001:db8::/32.
+     */
+    if (dst->logical_len > address_offset) {
+        size_t available = dst->logical_len - address_offset;
+        size_t copy = available < address_bytes ? available : address_bytes;
+        memcpy(destination, dst->data + address_offset, copy);
+    }
 
     if (!netmask || !netmask->data) {
         if ((flags & layout->rtf_host) != 0) {

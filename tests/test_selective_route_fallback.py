@@ -35,6 +35,8 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
             self.assertIn("packet-effect=SEND_REJECTED_IPV4_IPV6",r)
             self.assertIn("route_probe==3",r)
             self.assertIn("nf_selective_route_ps5_restore(&selective_routes)",r)
+            self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)
+            self.assertIn("CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES",r)
 
 if __name__=="__main__":
     unittest.main()

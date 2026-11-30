@@ -197,8 +197,26 @@ static int collect_packet_wrapper(void *opaque,
     app_context *app = opaque;
     nf_runtime_snapshot route_snapshot;
     memset(&route_snapshot, 0, sizeof(route_snapshot));
-    if (nf_ps5_collect_packet_scope(&app->snapshot, &route_snapshot) != 0)
+    if (nf_ps5_collect_packet_scope(&app->snapshot, &route_snapshot) != 0) {
+        /*
+         * allow_internet_except materialization never consumes LAN/local
+         * routes: default policy is ALLOW and only explicit deny CIDRs are
+         * added. Do not disable the firewall because an unrelated PF_ROUTE
+         * entry is not decodable. Other modes keep strict topology handling.
+         */
+        if (app->snapshot.config.mode == NF_MODE_ALLOW_INTERNET_EXCEPT) {
+            static int reported;
+            if (!reported) {
+                nf_log_puts("[nanofirewall] WARNING packet-scope=UNAVAILABLE mode=allow_internet_except action=CONTINUE_WITHOUT_LOCAL_ROUTE_RULES");
+                reported = 1;
+            }
+            snapshot->routes = app->snapshot.routes;
+            snapshot->details = app->snapshot.details;
+            snapshot->route_count = 0;
+            return 0;
+        }
         return -1;
+    }
     snapshot->routes = route_snapshot.routes;
     snapshot->details = app->snapshot.details;
     snapshot->route_count = route_snapshot.route_count;
@@ -1355,11 +1373,18 @@ int main(void) {
     int inventory_rc=nf_ps5_network_inventory_startup(
         &app.snapshot,&app.inventory_signature);
     if(inventory_rc!=0&&policy.runtime.mode!=NF_MODE_OBSERVE){
-        puts("[nanofirewall] ERROR stage=network-inventory reason=incomplete-snapshot filter=NOT_ACTIVE no-route-mutation exit=19");
-        nf_firewall_policy_free(&policy);
-        nf_log_close();
-        nf_ps5_lock_release(&lock_fd);
-        return 19;
+        if(policy.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT){
+            app.inventory_signature=0;
+            puts("[nanofirewall] WARNING stage=network-inventory reason=incomplete-snapshot mode=allow_internet_except action=CONTINUE_FILTER_WITHOUT_LOCAL_ROUTE_RULES");
+            /* Emit exact parser diagnostics once, but do not mutate anything. */
+            nf_ps5_probe_snapshot_readonly(&app.snapshot);
+        }else{
+            puts("[nanofirewall] ERROR stage=network-inventory reason=incomplete-snapshot filter=NOT_ACTIVE no-route-mutation exit=19");
+            nf_firewall_policy_free(&policy);
+            nf_log_close();
+            nf_ps5_lock_release(&lock_fd);
+            return 19;
+        }
     }
     if(policy.runtime.mode==NF_MODE_OBSERVE)nf_ps5_probe_snapshot_readonly(&app.snapshot);
     if (nf_ps5_status_init(
