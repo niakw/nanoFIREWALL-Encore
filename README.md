@@ -32,7 +32,7 @@ The initial **PS5 13.60 manual preview** packages `no_internet` and `allow_inter
 | Feature | What it does |
 |---|---|
 | **No Internet** | Combines IPFW policy with removal of observed IPv4 and IPv6 default routes, without disabling the entire Wi-Fi/Ethernet interface |
-| **Selective blocklist** | Allows ordinary Internet routing while loading selected IPv4/IPv6 deny destinations into native IPFW tables |
+| **Selective blocklist** | Allows ordinary Internet routing while loading selected IPv4/IPv6 deny destinations into IPFW; on current unqualified 13.60 the selective enforcement authority also requires owned `PF_ROUTE` `RTF_REJECT` routes with packet-effect proof |
 | **Selective allowlist** | Compiles explicit allowed destinations with a default-deny packet policy; **not tested on a real console** |
 | **Advanced rules** | Ordered IP/CIDR, direction, TCP/UDP/ICMP, port and optional interface matching |
 | **Network awareness** | Inventories Ethernet, Wi-Fi and loopback interfaces; IPv4/IPv6 addresses and `PF_ROUTE` entries before activation |
@@ -48,9 +48,11 @@ flowchart TD
     I["Read-only startup inventory<br/>getifaddrs + PF_ROUTE"] --> P["nanoFirewall policy engine"]
     P --> F["Native IPFW packet rules<br/>ALLOW / DENY · CIDR · ports"]
     P --> R["Default-route guard<br/>no_internet only"]
+    P --> S["Selective reject routes<br/>allow_internet_except · unqualified 13.60"]
     B -. "Packets that traverse the IPFW hook" .-> F
     B --> RT["Kernel routing table"]
     F -. "Packet verdicts where intercepted" .-> RT
+    S -. "Owned RTF_REJECT CIDRs + readback + probe" .-> RT
     R -. "Remove / recheck / restore defaults" .-> RT
     RT --> N["LAN / Internet"]
     D["nanoDNS Encore (optional)<br/>Hostname / DNS-answer layer"] -. "DNS requests handled by nanoDNS" .-> B
@@ -61,7 +63,7 @@ flowchart TD
     class R guard
 ```
 
-**Two different enforcement layers:** IPFW decides whether packets matching installed rules should pass; the route guard removes ordinary WAN defaults in `no_internet`. The route guard operates at the routing level and **does not** individually destroy `wlan0`, `wlan1` or `eth0`. The packet backend is not limited to any one named interface; that does not prove every system packet traverses its hook.
+**Multiple enforcement layers:** IPFW provides the native packet-rule plan; `no_internet` independently removes ordinary WAN defaults; and on the current manual-unqualified 13.60 selective path, owned `PF_ROUTE` reject routes are required before `allow_internet_except` may report active packet effect. The route guard operates at the routing level and **does not** individually destroy `wlan0`, `wlan1` or `eth0`. The packet backend is not limited to any one named interface; that does not prove every system packet traverses its hook.
 
 All active modes perform read-only network discovery before applying a policy. A topology inventory runs every five seconds. `no_internet` additionally checks default-route recreation at the configured reconciliation interval. Active IPFW rules stay **frozen after activation**; a topology change alone does not install unreviewed new rules.
 
