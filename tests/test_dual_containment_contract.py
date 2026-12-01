@@ -62,6 +62,15 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertLess(shutdown.index("nf_route_containment_ps5_restore(&route_guard)"),
                         shutdown.index("nf_ipfw_backend_ps5_deactivate(&backend)"))
 
+    def test_unqualified_ipv6_has_no_escape_transport(self):
+        native=(ROOT/"src"/"native_selective_route_ps5.c").read_text()
+        runtime=(ROOT/"src"/"runtime_main.c").read_text()
+        self.assertIn("effective6=use6&&s->qualified6",native)
+        self.assertIn("family=IPv6 carriers=DISABLED",native)
+        self.assertIn("skipped-ipv6=%zu",native)
+        self.assertIn("DEFAULTLESS",runtime)
+        self.assertIn("nf_route_containment_ps5_reconcile_defaults_only",runtime)
+
     def test_failure_proof_and_route_rollback_contract(self):
         route=(ROOT/"src/route_containment_ps5.c").read_text()
         runtime=(ROOT/"src/runtime_main.c").read_text()
