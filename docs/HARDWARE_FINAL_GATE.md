@@ -650,3 +650,23 @@ routes.
 Cleanup is fail-closed: split `/1` carriers are removed before the selective
 deny routes, the captured Sony defaults are restored only after all
 nanoFirewall-owned WAN routes are gone, and IPFW state is restored last.
+
+
+## 2026-12-01 — per-family selective qualification
+
+Hardware commit 2e5a0495 established asymmetric native behavior on firmware
+13.60. The IPv4 global-loopback sample read back as an exact /32 owned by lo0
+and changed the packet probe to ENETUNREACH. The equivalent IPv6 sample read
+back with the expected loopback/static/gateway shape but remained sendable.
+
+Selective admission is therefore per family. A family whose native deny route
+passes reversible qualification receives general split-WAN carriers (/1 + /1)
+and its more-specific deny routes. A family whose deny route is safely
+non-blocking is **not** allowed a WAN carrier at all: its captured Sony /0
+remains deleted by the shared route guard. This is fail-closed, not a bypass.
+
+The mass native deny set is filtered to qualified families only. The after-
+activation packet transition still includes every family that was active
+before startup, so a disabled family must become unreachable because its
+default route is absent. If no required family can qualify selective deny, the
+candidate refuses activation rather than silently becoming no_internet.
