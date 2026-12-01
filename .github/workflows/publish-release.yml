@@ -1,4 +1,4 @@
-name: Publish v0.1.0 PS5 13.60 release
+name: Publish v0.1.1 PS5 13.60 release
 
 on:
   workflow_run:
@@ -10,7 +10,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: nanofirewall-v0.1.0-release
+  group: nanofirewall-v0.1.1-release
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
          github.event.workflow_run.event == 'push' &&
          github.event.workflow_run.head_branch == 'main' &&
          github.event.workflow_run.head_repository.full_name == github.repository &&
-         startsWith(github.event.workflow_run.head_commit.message, 'release: v0.1.0') }}
+         startsWith(github.event.workflow_run.head_commit.message, 'release: v0.1.1') }}
     runs-on: ubuntu-24.04
     steps:
       - name: Verify exact trusted main identity and fetch notes
@@ -33,10 +33,10 @@ jobs:
           test "${#HEAD_SHA}" -eq 40
           case "$HEAD_SHA" in *[!0-9a-f]*) echo "Invalid workflow_run SHA"; exit 1 ;; esac
           test "$(gh api "repos/$GH_REPO/commits/main" --jq '.sha')" = "$HEAD_SHA"
-          test "$(gh api "repos/$GH_REPO/commits/$HEAD_SHA" --jq '.commit.message | split("\n")[0]')" = "release: v0.1.0"
+          test "$(gh api "repos/$GH_REPO/commits/$HEAD_SHA" --jq '.commit.message | split("\n")[0]')" = "release: v0.1.1"
           gh api \
             -H "Accept: application/vnd.github.raw+json" \
-            "repos/$GH_REPO/contents/docs/releases/v0.1.0.md?ref=$HEAD_SHA" \
+            "repos/$GH_REPO/contents/docs/releases/v0.1.1.md?ref=$HEAD_SHA" \
             > release-notes.md
           test -s release-notes.md
 
@@ -80,7 +80,7 @@ jobs:
 
           out=Path("release-assets")
           out.mkdir(exist_ok=True)
-          target=out/"nanoFirewall-Encore-v0.1.0-PS5-13.60.zip"
+          target=out/"nanoFirewall-Encore-v0.1.1-PS5-13.60.zip"
           with ZipFile(target,"w",compression=ZIP_DEFLATED,compresslevel=9) as z:
               for path in sorted(files):
                   info=ZipInfo(path,date_time=(1980,1,1,0,0,0))
@@ -113,18 +113,31 @@ jobs:
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          tag="v0.1.0"
+          tag="v0.1.1"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists; refusing to overwrite it."
             exit 1
           fi
           test "$(find release-assets -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
           gh release create "$tag" \
-            release-assets/nanoFirewall-Encore-v0.1.0-PS5-13.60.zip \
+            release-assets/nanoFirewall-Encore-v0.1.1-PS5-13.60.zip \
             --target "$TARGET_SHA" \
             --latest \
-            --title "nanoFirewall Encore v0.1.0 — Native PS5 Firewall for 13.60" \
+            --title "nanoFirewall Encore v0.1.1 — Native PS5 Firewall for 13.60" \
             --notes-file release-notes-final.md
+
+      - name: Mark v0.1.0 superseded
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release edit v0.1.0 \
+              --title "nanoFirewall Encore v0.1.0 — SUPERSEDED by v0.1.1" \
+              --prerelease \
+              --latest=false
+          fi
 
       - name: Verify published release shape
         env:
@@ -132,7 +145,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test "$(gh release view v0.1.0 --json isDraft --jq '.isDraft')" = "false"
-          test "$(gh release view v0.1.0 --json isPrerelease --jq '.isPrerelease')" = "false"
-          test "$(gh release view v0.1.0 --json assets --jq '.assets | length')" = "1"
-          test "$(gh release view v0.1.0 --json assets --jq '.assets[0].name')" = "nanoFirewall-Encore-v0.1.0-PS5-13.60.zip"
+          test "$(gh release view v0.1.1 --json isDraft --jq '.isDraft')" = "false"
+          test "$(gh release view v0.1.1 --json isPrerelease --jq '.isPrerelease')" = "false"
+          test "$(gh release view v0.1.1 --json assets --jq '.assets | length')" = "1"
+          test "$(gh release view v0.1.1 --json assets --jq '.assets[0].name')" = "nanoFirewall-Encore-v0.1.1-PS5-13.60.zip"

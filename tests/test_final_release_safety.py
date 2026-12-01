@@ -12,15 +12,15 @@ class FinalReleaseSafety(unittest.TestCase):
             "workflow_run.event == 'push'",
             "workflow_run.head_branch == 'main'",
             "workflow_run.head_repository.full_name == github.repository",
-            "release: v0.1.0",
+            "release: v0.1.1",
             "workflow_run.head_sha",
             'repos/$GH_REPO/commits/main',
-            "docs/releases/v0.1.0.md?ref=$HEAD_SHA",
+            "docs/releases/v0.1.1.md?ref=$HEAD_SHA",
             "actions/download-artifact@v7",
             "run-id: ${{ github.event.workflow_run.id }}",
             "assert set(files)==expected",
             'assert os.environ["HEAD_SHA"].encode("ascii") in elf',
-            "nanoFirewall-Encore-v0.1.0-PS5-13.60.zip",
+            "nanoFirewall-Encore-v0.1.1-PS5-13.60.zip",
             "assert not any(n.lower().endswith",
             "assets=list(out.glob",
             "assert assets==[target]",
@@ -28,6 +28,7 @@ class FinalReleaseSafety(unittest.TestCase):
             "--latest",
             "isPrerelease",
             "'.assets | length'",
+            "Mark v0.1.0 superseded",
         ):
             self.assertIn(token,p)
         self.assertNotIn("--prerelease",p)
@@ -37,7 +38,7 @@ class FinalReleaseSafety(unittest.TestCase):
         self.assertNotIn("actions/checkout",p)
 
     def test_release_notes_keep_scope_and_shutdown_contract(self):
-        n=(ROOT/"docs/releases/v0.1.0.md").read_text().lower()
+        n=(ROOT/"docs/releases/v0.1.1.md").read_text().lower()
         for token in (
             "native_selective_v1",
             "route_isolation_v1",
