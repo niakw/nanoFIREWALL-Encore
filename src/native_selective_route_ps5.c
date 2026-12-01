@@ -256,9 +256,14 @@ static int route_owned(const native_state *s,const observed_route *r){
     if(!s||!r||r->is_default)return 0;
     if(r->cidr.family==NF_RULE_AF_IPV4){
         uint32_t need=RTF_GATEWAY|RTF_STATIC;
-        int host_shape=r->cidr.prefix_length==32u?
-                       (r->flags&RTF_HOST)!=0:(r->flags&RTF_HOST)==0;
-        return s->qualified4&&(r->flags&need)==need&&host_shape&&
+        /*
+         * Firmware 13.60 proved that sceNetConfigAddRoute can install an
+         * exact /32 (PF_ROUTE netmask decodes to /32) without RTF_HOST.
+         * Ownership is therefore established by the exact parsed CIDR,
+         * gateway/static flags, loopback gateway and lo0 owner. RTF_HOST is
+         * advisory only and must not veto an otherwise exact owned route.
+         */
+        return s->qualified4&&(r->flags&need)==need&&
                r->ifindex==s->route_ifindex4&&gateway4_loopback(r);
     }
     uint32_t need=RTF_GATEWAY|RTF_STATIC;
@@ -550,15 +555,22 @@ static int qualify_one4(native_state *s,const nf_cidr *target){
     }
     uint32_t need=RTF_GATEWAY|RTF_STATIC;
     int blocked=probe_send(target,&e1)==0&&reject_errno(e1);
-    int host_shape=(r.flags&RTF_HOST)!=0;
-    int shape=(r.flags&need)==need&&host_shape&&
+    int host_flag=(r.flags&RTF_HOST)!=0;
+    /*
+     * The exact route was located through inspect_exact(), which compares
+     * the parsed destination+netmask CIDR to target. Firmware 13.60 may omit
+     * RTF_HOST even for that exact /32. Do not confuse an advisory flag with
+     * packet-effect authority.
+     */
+    int shape=(r.flags&need)==need&&
               r.ifindex==s->route_ifindex4&&gateway4_loopback(&r);
     int raw_del=native_del4(s,target);
     int absent=inspect_exact(target,NULL,&matches)==0&&matches==0;
     int restored=probe_send(target,&e2)==1;
-    nf_log_printf("[nanofirewall] NATIVE_ROUTE_QUALIFY family=IPv4 strategy=GLOBAL_LOOPBACK add-raw=0x%08x del-raw=0x%08x shape=%s gateway=LOOPBACK host-flag=%u route-ifindex=%u expected-lo0-ifindex=%u wan-ifindex=%u blocked=%u errno=%d cleanup=%s restored-send=%u\n",
+    nf_log_printf("[nanofirewall] NATIVE_ROUTE_QUALIFY family=IPv4 strategy=GLOBAL_LOOPBACK add-raw=0x%08x del-raw=0x%08x shape=%s gateway=LOOPBACK prefix=%u host-flag=%u host-flag-authority=ADVISORY flags=0x%08x route-ifindex=%u expected-lo0-ifindex=%u wan-ifindex=%u blocked=%u errno=%d cleanup=%s restored-send=%u\n",
                   (unsigned)raw_add,(unsigned)raw_del,shape?"MATCH":"MISMATCH",
-                  (unsigned)host_shape,(unsigned)r.ifindex,(unsigned)s->route_ifindex4,
+                  (unsigned)r.cidr.prefix_length,(unsigned)host_flag,(unsigned)r.flags,
+                  (unsigned)r.ifindex,(unsigned)s->route_ifindex4,
                   (unsigned)s->wan_ifindex4,(unsigned)blocked,e1,
                   absent?"CLEAN":"RESIDUAL",(unsigned)restored);
     return shape&&blocked&&absent&&restored?0:-1;
