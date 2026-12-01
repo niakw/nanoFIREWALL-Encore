@@ -18,8 +18,7 @@
 #include <string.h>
 #include <sys/sysctl.h>
 
-#define NF_ROUTE_MAX_DUMP_BYTES (1024u*1024u)
-#define NF_ROUTE_MAX_ROUTES 4096u
+/* Selective deny mode can legitimately add several thousand routes.\n * Keep the readback guard bounded, but large enough to validate the full\n * post-activation PF_ROUTE snapshot instead of treating expected growth as\n * corruption. */\n#define NF_ROUTE_MAX_DUMP_BYTES (8u*1024u*1024u)\n#define NF_ROUTE_MAX_ROUTES 65536u
 #define NF_ROUTE_NATIVE_ID_SCAN_MAX 16u
 
 typedef struct {

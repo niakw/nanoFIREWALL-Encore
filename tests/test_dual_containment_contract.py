@@ -21,6 +21,8 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("case NF_ROUTE_OTHER:++found.other;",route)
         self.assertIn("route-inventory phase=before family=IPv4",route)
         self.assertIn("route-inventory phase=after family=IPv6",route)
+        self.assertIn("#define NF_ROUTE_MAX_DUMP_BYTES (8u*1024u*1024u)",route)
+        self.assertIn("#define NF_ROUTE_MAX_ROUTES 65536u",route)
         self.assertIn("WAN_ISOLATION_NOT_PROVEN",route)
         self.assertIn("no claim of all-egress isolation",route)
         self.assertIn("restore-check family=IPv4",route)
