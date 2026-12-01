@@ -591,7 +591,8 @@ static int qualify_one6(native_state *s,const nf_cidr *target){
                   (unsigned)raw_add,(unsigned)raw_del,shape?"MATCH":"MISMATCH",
                   (unsigned)r.ifindex,(unsigned)blocked,e1,absent?"CLEAN":"RESIDUAL",(unsigned)restored);
     if(shape){s->v6_ifindex=r.ifindex;s->v6_signature_flags=(uint8_t)(r.flags&(RTF_GATEWAY|RTF_STATIC|RTF_REJECT));}
-    return shape&&blocked&&absent&&restored?0:-1;
+    if(!absent||!restored)return -1;
+    return shape&&blocked?0:1;
 }
 int nf_native_selective_route_ps5_open(nf_native_selective_route_ps5 *ctx){
     if(!ctx)return -1;memset(ctx,0,sizeof(*ctx));
@@ -632,21 +633,26 @@ int nf_native_selective_route_ps5_qualify(nf_native_selective_route_ps5 *ctx,
     }
     if((need4&&!v4)||(need6&&!v6))return -1;
     if(need4){
-        uint32_t gw=0,idx=0,native=0;int c=current_v4_context(s,&gw,&idx,&native);
-        if(c!=0)return -1;
+        uint32_t gw=0,idx=0,native=0;int current=current_v4_context(s,&gw,&idx,&native);
+        if(current!=0)return -1;
         unsigned lo0=if_nametoindex("lo0");
         if(!lo0)return -1;
         s->gateway4=gw;s->wan_ifindex4=idx;s->native_if4=native;
         s->route_ifindex4=(uint32_t)lo0;
-        if(qualify_one4(s,v4)!=0)return -1;
+        int q4=qualify_one4(s,v4);
+        if(q4!=0)return -1;
         s->qualified4=1;
     }
     if(need6){
-        if(qualify_one6(s,v6)!=0)return -1;
-        s->qualified6=1;
+        int q6=qualify_one6(s,v6);
+        if(q6<0)return -1;
+        if(q6==0)s->qualified6=1;
+        else nf_log_puts("[nanofirewall] native-selective family=IPv6 deny=UNQUALIFIED policy=FAIL_CLOSED_WAN_DISABLED transport-carriers=0");
     }
+    if((need4&&!s->qualified4)&&(need6&&!s->qualified6))return -1;
     nf_log_printf("[nanofirewall] native-selective qualification=PASS ipv4=%s ipv6=%s mutation-samples=RESTORED\n",
-                  need4?"PASS":"NOT_REQUIRED",need6?"PASS":"NOT_REQUIRED");
+                  need4?(s->qualified4?"PASS":"WAN_DISABLED"):"NOT_REQUIRED",
+                  need6?(s->qualified6?"PASS":"WAN_DISABLED"):"NOT_REQUIRED");
     return 0;
 }
 static int all_states_owned(const native_state *s,const uint8_t *state){
@@ -671,17 +677,32 @@ int nf_native_selective_route_ps5_sync_split_transport(
     int use4,int use6){
     if(!ctx||!ctx->opened||!ctx->opaque||ctx->compromised)return -1;
     native_state *s=ctx->opaque;
+    size_t d4=0,d6=0;
+    if((use4&&default_count_family(AF_INET,&d4)!=0)||
+       (use6&&default_count_family(AF_INET6,&d6)!=0)||
+       d4||d6){
+        nf_log_printf("[nanofirewall] split-transport sync=REFUSED reason=DEFAULT_ROUTE_PRESENT requested4=%u requested6=%u defaults4=%zu defaults6=%zu\n",
+                      (unsigned)!!use4,(unsigned)!!use6,d4,d6);
+        return -1;
+    }
+    int effective4=use4&&s->qualified4;
+    int effective6=use6&&s->qualified6;
+    if(!effective4&&!effective6)return -1;
+    if(use4&&!effective4)
+        nf_log_puts("[nanofirewall] split-transport family=IPv4 carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1");
+    if(use6&&!effective6)
+        nf_log_puts("[nanofirewall] split-transport family=IPv6 carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1");
     if(!ctx->transport_active)
-        return install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,use4,use6);
-    int changed=s->carrier_use4!=(uint8_t)!!use4||
-                s->carrier_use6!=(uint8_t)!!use6||
-                (use4&&(s->carrier_gateway4!=gateway4||s->carrier_ifindex4!=ifindex4))||
-                (use6&&(s->carrier_ifindex6!=ifindex6||
+        return install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,effective4,effective6);
+    int changed=s->carrier_use4!=(uint8_t)!!effective4||
+                s->carrier_use6!=(uint8_t)!!effective6||
+                (effective4&&(s->carrier_gateway4!=gateway4||s->carrier_ifindex4!=ifindex4))||
+                (effective6&&(s->carrier_ifindex6!=ifindex6||
                         memcmp(s->carrier_gateway6,gateway6,16)!=0));
     if(!changed)return 0;
     nf_log_puts("[nanofirewall] split-transport topology=CHANGED action=REBUILD_DEFAULTLESS_CARRIERS");
     if(remove_carriers(ctx)!=0)return -1;
-    if(install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,use4,use6)!=0){
+    if(install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,effective4,effective6)!=0){
         ctx->compromised=1;return -1;
     }
     return 0;
@@ -693,13 +714,20 @@ int nf_native_selective_route_ps5_enforce(nf_native_selective_route_ps5 *ctx,
        !entries||!count||count>NF_CIDR_TABLE_MAX_ENTRIES)return -1;
     native_state *s=ctx->opaque;
     s->owned=calloc(count,sizeof(*s->owned));if(!s->owned)return -1;
-    for(size_t i=0;i<count;++i){if(!public_target(&entries[i]))goto fail;s->owned[i]=entries[i];}
-    qsort(s->owned,count,sizeof(*s->owned),cidr_cmp);
+    size_t selected=0,skipped4=0,skipped6=0;
+    for(size_t i=0;i<count;++i){
+        if(!public_target(&entries[i]))goto fail;
+        if(entries[i].family==NF_RULE_AF_IPV4&&!s->qualified4){++skipped4;continue;}
+        if(entries[i].family==NF_RULE_AF_IPV6&&!s->qualified6){++skipped6;continue;}
+        s->owned[selected++]=entries[i];
+    }
+    if(!selected)goto fail;
+    qsort(s->owned,selected,sizeof(*s->owned),cidr_cmp);
     size_t unique=0;
-    for(size_t i=0;i<count;++i){if(unique&&cidr_cmp(&s->owned[unique-1u],&s->owned[i])==0)continue;s->owned[unique++]=s->owned[i];}
+    for(size_t i=0;i<selected;++i){if(unique&&cidr_cmp(&s->owned[unique-1u],&s->owned[i])==0)continue;s->owned[unique++]=s->owned[i];}
     s->owned_count=unique;
-    int has4=0,has6=0;for(size_t i=0;i<unique;++i){has4|=s->owned[i].family==NF_RULE_AF_IPV4;has6|=s->owned[i].family==NF_RULE_AF_IPV6;}
-    if((has4&&!s->qualified4)||(has6&&!s->qualified6))goto fail;
+    nf_log_printf("[nanofirewall] native-selective family-filter selected=%zu skipped-ipv4=%zu skipped-ipv6=%zu ipv4-qualified=%u ipv6-qualified=%u\n",
+                  unique,skipped4,skipped6,(unsigned)s->qualified4,(unsigned)s->qualified6);
     uint8_t *pre=calloc(unique,1u);if(!pre)goto fail;
     if(scan_owned(s,pre)!=0){free(pre);goto fail;}
     for(size_t i=0;i<unique;++i)if(pre[i]!=NF_NATIVE_STATE_ABSENT){
