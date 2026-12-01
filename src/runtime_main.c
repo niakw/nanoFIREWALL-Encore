@@ -1057,6 +1057,19 @@ static int run_packet_runtime(
                             int pre_probe=selective_send_probe_targets(
                                 route_probe_targets,route_probe_target_count,
                                 effective_has4,effective_has6,&before_route,"BEFORE_NATIVE_REJECT_ROUTES");
+                            /*
+                             * IPv6 is optional on the current selective path.
+                             * If it is already unroutable before our mutation
+                             * (for example no IPv6 /0 exists), preserve that
+                             * fail-closed state instead of aborting the whole
+                             * resident. IPv4 must still prove a clean pre-send.
+                             */
+                            if(pre_probe==0&&effective_has6&&
+                               before_route.tried6&&before_route.sent6!=1){
+                                nf_log_printf("[nanofirewall] selective-prebaseline family=IPv6 state=ALREADY_FAIL_CLOSED send-rc=%d errno=%d action=DISABLE_IPV6_CARRIER_CONTINUE_IPV4\n",
+                                              before_route.sent6,before_route.errno6);
+                                effective_has6=0;
+                            }
                             if(pre_probe!=0||
                                (effective_has4&&before_route.sent4!=1)||
                                (effective_has6&&before_route.sent6!=1)){
