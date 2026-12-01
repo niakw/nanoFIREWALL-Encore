@@ -251,7 +251,13 @@ nf_dns_packet_result nf_dns_parse_resolution(
 
     char allowed[NF_DNS_CNAME_DEPTH_MAX+1u][NF_DNS_NAME_MAX+1u];
     size_t allowed_count=1;
-    strcpy(allowed[0],expected);
+    {
+        size_t n = strlen(expected);
+        if (n > NF_DNS_NAME_MAX)
+            return NF_DNS_PACKET_MALFORMED;
+        memcpy(allowed[0], expected, n);
+        allowed[0][n] = '\0';
+    }
     uint32_t min_ttl=UINT32_MAX;
 
     for(unsigned depth=0;depth<NF_DNS_CNAME_DEPTH_MAX;++depth) {
@@ -263,7 +269,14 @@ nf_dns_packet_result nf_dns_parse_resolution(
                 continue;
             if(allowed_count>=NF_DNS_CNAME_DEPTH_MAX+1u)
                 return NF_DNS_PACKET_TOO_MANY;
-            strcpy(allowed[allowed_count++],records[i].data.cname);
+            {
+                size_t n = strlen(records[i].data.cname);
+                if (n > NF_DNS_NAME_MAX)
+                    return NF_DNS_PACKET_MALFORMED;
+                memcpy(allowed[allowed_count], records[i].data.cname, n);
+                allowed[allowed_count][n] = '\0';
+                ++allowed_count;
+            }
             if(records[i].ttl<min_ttl)
                 min_ttl=records[i].ttl;
             added=1;

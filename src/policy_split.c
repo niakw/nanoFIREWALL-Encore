@@ -9,7 +9,7 @@ const char *nf_policy_list_filename(nf_mode mode) {
     return NULL;
 }
 static int list_shape(const char *data, size_t size, const char *section) {
-    if (!data || !size || memchr(data, 0, size)) return 0;
+    if (!data || !section || !size || memchr(data, 0, size)) return 0;
     int seen = 0;
     size_t pos = 0;
     while (pos < size) {
@@ -17,11 +17,21 @@ static int list_shape(const char *data, size_t size, const char *section) {
         while (pos < size && data[pos] != '\n') ++pos;
         size_t b = pos;
         if (pos < size) ++pos;
+        if (a > b || b > size) return 0;
         for (size_t i=a;i<b;++i)
             if (data[i]=='#' || data[i]==';') { b=i; break; }
-        while (a<b && isspace((unsigned char)data[a])) ++a;
-        while (b>a && isspace((unsigned char)data[b-1])) --b;
+        while (a<b) {
+            if (a>=size) return 0;
+            if (!isspace((unsigned char)data[a])) break;
+            ++a;
+        }
+        while (b>a) {
+            if (b>size) return 0;
+            if (!isspace((unsigned char)data[b-1])) break;
+            --b;
+        }
         if (a==b) continue;
+        if (a>=size) return 0;
         if (data[a]=='[') {
             if (seen || b-a!=strlen(section) || memcmp(data+a,section,b-a))
                 return 0;

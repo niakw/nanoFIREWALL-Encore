@@ -94,8 +94,17 @@ static nf_policy_file_result add_interface(nf_firewall_policy *p,
             return NF_POLICY_FILE_DUPLICATE_INTERFACE;
     if (p->runtime.trusted_interface_count >= NF_CONFIG_MAX_TRUSTED_INTERFACES)
         return NF_POLICY_FILE_TOO_MANY_INTERFACES;
-    strcpy(p->runtime.trusted_interfaces[p->runtime.trusted_interface_count++],
-           name);
+    {
+        size_t n = strlen(name);
+        char *destination =
+            p->runtime.trusted_interfaces[p->runtime.trusted_interface_count];
+
+        if (n > NF_CONFIG_INTERFACE_NAME_MAX)
+            return NF_POLICY_FILE_BAD_INTERFACE;
+        memcpy(destination, name, n);
+        destination[n] = '\0';
+        ++p->runtime.trusted_interface_count;
+    }
     return NF_POLICY_FILE_OK;
 }
 
@@ -135,7 +144,13 @@ static nf_policy_file_result parse_dns_profile(nf_firewall_policy *p,
         strcmp(value, "nanodns") != 0 &&
         strcmp(value, "nanodns4096") != 0)
         return NF_POLICY_FILE_BAD_DNS_PROFILE;
-    strcpy(p->companion_dns_profile, value);
+    {
+        size_t n = strlen(value);
+        if (n > NF_POLICY_DNS_PROFILE_MAX)
+            return NF_POLICY_FILE_BAD_DNS_PROFILE;
+        memcpy(p->companion_dns_profile, value, n);
+        p->companion_dns_profile[n] = '\0';
+    }
     p->dns_profile_explicit = 1;
     return NF_POLICY_FILE_OK;
 }

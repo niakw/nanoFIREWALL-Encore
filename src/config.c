@@ -40,7 +40,17 @@ static nf_config_result add_interface(nf_config *config, const char *name) {
         NF_CONFIG_MAX_TRUSTED_INTERFACES)
         return NF_CONFIG_TOO_MANY_INTERFACES;
 
-    strcpy(config->trusted_interfaces[config->trusted_interface_count++], name);
+    {
+        size_t n = strlen(name);
+        char *destination =
+            config->trusted_interfaces[config->trusted_interface_count];
+
+        if (n > NF_CONFIG_INTERFACE_NAME_MAX)
+            return NF_CONFIG_BAD_INTERFACE;
+        memcpy(destination, name, n);
+        destination[n] = '\0';
+        ++config->trusted_interface_count;
+    }
     return NF_CONFIG_OK;
 }
 
