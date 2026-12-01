@@ -29,6 +29,9 @@
 typedef int (*net_init_fn)(void);
 typedef int (*net_term_fn)(void);
 typedef int (*get4_fn)(uint32_t *);
+typedef int (*get6_fn)(uint8_t *);
+typedef int (*set4_fn)(const uint32_t *);
+typedef int (*set6_fn)(int,const uint8_t *);
 typedef int (*add4_fn)(const uint32_t *,const uint32_t *,const uint32_t *,int);
 typedef int (*add4if_fn)(int,const uint32_t *,const uint32_t *,const uint32_t *,int);
 typedef int (*del4_fn)(const uint32_t *,const uint32_t *,const uint32_t *);
@@ -50,6 +53,9 @@ typedef struct {
     net_init_fn net_init;
     net_term_fn net_term;
     get4_fn get4;
+    get6_fn get6;
+    set4_fn set4;
+    set6_fn set6;
     add4_fn add4;
     add4if_fn add4if;
     del4_fn del4;
@@ -606,6 +612,233 @@ static int qualify_one6(native_state *s,const nf_cidr *target){
     if(!absent||!restored)return -1;
     return shape&&blocked?0:1;
 }
+
+static ssize_t cidr_array_find(const nf_cidr *array,size_t count,const nf_cidr *key){
+    size_t lo=0,hi=count;
+    while(lo<hi){
+        size_t mid=lo+(hi-lo)/2u;
+        int cmp=cidr_cmp(&array[mid],key);
+        if(cmp<0)lo=mid+1u;else hi=mid;
+    }
+    return lo<count&&cidr_cmp(&array[lo],key)==0?(ssize_t)lo:-1;
+}
+
+static int previous_deny_shape(const observed_route *r,unsigned lo0){
+    if(!r||r->is_default||!lo0||r->ifindex!=(uint32_t)lo0)return 0;
+    uint32_t need=RTF_GATEWAY|RTF_STATIC;
+    if((r->flags&need)!=need)return 0;
+    return r->cidr.family==NF_RULE_AF_IPV4?gateway4_loopback(r):
+           r->cidr.family==NF_RULE_AF_IPV6?gateway6_loopback(r):0;
+}
+
+static int collect_previous_denies(const nf_cidr *wanted,size_t wanted_count,
+                                   nf_cidr *plan,size_t capacity,size_t *out_count){
+    if(!wanted||!wanted_count||!plan||!out_count)return -1;
+    *out_count=0;
+    unsigned lo0=if_nametoindex("lo0");if(!lo0)return -1;
+    const int families[]={AF_INET,AF_INET6};
+    for(size_t f=0;f<2u;++f){
+        uint8_t *buf=NULL;size_t bytes=0;
+        if(dump_family(families[f],&buf,&bytes)!=0)return -1;
+        size_t off=0;
+        while(off<bytes){
+            if(bytes-off<sizeof(struct rt_msghdr)){free(buf);return -1;}
+            const struct rt_msghdr *rtm=(const struct rt_msghdr *)(buf+off);
+            if(rtm->rtm_msglen<sizeof(*rtm)||rtm->rtm_msglen>bytes-off){free(buf);return -1;}
+            observed_route r;int parsed=parse_route(buf+off,rtm->rtm_msglen,&r);
+            if(parsed==0&&!r.is_default&&cidr_array_find(wanted,wanted_count,&r.cidr)>=0){
+                if(!previous_deny_shape(&r,lo0)){
+                    nf_log_printf("[nanofirewall] previous-generation-recovery=REFUSED reason=FOREIGN_EXACT_ROUTE family=%u prefix=%u ifindex=%u flags=0x%08x\n",
+                                  (unsigned)r.cidr.family,(unsigned)r.cidr.prefix_length,
+                                  (unsigned)r.ifindex,(unsigned)r.flags);
+                    free(buf);return -1;
+                }
+                if(*out_count>=capacity){free(buf);return -1;}
+                plan[(*out_count)++]=r.cidr;
+            }else if(parsed<0){
+                free(buf);return -1;
+            }
+            off+=rtm->rtm_msglen;
+        }
+        free(buf);
+    }
+    qsort(plan,*out_count,sizeof(*plan),cidr_cmp);
+    for(size_t i=1;i<*out_count;++i)
+        if(cidr_cmp(&plan[i-1u],&plan[i])==0)return -1;
+    return 0;
+}
+
+static int default_ifindex6(uint32_t *ifindex){
+    if(!ifindex)return -1;*ifindex=0;
+    uint8_t *buf=NULL;size_t bytes=0;if(dump_family(AF_INET6,&buf,&bytes))return -1;
+    size_t off=0,count=0;uint32_t found=0;
+    while(off<bytes){
+        if(bytes-off<sizeof(struct rt_msghdr)){free(buf);return -1;}
+        const struct rt_msghdr *rtm=(const struct rt_msghdr *)(buf+off);
+        if(rtm->rtm_msglen<sizeof(*rtm)||rtm->rtm_msglen>bytes-off){free(buf);return -1;}
+        observed_route r;int parsed=parse_route(buf+off,rtm->rtm_msglen,&r);
+        if(parsed==0&&r.is_default&&(r.flags&RTF_GATEWAY)){++count;found=r.ifindex;}
+        else if(parsed<0){free(buf);return -1;}
+        off+=rtm->rtm_msglen;
+    }
+    free(buf);
+    if(count==0)return 1;
+    if(count!=1||!found)return -1;
+    *ifindex=found;return 0;
+}
+
+static int inherited_carrier_pair(native_state *s,int family,
+                                  nf_cidr pair[2],observed_route routes[2]){
+    (void)s;
+    memset(pair,0,2u*sizeof(*pair));memset(routes,0,2u*sizeof(*routes));
+    pair[0].family=family==AF_INET?NF_RULE_AF_IPV4:NF_RULE_AF_IPV6;
+    pair[0].prefix_length=1u;pair[1]=pair[0];pair[1].address[0]=0x80u;
+    int m0=0,m1=0;
+    if(inspect_exact(&pair[0],&routes[0],&m0)!=0||
+       inspect_exact(&pair[1],&routes[1],&m1)!=0)return -1;
+    if(m0==0&&m1==0)return 0;
+    if(m0!=1||m1!=1)return -1;
+    uint32_t need=RTF_GATEWAY|RTF_STATIC;
+    if((routes[0].flags&need)!=need||(routes[1].flags&need)!=need||
+       (routes[0].flags&RTF_HOST)||(routes[1].flags&RTF_HOST)||
+       !routes[0].ifindex||routes[0].ifindex!=routes[1].ifindex)return -1;
+    unsigned lo0=if_nametoindex("lo0");
+    if(!lo0||routes[0].ifindex==(uint32_t)lo0)return -1;
+    if(family==AF_INET){
+        if(routes[0].gateway_family!=NF_RULE_AF_IPV4||
+           routes[1].gateway_family!=NF_RULE_AF_IPV4||
+           memcmp(routes[0].gateway,routes[1].gateway,4)!=0)return -1;
+        if(gateway4_loopback(&routes[0]))return -1;
+    }else{
+        if(routes[0].gateway_family!=NF_RULE_AF_IPV6||
+           routes[1].gateway_family!=NF_RULE_AF_IPV6||
+           memcmp(routes[0].gateway,routes[1].gateway,16)!=0)return -1;
+        if(gateway6_loopback(&routes[0]))return -1;
+    }
+    return 1;
+}
+
+static int recover_previous_generation_opened(native_state *s,
+                                              const nf_cidr *entries,size_t count,
+                                              int *disabled4,int *disabled6){
+    if(disabled4)*disabled4=0;if(disabled6)*disabled6=0;
+    if(!s||!entries||!count||count>NF_CIDR_TABLE_MAX_ENTRIES)return -1;
+    nf_cidr *wanted=calloc(count,sizeof(*wanted));
+    nf_cidr *plan=calloc(count,sizeof(*plan));
+    if(!wanted||!plan){free(wanted);free(plan);return -1;}
+    memcpy(wanted,entries,count*sizeof(*wanted));
+    qsort(wanted,count,sizeof(*wanted),cidr_cmp);
+    size_t unique=0;
+    for(size_t i=0;i<count;++i){
+        if(unique&&cidr_cmp(&wanted[unique-1u],&wanted[i])==0)continue;
+        wanted[unique++]=wanted[i];
+    }
+
+    nf_cidr pair4[2],pair6[2];observed_route routes4[2],routes6[2];
+    int carrier4=inherited_carrier_pair(s,AF_INET,pair4,routes4);
+    int carrier6=inherited_carrier_pair(s,AF_INET6,pair6,routes6);
+    if(carrier4<0||carrier6<0){free(wanted);free(plan);return -1;}
+
+    size_t stale=0;
+    if(collect_previous_denies(wanted,unique,plan,count,&stale)!=0){
+        free(wanted);free(plan);return -1;
+    }
+    if(!stale){
+        free(wanted);free(plan);
+        return 0;
+    }
+
+    size_t d4=0,d6=0;
+    if(default_count_family(AF_INET,&d4)!=0||default_count_family(AF_INET6,&d6)!=0||
+       d4>1u||d6>1u){
+        free(wanted);free(plan);return -1;
+    }
+
+    nf_log_printf("[nanofirewall] previous-generation-recovery=BEGIN inherited-denies=%zu carrier4=%u carrier6=%u defaults4=%zu defaults6=%zu\n",
+                  stale,(unsigned)(carrier4==1),(unsigned)(carrier6==1),d4,d6);
+
+    size_t removed=0;
+    for(size_t i=0;i<stale;++i){
+        (void)native_del(s,&plan[i]);++removed;
+        if((removed&255u)==0u)
+            nf_log_printf("[nanofirewall] previous-generation-recovery deny-progress=%zu/%zu\n",removed,stale);
+    }
+    size_t residual=0;
+    if(collect_previous_denies(wanted,unique,plan,count,&residual)!=0||residual!=0){
+        nf_log_printf("[nanofirewall] previous-generation-recovery=FAILED stage=DENY_READBACK residual=%zu\n",residual);
+        free(wanted);free(plan);return -1;
+    }
+
+    if(carrier4==1){
+        uint32_t gateway4=0;memcpy(&gateway4,routes4[0].gateway,4);
+        for(size_t i=0;i<2u;++i){
+            uint32_t dst=0,mask=0;cidr_v4_words(&pair4[i],&dst,&mask);
+            (void)s->del4(&dst,&gateway4,&mask);
+        }
+        int m0=0,m1=0;
+        if(inspect_exact(&pair4[0],NULL,&m0)!=0||inspect_exact(&pair4[1],NULL,&m1)!=0||m0||m1){
+            free(wanted);free(plan);return -1;
+        }
+        if(d4==0){
+            int raw=s->set4(&gateway4);
+            uint32_t idx=0;
+            if(default_ifindex4(&idx)!=0||idx!=routes4[0].ifindex){
+                nf_log_printf("[nanofirewall] previous-generation-recovery=FAILED stage=RESTORE_DEFAULT4 raw=0x%08x expected-ifindex=%u observed-ifindex=%u\n",
+                              (unsigned)raw,(unsigned)routes4[0].ifindex,(unsigned)idx);
+                free(wanted);free(plan);return -1;
+            }
+        }
+    }else if(d4==0){
+        nf_log_puts("[nanofirewall] previous-generation-recovery=REFUSED reason=IPV4_DEFAULTLESS_WITHOUT_OWNED_CARRIER");
+        free(wanted);free(plan);return -1;
+    }
+
+    if(carrier6==1){
+        for(size_t i=0;i<2u;++i)(void)s->del6(pair6[i].address,pair6[i].prefix_length);
+        int m0=0,m1=0;
+        if(inspect_exact(&pair6[0],NULL,&m0)!=0||inspect_exact(&pair6[1],NULL,&m1)!=0||m0||m1){
+            free(wanted);free(plan);return -1;
+        }
+        if(d6==0){
+            uint32_t native6=0;
+            if(unique_native_id(s->name_to_index,routes6[0].ifindex,&native6)!=0){
+                free(wanted);free(plan);return -1;
+            }
+            int raw=s->set6((int)native6,routes6[0].gateway);
+            uint32_t idx=0;
+            if(default_ifindex6(&idx)!=0||idx!=routes6[0].ifindex){
+                nf_log_printf("[nanofirewall] previous-generation-recovery=FAILED stage=RESTORE_DEFAULT6 raw=0x%08x expected-ifindex=%u observed-ifindex=%u\n",
+                              (unsigned)raw,(unsigned)routes6[0].ifindex,(unsigned)idx);
+                free(wanted);free(plan);return -1;
+            }
+        }
+    }else if(d6==0){
+        if(disabled6)*disabled6=1;
+        nf_log_puts("[nanofirewall] previous-generation-recovery family=IPv6 inherited=FAIL_CLOSED_WAN_DISABLED no-carrier=1");
+    }
+
+    nf_log_printf("[nanofirewall] previous-generation-recovery=COMPLETE removed-denies=%zu restored-default4=%u restored-default6=%u disabled4=%u disabled6=%u\n",
+                  removed,(unsigned)(carrier4==1&&d4==0),(unsigned)(carrier6==1&&d6==0),
+                  disabled4?(unsigned)*disabled4:0u,disabled6?(unsigned)*disabled6:0u);
+    free(wanted);free(plan);return 0;
+}
+
+int nf_native_selective_route_ps5_recover_previous_generation(
+    const nf_cidr *entries,size_t count,int *disabled4,int *disabled6){
+    nf_native_selective_route_ps5 ctx;
+    if(nf_native_selective_route_ps5_open(&ctx)!=0)return -1;
+    native_state *s=ctx.opaque;
+    int rc=recover_previous_generation_opened(s,entries,count,disabled4,disabled6);
+    if(rc!=0){ctx.compromised=1;}
+    if(rc==0&&nf_native_selective_route_ps5_close(&ctx)!=0)return -1;
+    if(rc!=0){
+        if(s&&s->net_initialized&&s->net_term)(void)s->net_term();
+        if(s&&s->module)dlclose(s->module);
+        free(s);memset(&ctx,0,sizeof(ctx));
+    }
+    return rc;
+}
+
 int nf_native_selective_route_ps5_open(nf_native_selective_route_ps5 *ctx){
     if(!ctx)return -1;memset(ctx,0,sizeof(*ctx));
     native_state *s=calloc(1,sizeof(*s));if(!s)return -1;
@@ -614,14 +847,17 @@ int nf_native_selective_route_ps5_open(nf_native_selective_route_ps5 *ctx){
 #define RESOLVE(field,type,name) s->field=(type)dlsym(s->module,name)
     RESOLVE(net_init,net_init_fn,"sceNetInit");RESOLVE(net_term,net_term_fn,"sceNetTerm");
     RESOLVE(get4,get4_fn,"sceNetConfigGetDefaultRoute");
+    RESOLVE(get6,get6_fn,"sceNetConfigGetDefaultRoute6");
+    RESOLVE(set4,set4_fn,"sceNetConfigSetDefaultRoute");
+    RESOLVE(set6,set6_fn,"sceNetConfigSetDefaultRoute6");
     RESOLVE(add4,add4_fn,"sceNetConfigAddRoute");
     RESOLVE(add4if,add4if_fn,"sceNetConfigAddRouteWithInterface");
     RESOLVE(del4,del4_fn,"sceNetConfigDelRoute");
     RESOLVE(add6,add6_fn,"sceNetConfigAddRoute6");RESOLVE(del6,del6_fn,"sceNetConfigDelRoute6");
     RESOLVE(name_to_index,name_to_index_fn,"sceNetGetNameToIndex");
 #undef RESOLVE
-    if(!s->net_init||!s->net_term||!s->get4||!s->add4||!s->add4if||!s->del4||
-       !s->add6||!s->del6||!s->name_to_index){
+    if(!s->net_init||!s->net_term||!s->get4||!s->get6||!s->set4||!s->set6||
+       !s->add4||!s->add4if||!s->del4||!s->add6||!s->del6||!s->name_to_index){
         nf_log_puts("[nanofirewall] native-selective open=FAILED stage=SYMBOLS");
         dlclose(s->module);free(s);return -1;
     }

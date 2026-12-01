@@ -1002,6 +1002,17 @@ static int run_packet_runtime(
                         nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PROBE_TARGET_SELECTION");
                         result=NF_PACKET_RUNTIME_APPLY_FAILED;
                     }
+                    int inherited_disabled4=0,inherited_disabled6=0;
+                    int effective_has4=table_has4,effective_has6=table_has6;
+                    if(result==NF_PACKET_RUNTIME_OK&&
+                       nf_native_selective_route_ps5_recover_previous_generation(
+                           backend.table.entries,backend.table.count,
+                           &inherited_disabled4,&inherited_disabled6)!=0){
+                        nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PREVIOUS_NATIVE_GENERATION_RECOVERY");
+                        result=NF_PACKET_RUNTIME_APPLY_FAILED;
+                    }
+                    effective_has4=table_has4&&!inherited_disabled4;
+                    effective_has6=table_has6&&!inherited_disabled6;
                     if(nf_selective_route_ps5_open(&selective_routes)!=0){
                         nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PF_ROUTE_PREFLIGHT_OPEN");
                         result=NF_PACKET_RUNTIME_APPLY_FAILED;
@@ -1024,10 +1035,10 @@ static int run_packet_runtime(
                             selective_preflight_open=0;
                             int pre_probe=selective_send_probe_targets(
                                 route_probe_targets,route_probe_target_count,
-                                table_has4,table_has6,&before_route,"BEFORE_NATIVE_REJECT_ROUTES");
+                                effective_has4,effective_has6,&before_route,"BEFORE_NATIVE_REJECT_ROUTES");
                             if(pre_probe!=0||
-                               (table_has4&&before_route.sent4!=1)||
-                               (table_has6&&before_route.sent6!=1)){
+                               (effective_has4&&before_route.sent4!=1)||
+                               (effective_has6&&before_route.sent6!=1)){
                                 nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=PRE_NATIVE_BASELINE reason=SEND_NOT_PROVEN");
                                 result=NF_PACKET_RUNTIME_APPLY_FAILED;
                             }else if(nf_native_selective_route_ps5_open(&native_selective)!=0){
@@ -1037,7 +1048,7 @@ static int run_packet_runtime(
                                 selective_route_open=1;
                                 if(nf_native_selective_route_ps5_qualify(
                                         &native_selective,route_probe_targets,
-                                        route_probe_target_count,table_has4,table_has6)!=0){
+                                        route_probe_target_count,effective_has4,effective_has6)!=0){
                                     nf_log_puts("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_REVERSIBLE_QUALIFICATION");
                                     result=native_selective.compromised?
                                            NF_PACKET_RUNTIME_COMPROMISED:
@@ -1074,10 +1085,10 @@ static int run_packet_runtime(
                                                    NF_PACKET_RUNTIME_APPLY_FAILED;
                                         }else if(selective_send_probe_targets(
                                                     route_probe_targets,route_probe_target_count,
-                                                    table_has4,table_has6,&after_route,
+                                                    effective_has4,effective_has6,&after_route,
                                                     "AFTER_NATIVE_REJECT_ROUTES")!=0||
                                                 !selective_probe_transition_ok(
-                                                    &before_route,&after_route,table_has4,table_has6)){
+                                                    &before_route,&after_route,effective_has4,effective_has6)){
                                             nf_log_printf("[nanofirewall] selective-route-fallback=FAILED stage=NATIVE_PACKET_EFFECT_TRANSITION before4=%d/%d before6=%d/%d after4=%d/%d after6=%d/%d; rolling back\n",
                                                           before_route.sent4,before_route.errno4,
                                                           before_route.sent6,before_route.errno6,

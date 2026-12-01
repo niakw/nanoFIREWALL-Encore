@@ -18,6 +18,8 @@ typedef struct {
 } nf_native_selective_route_ps5;
 
 int nf_native_selective_route_ps5_open(nf_native_selective_route_ps5 *ctx);
+int nf_native_selective_route_ps5_recover_previous_generation(
+    const nf_cidr *entries,size_t count,int *disabled4,int *disabled6);
 int nf_native_selective_route_ps5_qualify(
     nf_native_selective_route_ps5 *ctx,
     const nf_cidr *targets,size_t count,int need4,int need6);
