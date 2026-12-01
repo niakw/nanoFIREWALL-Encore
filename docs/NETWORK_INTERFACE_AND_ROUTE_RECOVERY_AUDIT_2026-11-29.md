@@ -1,6 +1,13 @@
 # PS5 network interface and default-route recovery audit — 2026-11-29
 
-Status: **manual candidate; CI checked; console interface-switch recovery NOT yet qualified**. Production qualification flags are unchanged; no **production release** or autoload. A separately labeled manual beta prerelease is allowed.
+## Current selective recovery evidence — 2026-12-01
+
+The `9213574e` console run closed the previous-generation recovery gap. Startup found two stale nanoFirewall-owned loopback-gateway routes, removed both by strict ownership signature, passed the orphan preflight, qualified the IPv4 native loopback deny with a live `ENETUNREACH` transition, removed the WAN `/0`, installed two owned IPv4 `/1` carriers plus 5,478 more-specific deny routes, and remained resident under repeated defaultless reconciliation. IPv6 had no selective carrier and remained fail-closed without a default route.
+
+Clean shutdown ordering is intentionally fail-closed and now source-tested at both levels: `nf_native_selective_route_ps5_restore()` removes **split carriers first, then owned deny routes**; the outer runtime then restores/verifies the captured WAN default route(s), closes the route guard, and only then deactivates/restores IPFW. The same ordering is used in the bounded worker-stall cleanup when route state is still provably recoverable.
+
+
+Status: **firmware-13.60 release candidate; current native-selective manual path console-validated; physical interface-switch/autoload lifecycle still not qualified**. Global production-security attestation remains separate from the scoped project release.
 
 ## Hardware evidence available
 
@@ -13,7 +20,7 @@ The firmware-13.60 console log for commit `5f7231b3` reports four interfaces and
 | wlan0 | 3 | yes | IPv4 + IPv6 | 1 IPv4 + 1 IPv6 | 0 |
 | wlan1 | 4 | no | 0 | 0 | 0 |
 
-This is a **single snapshot**, not proof that Ethernet or secondary Wi-Fi can never acquire routes. The `no_internet` test separately observed default-route removal and a PlayStation page not loading. Later `allow_internet_except` runs proved that IPFW control/readback alone did **not** block the system browser on firmware 13.60; the page remained reachable and the bounded outbound self-probes bypassed the owned IPFW chain. The manual-unqualified selective path therefore now requires owned PF_ROUTE `RTF_REJECT` routes in addition to IPFW. `block_internet_except` has not been tested on console and is not a requested manual test.
+This is a **single snapshot**, not proof that Ethernet or secondary Wi-Fi can never acquire routes. The `no_internet` test separately observed default-route removal and a PlayStation page not loading. Later `allow_internet_except` runs proved that IPFW control/readback alone did **not** block the system browser on firmware 13.60; the page remained reachable and the bounded outbound self-probes bypassed the owned IPFW chain. The manual-unqualified selective path therefore uses libSceNet-owned loopback-gateway deny routes with PF_ROUTE **readback only** in addition to staged IPFW. `block_internet_except` has not been tested on console and is not a requested manual test.
 
 ## Enforcement pipeline
 
@@ -23,7 +30,7 @@ getifaddrs + PF_ROUTE (read-only startup census, every mode)
   -> local scope evidence and route ownership by ifindex
   -> policy selection
        observe                     -> no mutation
-       allow_internet_except       -> IPFW deny table + mandatory owned PF_ROUTE RTF_REJECT on manual-unqualified 13.60; default route unchanged
+       allow_internet_except       -> IPFW deny table + native defaultless split transport + owned loopback-gateway deny routes; PF_ROUTE readback only
        block_internet_except       -> IPFW allow table; no selective PF_ROUTE authority claimed (console untested)
        rules                       -> native IPFW plan
        no_internet                 -> IPFW + guarded native default-route removal
@@ -64,7 +71,7 @@ The active IPFW policy is frozen after initial activation. A topology change is 
 | P2 | No native interface-specific parameter for IPv4 restore | Require independent post-set route-owner verification |
 | P2 | Security alert dashboards (CodeQL / Dependabot) not independently inspected by this audit | Do not claim zero alerts |
 
-## Shutdown-specific code audit — manual beta
+## Shutdown-specific code audit
 
 The `no_internet` native guard does not use a firmware shutdown hook or rely on background rescue after process death. Its explicit stop path first drains the update worker, then attempts native IPv4/IPv6 route restoration while managed IPFW rules are still enabled. It verifies each restored gateway and route owner, checks the current interface name and the native IPv6 interface ID, and then restores IPFW.
 
@@ -72,11 +79,11 @@ If preflight fails before any route deletion, it logs `no_internet=NOT_ACTIVE` a
 
 The full no-Internet failure/resume/shutdown matrix is not proved on physical hardware; CI tests verify structure and portable decision cases, not the native kernel's actual failure injection behavior.
 
-The user-requested distribution is a labeled **manual beta prerelease only**. Production/nanoSuite/autoload qualification still requires the hardware gates described in [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md).
+The current firmware-13.60 distribution can be a scoped normal release for the validated manual paths. Production-security/nanoSuite attestation, autoload lifecycle, external capture and untested modes still require the additional gates described in [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md).
 
 ## Release boundary
 
-Only `main` is used. No additional branch, merge, **hardware-qualified production release** or autoload. The manual beta is explicitly identified as unqualified. The user does not plan to run console tests for `block_internet_except`; no release qualification is inferred for that mode.
+Only `main` is used. No additional branch or merge is required for release preparation. The scoped firmware-13.60 release qualification applies to the manually validated `no_internet` and native-selective `allow_internet_except` paths only. `block_internet_except`, autoload lifecycle and other firmware versions remain unqualified.
 
 ## Stalled update worker — no_internet shutdown fix (2026-11-30)
 

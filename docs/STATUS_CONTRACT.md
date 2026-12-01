@@ -1,4 +1,15 @@
-# nanoSuite firewall status contract — draft v2
+# nanoSuite firewall status contract — v2
+
+## 2026-12-01 native-selective assurance update
+
+Schema v2 now defines three explicit VERIFIED assurance kinds:
+
+- `ROUTE_ISOLATION_V1` — total-WAN route-isolation contract;
+- `PACKET_FILTER_V1` — hardware-qualified packet-filter contract;
+- `NATIVE_SELECTIVE_V1` — firmware-session selective native-route enforcement: defaultless baseline, owned split transport, owned more-specific deny routes, independent readback and packet-effect transition proof.
+
+`NATIVE_SELECTIVE_V1` is deliberately **not** an alias for `PACKET_FILTER_V1`. It says the current resident has proved and is maintaining the native selective route path; it does not claim that every PS5 packet traverses IPFW. If route containment, carrier ownership or native deny reconciliation becomes lost/ambiguous, the runtime publishes `DEGRADED` instead of retaining VERIFIED.
+
 
 This is a **local status-reporting contract**, not an authorization boundary and not yet wired into nanoDNS. Its purpose is to prevent the combined suite from mistaking a stale file for a live verified firewall.
 
@@ -17,7 +28,7 @@ The contract binds status to:
 - an explicit assurance/policy kind (`ROUTE_ISOLATION_V1`), so `VERIFIED` cannot be interpreted as a generic packet-firewall guarantee;
 - checksum/integrity of the fixed wire record.
 
-A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, has a nonzero sequence strictly greater than the last accepted sequence, and the writer PID is still alive. `nf_status_validate()` now requires the previous accepted sequence and rejects replay/equality. It must separately require `state == VERIFIED` **and** `policy_kind == ROUTE_ISOLATION_V1` for a strict-suite display. A VERIFIED record with `NONE`, an unknown policy kind, or a replayed sequence is invalid.
+A consumer accepts the record only when it belongs to the **current boot**, is younger than its configured maximum age, has a nonzero sequence strictly greater than the last accepted sequence, and the writer PID is still alive. `nf_status_validate()` now requires the previous accepted sequence and rejects replay/equality. A consumer must require `state == VERIFIED` **and** an assurance kind appropriate to the UI/decision it is making. `ROUTE_ISOLATION_V1`, `PACKET_FILTER_V1`, and `NATIVE_SELECTIVE_V1` are distinct claims and must not be silently treated as interchangeable. A VERIFIED record with `NONE`, an unknown policy kind, or a replayed sequence is invalid.
 
 ## Boot identity evidence
 
@@ -43,7 +54,7 @@ The read-only diagnostic does not publish status. A consumer must still validate
 
 Standalone nanoDNS stays independent. A future opt-in suite mode may read this contract only to **report** firewall state or refuse to call the overall suite “strict”. It must not reinterpret ABSENT/DEGRADED as permission to bypass its own mandatory DNS rules.
 
-No nanoDNS runtime change is made by this draft. `ROUTE_ISOLATION_V1` means the route-level contract documented by nanoFirewall: complete supported routing evidence with no remaining routed-WAN path. It is deliberately **not** a claim that every possible packet to every public/on-link destination is blocked.
+No nanoDNS runtime change is made by this draft. `ROUTE_ISOLATION_V1` means the route-level contract documented by nanoFirewall: complete supported routing evidence with no remaining routed-WAN path. `NATIVE_SELECTIVE_V1` instead means the current selective deny route path is active and packet-effect-qualified for its supported family while unqualified families are fail-closed. Neither kind is a claim that every possible privileged/on-link path is blocked.
 
 ## Persistent diagnostic journal
 

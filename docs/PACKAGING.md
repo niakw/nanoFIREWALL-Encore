@@ -1,5 +1,11 @@
 # Distribution contract
 
+## Current firmware-13.60 release-candidate boundary — 2026-12-01
+
+The exact release package must come from a green **host + PS5** Diagnostic build and contain the ten installation paths listed below with no nested ZIP. Firmware-13.60 console evidence validates manual `no_internet` and the native-selective `allow_internet_except` path. Packaging metadata remains deliberately non-self-certifying: a ZIP cannot turn runtime evidence into a universal security claim. `block_internet_except`, global IPFW interception, autoload lifecycle, physical interface switchover and other firmware versions remain outside the qualified scope.
+
+The final GitHub publication may be a normal release when it clearly states that scope; `hardware_qualified: false` continues to mean **no global hardware-security attestation**, not that the tested 13.60 native-selective path lacks console evidence.
+
 ## Standalone nanoFirewall
 
 Final installation paths:
@@ -28,7 +34,7 @@ Current `nanofirewall-runtime-candidate.elf` and `nanofirewall.ini` may be packa
 
 The diagnostic, calibration and mutation-probe ELFs are never valid standalone runtime package inputs for a release.
 
-## Manual beta GitHub prerelease (2026-11-29)
+## Historical manual beta GitHub prerelease (2026-11-29)
 
 A user-requested, clearly labeled **prerelease** can distribute an unqualified manual candidate **without** a hardware-qualified production attestation. This does not loosen the release/attestation gate below for **production** or nanoSuite assembly.
 
@@ -69,7 +75,7 @@ There is no third daemon and no duplicated source.
 
 It rejects duplicate/unexpected paths, traversal, symlinks and invalid ELF members, and verifies the output byte-for-byte.
 
-Because nanoFirewall has no firmware-13.60 hardware qualification yet, a legitimate production nanoSuite **cannot currently be assembled**.
+nanoFirewall still lacks a global firmware-13.60 hardware-security attestation covering every supported policy and lifecycle path, so a production-attested nanoSuite **cannot yet be assembled** under the stricter suite attestation contract.
 
 ## Files that must never enter a release package
 
@@ -93,10 +99,10 @@ The archive must never:
 - add/remove/reorder unrelated payloads;
 - infer that nanoFirewall is healthy because a file was installed.
 
-See [AUTOLOAD.md](AUTOLOAD.md). Production autoload is enabled by the user only after the standalone firewall is hardware-qualified.
+See [AUTOLOAD.md](AUTOLOAD.md). Autoload is always an explicit user action; the current console evidence validates manual launch, not the boot-time autoload lifecycle.
 
 Installed sidecars (domain-only denylist and domain/CIDR allowlist) are packaged with allow-ip.db and deny-ip.db. The packaged NFT1 files are valid only for an absent custom cache; an existing local custom cache changes the source identity and forces a local ACTIVE rebuild before startup. The base database is generated from the checked-in observations; no network fetch is performed by packaging. Local custom caches must not be overwritten by a future base update.
 
 ## GitHub Actions download
 
-The Diagnostic build publishes exactly one installable artifact, `nanoFirewall-Encore`. GitHub itself creates the download ZIP from the verified `install-tree/` directory. Its root contains only `data/`, with the ten installation files listed above. No inner ZIP, checksum sidecar, standalone ELF, or probe archive is uploaded. The internal deterministic ZIP and manifest remain part of build validation and the standalone packaging CLI contract; probes are still compiled and checked. This remains a manual hardware-unqualified candidate, not a release.
+The Diagnostic build publishes exactly one installable artifact, `nanoFirewall-Encore`. GitHub itself creates the download ZIP from the verified `install-tree/` directory. Its root contains only `data/`, with the ten installation files listed above. No inner ZIP, checksum sidecar, standalone ELF, or probe archive is uploaded. The internal deterministic ZIP and manifest remain part of build validation and the standalone packaging CLI contract; probes are still compiled and checked. For the final firmware-13.60 publication, this artifact is the release payload when it is produced from the exact reviewed HEAD and the release notes preserve the qualified-scope limitations above.

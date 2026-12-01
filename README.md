@@ -7,7 +7,7 @@
 
 [![PS5 firmware](https://img.shields.io/badge/PS5-13.60-394965)](docs/HARDWARE_FINAL_GATE.md)
 [![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
-[![Release status](https://img.shields.io/badge/Status-Manual_preview-orange)](docs/HARDWARE_FINAL_GATE.md)
+[![Release status](https://img.shields.io/badge/Status-13.60_release_candidate-brightgreen)](docs/HARDWARE_FINAL_GATE.md)
 
 [**Installation**](docs/INSTALL.md) · [**Network architecture**](docs/ARCHITECTURE.md) · [**Policy modes**](docs/POLICY_MODES.md) · [**Safety & recovery**](SECURITY.md) · [**Validation**](docs/TEST_PLAN.md)
 
@@ -21,18 +21,18 @@
 
 It is built to give console owners a choice: prevent ordinary WAN access, deny selected Internet destinations, allow only selected destinations, or inspect the network without changing it. It does **not** require nanoDNS to run, and it does **not** patch the kernel to implement its route guard.
 
-> **Current release boundary:** firmware **13.60**, beta preview, not a fully hardware-qualified security product. Console tests confirmed the PlayStation web page did not load in `no_internet`; selective enforcement is still awaiting the final current-candidate console proof. Complete packet interception, physical Wi-Fi/Ethernet switchover recovery and other firmware versions are not certified. The package **never edits autoload automatically**. Current hardware qualification remains manual; once the hardware gate authorizes autoload, normal installed use is intended to run through a user-managed autoloader/Payload Manager chain.
+> **Current release boundary:** firmware **13.60**. Console runs now validate the manual `no_internet` path and the current `allow_internet_except` native-selective path. The latter recovered inherited stale routes, removed both WAN defaults, installed owned `/1 + /1` IPv4 transport plus 5,478 more-specific loopback deny routes, proved a send-success → `ENETUNREACH` transition, and remained resident under reconciliation. This is **not** a global zero-leak or all-IPFW-path certification: `block_internet_except`, independent external packet capture, boot-time autoload lifecycle, physical interface switchover and other firmware versions remain outside the qualified scope. The package never edits autoload automatically.
 
-## First manual beta · v0.1.0-13.60-beta.1
+## Current release candidate · firmware 13.60
 
-The initial **PS5 13.60 manual preview** packages `no_internet` and `allow_internet_except` separately. They share one native ELF, with an explicit INI-selected mode. **[GitHub beta release and download](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.0-13.60-beta.1)** · [detailed release notes](docs/releases/v0.1.0-13.60-beta.1.md). **This is a prerelease, not a production or autoload certificate.**
+The current `main` candidate supersedes the first beta. The earlier **v0.1.0-13.60-beta.1** remains historical evidence only. The present package uses one native ELF and an INI-selected mode; the validated selective path is `allow_internet_except` on firmware 13.60 with native route enforcement and resident recovery. The final GitHub release must bind the exact tested build/artifact and retain the scope limitations listed below. See the prepared [v0.1.0 release notes](docs/releases/v0.1.0.md).
 
 ## What it offers
 
 | Feature | What it does |
 |---|---|
 | **No Internet** | Combines IPFW policy with removal of observed IPv4 and IPv6 default routes, without disabling the entire Wi-Fi/Ethernet interface |
-| **Selective blocklist** | Allows ordinary Internet routing while loading selected IPv4/IPv6 deny destinations into IPFW; on current unqualified 13.60 the selective enforcement authority also requires owned `PF_ROUTE` `RTF_REJECT` routes with packet-effect proof |
+| **Selective blocklist** | Allows ordinary IPv4 Internet routing except selected destinations; on firmware 13.60 the validated authority is the native libSceNet route path: defaultless baseline, owned `/1 + /1` transport, more-specific loopback deny routes, PF_ROUTE readback and packet-effect transition proof. IPv6 remains fail-closed when its selective deny primitive is not qualified. |
 | **Selective allowlist** | Compiles explicit allowed destinations with a default-deny packet policy; **not tested on a real console** |
 | **Advanced rules** | Ordered IP/CIDR, direction, TCP/UDP/ICMP, port and optional interface matching |
 | **Network awareness** | Inventories Ethernet, Wi-Fi and loopback interfaces; IPv4/IPv6 addresses and `PF_ROUTE` entries before activation |
@@ -48,11 +48,11 @@ flowchart TD
     I["Read-only startup inventory<br/>getifaddrs + PF_ROUTE"] --> P["nanoFirewall policy engine"]
     P --> F["Native IPFW packet rules<br/>ALLOW / DENY · CIDR · ports"]
     P --> R["Default-route guard<br/>no_internet only"]
-    P --> S["Selective reject routes<br/>allow_internet_except · unqualified 13.60"]
+    P --> S["Native selective routes<br/>allow_internet_except · validated 13.60 path"]
     B -. "Packets that traverse the IPFW hook" .-> F
     B --> RT["Kernel routing table"]
     F -. "Packet verdicts where intercepted" .-> RT
-    S -. "Owned RTF_REJECT CIDRs + readback + probe" .-> RT
+    S -. "Owned loopback-gateway CIDRs + readback + probe" .-> RT
     R -. "Remove / recheck / restore defaults" .-> RT
     RT --> N["LAN / Internet"]
     D["nanoDNS Encore (optional)<br/>Hostname / DNS-answer layer"] -. "DNS requests handled by nanoDNS" .-> B
@@ -63,7 +63,7 @@ flowchart TD
     class R guard
 ```
 
-**Multiple enforcement layers:** IPFW provides the native packet-rule plan; `no_internet` independently removes ordinary WAN defaults; and on the current manual-unqualified 13.60 selective path, owned `PF_ROUTE` reject routes are required before `allow_internet_except` may report active packet effect. The route guard operates at the routing level and **does not** individually destroy `wlan0`, `wlan1` or `eth0`. The packet backend is not limited to any one named interface; that does not prove every system packet traverses its hook.
+**Multiple enforcement layers:** IPFW still stages and readbacks the packet-rule plan, but the validated firmware-13.60 `allow_internet_except` authority is the independent native route path. nanoFirewall removes ordinary `/0` defaults, installs owned IPv4 `/1 + /1` carriers through the captured WAN gateway, installs more-specific deny routes through loopback, and proves packet effect before publishing `NATIVE_SELECTIVE_V1`. The route guard does **not** destroy `wlan0`, `wlan1` or `eth0`. IPFW global interception remains a separate, narrower qualification question.
 
 All active modes perform read-only network discovery before applying a policy. A topology inventory runs every five seconds. `no_internet` additionally checks default-route recreation at the configured reconciliation interval. Active IPFW rules stay **frozen after activation**; a topology change alone does not install unreviewed new rules.
 
@@ -106,23 +106,26 @@ Domain selectors are materialized into IP addresses **before** activation. A wil
 ```text
 Startup
   → Read-only interface + IPv4/IPv6 route census
-  → Validate native IPFW baseline, stage rules and verify readback
-  → no_internet: prove routing scope + capture default gateways
-  → Remove defaults and independently verify their absence
-  → Monitor default-route recreation (no_internet)
+  → Validate IPFW baseline, stage rules and verify readback
+  → allow_internet_except: recover prior-generation owned native routes
+  → Capture WAN default, remove /0, install owned IPv4 /1 + /1 carriers
+  → Install more-specific loopback deny routes and verify readback
+  → Require send-success → send-rejected packet-effect transition
+  → Remain resident and reconcile recreated defaults / interface changes
 
 Clean stop
-  → Stop and drain background update worker
-  → no_internet: restore gateway(s) while IPFW is still active
-  → Verify exact gateway, interface and routing state
-  → Only then disable/restore managed IPFW state
+  → Stop and drain the update worker
+  → Remove owned /1 carriers while IPFW is still active
+  → Remove owned selective deny routes while no general WAN transit exists
+  → Restore captured WAN default route(s) and verify interface/gateway identity
+  → Close route guard only after no recovery obligation remains
+  → Disable/restore managed IPFW hooks and sets last
+  → Remove status.bin on process exit
 ```
 
-**What happens if `no_internet` cannot block?** It explicitly logs `no_internet=NOT_ACTIVE`, does **not** report a verified isolation state and exits the manual admission path. A failure **before** any route mutation can leave the original Internet connection working. If a native mutation or restoration is ambiguous, the backend refuses unsafe further changes, keeps IPFW state where possible and reports **network reset / reboot required**. This is deliberately not a claim that IPFW remains effective after a crash, forced termination or console power loss.
+If any native mutation or restoration becomes ambiguous, nanoFirewall **does not continue a best-effort fail-open cleanup**. It retains the remaining network/firewall state where possible, refuses destructive native teardown, and reports reboot/network reset required. Clean-shutdown ordering is locked by host contract tests.
 
-The guard refuses ambiguous **multiple default routes**, **specific routes via other gateways**, unknown default-route interface identity and invalid routing-domain evidence. A successful shutdown/power-on trial was reported for an earlier manually tested configuration; the latest Ethernet/Wi-Fi switch recovery still needs real hardware validation.
-
-## Recommended boot chain — after hardware qualification
+## Recommended boot chain
 
 Once [the hardware release gate](docs/HARDWARE_FINAL_GATE.md) authorizes autoload, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)** for a persistent jailbroken setup.
 
@@ -147,7 +150,7 @@ The delay is optional and only separates startup. nanoFirewall cannot protect tr
 
 The ZIP itself remains non-invasive: it installs files but does not create, delete or reorder autoload entries. See the complete [installation guide](docs/INSTALL.md) and [autoload contract](docs/AUTOLOAD.md).
 
-## Install the manual preview
+## Install the current package
 
 The artifact contains a standalone ELF and its INI/sidecars under their installed filesystem paths:
 
@@ -161,14 +164,14 @@ The artifact contains a standalone ELF and its INI/sidecars under their installe
 /data/nanofirewall/*-active.db
 ```
 
-Back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. During current qualification the payload must be launched manually. After the hardware gate is complete, add **`local/nanofirewall`** to Payload Manager autoload and keep it first in the boot sequence. The preview package does **not** edit `autoload.txt`, install nanoDNS or include unsafe qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
+Back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. The **validated 13.60 evidence is for manual launch**. User-managed Payload Manager autoload is supported as a deployment option but is not itself part of that console qualification. Keep nanoFirewall first if you enable it. The package does **not** edit `autoload.txt`, install nanoDNS or include qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
 
 ## Verified observations vs. open tests
 
 | Evidence | Status |
 |---|---|
 | Firmware 13.60: manual `no_internet` blocks PlayStation page by observed route removal | **User-observed** |
-| Firmware 13.60: manual `allow_internet_except` prevents PlayStation page loading | **User-observed**; exact packet-level cause not yet attributed |
+| Firmware 13.60: current `allow_internet_except` blocks the tested PlayStation page | **Validated current candidate**; native selective packet-effect transition reached `ENETUNREACH`, 5,478 deny routes read back, resident reconciliation remained active |
 | Linux host contract/fault tests + pinned SDK native build | **CI tested**; see workflow |
 | Recreated default route on changed `wlan0`/`wlan1`/`eth0` interface | **Code/host tested**; not reproduced on console |
 | `block_internet_except`, prolonged rest/resume, independent external packet capture | **Not console-qualified** |
@@ -187,4 +190,4 @@ python3 -m unittest discover -s tests -v
 
 Source code, test fixtures, and IP intelligence are organized to keep network mutations reviewable and the runtime compatible with standalone deployment. See [architecture](docs/ARCHITECTURE.md), [contributing](CONTRIBUTING.md), [IP intelligence](intel/README.md) and [security reporting](SECURITY.md).
 
-**Independent, experimental PS5 homebrew.** No affiliation with Sony Interactive Entertainment, PlayStation or any console manufacturer. **No hardware-qualified firewall release** or global zero-leak guarantee is claimed. Use only on systems you control.
+**Independent, experimental PS5 homebrew.** No affiliation with Sony Interactive Entertainment, PlayStation or any console manufacturer. Firmware 13.60 has scoped console evidence for `no_internet` and the native-selective `allow_internet_except` path; **no global zero-leak, all-IPFW-path, autoload-lifecycle or cross-firmware guarantee is claimed**. Use only on systems you control.

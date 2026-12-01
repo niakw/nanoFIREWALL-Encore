@@ -10,9 +10,9 @@ Most importantly, **a failed payload launch does not stop the sequence**. The wo
 
 Source: [src/autoload.c](https://github.com/itsPLK/ps5-payload-manager/blob/3f881e8e569eba3054d1784a1962439b2eee92c/src/autoload.c).
 
-## Recommended boot path — after hardware qualification
+## Recommended boot path
 
-The archive does **not** modify Payload Manager or WebKit Autoloader configuration. During current hardware qualification, launch nanoFirewall manually. After [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md) authorizes autoload, the preferred user-managed chain on firmware 13.60 is:
+The archive does **not** modify Payload Manager or WebKit Autoloader configuration. The validated firmware-13.60 evidence is for **manual resident launch**. If the user chooses autoload, the preferred user-managed chain is:
 
 ```text
 PS5 WebKit Autoloader
@@ -35,7 +35,7 @@ Use one autoload authority for nanoFirewall. When WebKit Autoloader is being use
 If nanoFirewall fails to launch, Payload Manager can still start nanoDNS. Therefore these states are distinct:
 
 - **DNS protected**: nanoDNS is running and its own policy is healthy.
-- **Route isolation verified**: nanoFirewall has independently reached VERIFIED.
+- **nanoFirewall verified**: nanoFirewall has independently reached `VERIFIED` with an explicit assurance kind (`ROUTE_ISOLATION_V1`, `PACKET_FILTER_V1`, or `NATIVE_SELECTIVE_V1`).
 - **nanoSuite strict**: both components are healthy and nanoFirewall VERIFIED; this must not be inferred from autoload completion alone.
 
 No future nanoSuite UI/documentation may present a successful autoload sequence as proof of strict isolation.
@@ -44,7 +44,7 @@ No future nanoSuite UI/documentation may present a successful autoload sequence 
 
 Standalone nanoDNS must keep working without nanoFirewall. Standalone nanoFirewall must not depend on nanoDNS. The firewall-first order is therefore a deployment recommendation, not a runtime dependency.
 
-The resident nanoFirewall candidate now publishes the versioned read-only status contract from [STATUS_CONTRACT.md](STATUS_CONTRACT.md) through `src/ps5_runtime_io.*`. Records are boot-bound, PID/freshness/sequence checked and atomically replaced; a publication failure removes the previous status so a stale VERIFIED record is not deliberately left visible. nanoDNS remains independent and does **not** consume this contract yet. The status path itself is not hardware-qualified until the resident console gate is completed.
+The resident nanoFirewall candidate now publishes the versioned read-only status contract from [STATUS_CONTRACT.md](STATUS_CONTRACT.md) through `src/ps5_runtime_io.*`. Records are boot-bound, PID/freshness/sequence checked and atomically replaced; a publication failure removes the previous status so a stale VERIFIED record is not deliberately left visible. nanoDNS remains independent and does **not** consume this contract yet. The status writer/heartbeat has now been observed on the current firmware-13.60 resident run. `NATIVE_SELECTIVE_V1` identifies the validated selective native-route path; it does not assert global IPFW interception. Autoload startup itself remains outside the current console qualification.
 
 ## No automatic autoload edits
 

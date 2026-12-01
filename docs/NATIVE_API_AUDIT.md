@@ -1,5 +1,12 @@
 # Native API audit — 2026-11-27
 
+## Current firmware-13.60 native evidence — 2026-12-01
+
+The original inventory table below is historical and should not be read as the current runtime state. On firmware 13.60, the current candidate has now exercised the native default-route getter/deleter/setter path and the IPv4 AddRoute/DelRoute selective path. The validated selective IPv4 shape is a libSceNet route through loopback, owned by `lo0`, with independent PF_ROUTE readback; a live send changes from success to `ENETUNREACH`. The equivalent IPv6 selective route shape did not block, so IPv6 receives no split carrier and remains fail-closed without `/0`. PF_ROUTE is readback-only in the release-candidate selective path.
+
+Previous-generation recovery also uses the exact native route signature and restores the captured default only when ownership/interface readback is unambiguous. Raw native return values remain diagnostic; readback and packet effect are the authority.
+
+
 SDK source snapshot: [ps5-payload-dev/sdk @ 4122b714c7e7a9449d403812b9d640bf7a55af3f](https://github.com/ps5-payload-dev/sdk/tree/4122b714c7e7a9449d403812b9d640bf7a55af3f).
 
 | Interface | Source evidence | 13.60 runtime |

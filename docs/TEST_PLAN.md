@@ -1,5 +1,12 @@
 # Qualification plan
 
+## Current gate status — 2026-12-01
+
+The current firmware-13.60 manual candidate has passed the project gate for the native-selective `allow_internet_except` path: strict stale-route recovery, defaultless baseline, owned IPv4 split transport, 5,478 deny-route readback, send-success → reject packet-effect transition, and sustained resident reconciliation. Earlier console evidence covers `no_internet` blocking. Host/PS5 CI continues to gate every source change.
+
+Still open and therefore **not** implied by the scoped release: `block_internet_except`, global IPFW packet interception, independent external capture/zero-leak claims, physical Wi-Fi/Ethernet switchover, forced process death/power-loss recovery, autoload boot lifecycle and non-13.60 firmware.
+
+
 Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident rule engine, IPFW planning/encoding/transaction backend, nanoDNS dynamic-address bridge, route-isolation fallback, qualification probes and packaging gates are implemented. Limited manual firmware-13.60 hardware evidence now exists (default routes removed in no_internet and a PlayStation page inaccessible in both no_internet and allow_internet_except), but independent packet capture, DENY-rule attribution, Ethernet/Wi-Fi route-switch recovery, and production qualification are still absent. Packet-filter/route production autoload and release remain locked. No block_internet_except console test is planned.
 
 ## Additional route-switch regression gate — 2026-11-29
@@ -133,9 +140,9 @@ Only after the above succeeds, test controlled routed-WAN traffic without the ex
 
 The selective release property is an externally proven **packet-filter policy** for the capabilities actually qualified on 13.60. The route backend has a separate, narrower route-isolation claim.
 
-### 7. Release
+### 7. Production-security qualification beyond the scoped 13.60 release
 
-A production release additionally requires:
+A future **production-security attestation** (stronger than the scoped firmware-13.60 project release) additionally requires:
 
 - lifecycle evidence → `NF_QUAL_LIFECYCLE`;
 - external capture evidence → `NF_QUAL_EXTERNAL_CAPTURE`;

@@ -1,5 +1,10 @@
 # Offline qualification matrix
 
+## 2026-12-01 release-preparation additions
+
+The host suite now also locks the `NATIVE_SELECTIVE_V1` status-wire semantic, previous-generation stale-route ownership recovery, the enlarged bounded PF_ROUTE snapshot capacity required by thousands of owned routes, steady-state log throttling, and clean selective teardown ordering. These tests protect source behavior but do not replace the console evidence recorded in `HARDWARE_FINAL_GATE.md`.
+
+
 Most correctness work can be performed without a PS5. The boundary is explicit: host/CI evidence can prove deterministic code and package properties, but it cannot prove Sony's runtime ABI, permissions or real packet isolation on firmware 13.60.
 
 | Evidence | No console required | What it proves |
@@ -24,7 +29,7 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Private scope-evidence builder | Yes | Connected-route prefix data is correlated with an address on the same trusted route interface without copying address bytes into policy/log structures |
 | Raw-route → VERIFIED integration | Yes | Synthetic PF_ROUTE bytes pass through parser → trust → scope evidence → evidence-derived IPv4/IPv6 environment → policy → controller → fresh-snapshot verifier, including explicit restore |
 | Environment derivation | Yes | Active IPv4/IPv6 state is derived only after complete route and interface-address snapshots; incomplete evidence or unknown routing-domain count fails closed |
-| Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected before a suite can call firewall state live |
+| Boot-bound 64-byte status wire | Yes | Wrong boot, stale heartbeat, dead PID and corruption are rejected; VERIFIED requires an explicit assurance kind, including the native-selective kind |
 | Native ABI activation gate | Yes | Partial, guessed or cross-firmware profiles cannot bind the Sony adapter; v1 requires measured sceNetInit/Term plus six default-route operations |
 | Runtime firmware decoder | Yes | Packed PS5 version is decoded and exact firmware identity feeds the qualification gate |
 | Resident runtime core | Yes | OBSERVE snapshot cycles, strict activation, reconciliation, status failure, observation-gap recovery, compromised-state lockout and explicit restoration are fault-injection tested |
@@ -38,7 +43,8 @@ Most correctness work can be performed without a PS5. The boundary is explicit: 
 | Real DHCP/RA/resume behavior | **No** | Requires lifecycle tests on hardware |
 | Existing socket behavior | **No** | Requires real networking |
 | Zero WAN packets / packet-firewall guarantee | **No** | Route isolation alone cannot prove this; requires a stronger enforcement mechanism plus independent external capture |
-| Shutdown/rest/autoload stability | **No** | Requires hardware |
+| Clean shutdown ordering | Yes (code/host) + partial console lifecycle evidence | Contract tests lock carriers → deny routes → default-route restore → IPFW restore; actual forced-stop/power-loss behavior remains hardware-only |
+| Autoload/rest/resume/forced-stop stability | **No** | Requires hardware |
 
 The documentation never self-certifies the current HEAD as green. Qualification evidence is the CI run attached to the exact commit: Python contracts, GCC `-fanalyzer`, ASan/UBSan native tests and the pinned PS5 SDK build must all succeed together. The project must never turn an earlier green run into a claim about a later HEAD.
 

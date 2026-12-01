@@ -1,6 +1,13 @@
 # Architecture decision record — 2026-11-27
 
-## Current manual candidate — 2026-11-29
+## Current release candidate — 2026-12-01
+
+The current firmware-13.60 `allow_internet_except` design is **defaultless native selective routing**, not raw PF_ROUTE rule injection. IPFW is staged and read back first. nanoFirewall then recovers owned routes from a prior generation, captures/removes the WAN `/0`, installs two owned IPv4 `/1` carriers through the captured WAN gateway, installs more-specific deny CIDRs through loopback using libSceNet, and uses PF_ROUTE only as independent readback. A send-success → reject transition is mandatory before the path becomes active. If IPv6 selective deny qualification is unavailable, no IPv6 carrier is installed and IPv6 remains fail-closed without a `/0`.
+
+The resident publishes `VERIFIED + NATIVE_SELECTIVE_V1` only while that validated path is active. Clean shutdown removes the owned `/1` carriers first, then the owned deny routes, restores the captured WAN default while IPFW is still active, verifies it, and restores IPFW last. The exact ordering is enforced by host contract tests.
+
+
+## Historical manual candidate — 2026-11-29
 
 The sections below retain historical 2026-11-27 design decisions. The *current implementation* now performs a read-only network inventory before all modes; native IPFW rules handle selective policies, and `no_internet` uses IPFW plus a Sony native default-route guard. The guard captures a fresh route owner and gateway after Wi-Fi/Ethernet changes, refuses specific gateway escapes/multiple defaults and verifies recovery before IPFW teardown. A residual or compromised route state refuses native termination. See [recovery audit](NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md).
 
@@ -24,7 +31,7 @@ The firewall policy model is backend-independent. A backend must advertise every
 Do not treat RFC1918 or ULA prefixes as automatically local: trust only identified directly connected networks and explicitly approved LAN paths. Consider alternative routes, on-link public addresses, multiple interfaces, VPNs, proxies and all routing domains. Default route deletion alone is insufficient.
 
 ## Coordination
-Both binaries must run independently and neither may require the other to start. Once autoload is hardware-authorized, the recommended Payload Manager order is nanoFirewall first and nanoDNS second, so the packet/routing layer comes up before the DNS companion. This is a deployment preference, not a runtime dependency. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and route-isolation policy kind; it never infers VERIFIED from a successful native API return alone. nanoDNS does not consume this status contract.
+Both binaries must run independently and neither may require the other to start. Once autoload is hardware-authorized, the recommended Payload Manager order is nanoFirewall first and nanoDNS second, so the packet/routing layer comes up before the DNS companion. This is a deployment preference, not a runtime dependency. Strict mode deliberately makes nanoDNS public upstreams unreachable; DNS must fail normally without crashing or reopening WAN. No automatic downgrade to DNS-only on firewall failure. The resident runtime publishes a local boot-bound status record with explicit controller state and assurance kind (`ROUTE_ISOLATION_V1`, `PACKET_FILTER_V1`, or `NATIVE_SELECTIVE_V1`); it never infers VERIFIED from a successful native API return alone. nanoDNS does not consume this status contract.
 
 ## Lifecycle
 
@@ -32,7 +39,7 @@ The resident runtime core, PS5 snapshot source, singleton lock, atomic boot-boun
 
 An observation gap can temporarily move a verified session to DEGRADED and may recover only after a fresh complete snapshot. An ambiguous mutation sets `recovery_compromised` and can never self-promote in the same session. Enforcement/verification failure does not automatically restore WAN. A clean explicit process termination attempts restoration from captured tokens; a crash cannot execute that fail-open path.
 
-The checked-in runtime is still not a production payload: its exact firmware qualification is locked until hardware evidence exists. No automatic installation/autoload or release occurs before qualification; after qualification, autoload remains an explicit user-managed Payload Manager choice.
+The checked-in runtime is now a scoped firmware-13.60 release candidate for the manually validated paths. Automatic installation/autoload is still never performed by the package; autoload remains an explicit user-managed Payload Manager choice and its boot-time lifecycle is not part of the current console qualification.
 
 ## Release gate
 One validated firmware-specific backend; no speculative production switches. SDK and host tests + external packet capture and hardware tests (see TEST_PLAN). Report the difference between route-based isolation and packet-level enforcement.

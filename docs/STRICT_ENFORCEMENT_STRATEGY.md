@@ -1,8 +1,15 @@
 # Strict enforcement strategy — decision record 2026-11-27
 
+## Superseding selective implementation — 2026-12-01
+
+The current firmware-13.60 `allow_internet_except` path no longer writes deny routes through a raw PF_ROUTE socket and no longer depends on `RTF_REJECT`. The active mutator is libSceNet (`sceNetConfigAddRoute` / `DelRoute` and default-route controls); PF_ROUTE is **readback-only**. The validated IPv4 deny shape is an exact/masked route owned by `lo0` with loopback gateway plus `RTF_GATEWAY|RTF_STATIC`. Ordinary IPv4 Internet reachability is preserved by two owned `/1` carriers through the captured WAN gateway after `/0` removal. More-specific deny routes beat those carriers. The path is admitted only after a live send succeeds before installation and is rejected with a network-unreachable errno afterward.
+
+Unqualified IPv6 selective deny receives no carrier and no default, so it remains fail-closed. Clean shutdown reverses the live setup safely by removing **carriers first, then deny routes**, restoring the original default route(s), and restoring IPFW last. Prior-generation owned native routes are recovered by strict ownership signature before a new session starts.
+
+
 The goal is routed-WAN isolation while retaining explicitly trusted LAN paths after exploit/autoload. This document separates mechanisms that are attractive in theory from mechanisms safe enough to qualify.
 
-## Subsequent selective-filter regression observation — 2026-11-29
+## Historical selective-filter regression observation — 2026-11-29
 
 The console could access a PlayStation legal page with both `1fa3b20d` and the
 original `5f7231b3` runtime, despite verified IPFW deny-table installation.
@@ -70,9 +77,9 @@ Therefore the project must use precise language:
 
 A later native event source may reduce the reconciliation window, but no event API is accepted merely because its symbol exists. It needs the same firmware-specific qualification.
 
-## Raw route socket safety boundary
+## Historical raw-route proposal — superseded
 
-The earlier prohibition on writable routing sockets is superseded for the manual-unqualified selective path. `allow_internet_except` may open a bounded `PF_ROUTE` socket and create only exact owned `RTF_REJECT|RTF_STATIC|RTF_PROTO1|RTF_GATEWAY` routes for the verified deny CIDR table. It must preserve the default route, refuse ambiguous ownership, verify every installed prefix, reconcile missing owned routes, restore them before clean IPFW teardown, and prove packet effect with an IPv4/IPv6 send-success to send-rejected transition. This does not authorize arbitrary route mutation or change the stricter `no_internet` route guard.
+The earlier writable-PF_ROUTE/`RTF_REJECT` proposal is no longer the active implementation. The release-candidate selective path performs native mutations through libSceNet and treats PF_ROUTE as readback-only. Exact ownership, bounded recovery, split-transport verification and packet-effect transition remain mandatory. No arbitrary route flush or generic PF_ROUTE mutation is authorized.
 
 ## Recovery principle
 

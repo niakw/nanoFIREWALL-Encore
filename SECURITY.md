@@ -1,6 +1,13 @@
 # Security model
 
-nanoFirewall-Encore contains an offline-tested **rule-driven packet-firewall architecture** plus a narrower independent route-isolation fallback. The primary selective backend targets the PS5's FreeBSD-derived IPFW control plane through bounded, qualification-gated requests; the route backend uses Sony default-route APIs for the NO-INTERNET fallback. It is **not yet a hardware-qualified firewall release**. Both checked-in firmware-13.60 production profiles are deliberately locked.
+## Current firmware-13.60 evidence — 2026-12-01
+
+The current manual resident run validates the native-selective `allow_internet_except` enforcement path on firmware 13.60: stale owned routes were recovered, both WAN defaults were absent, two IPv4 `/1` carriers were active, 5,478 more-specific loopback deny routes were installed and read back, and the selected IPv4 probe changed from send-success to `ENETUNREACH`. The process remained resident through repeated reconciliation. `no_internet` also has earlier user-observed blocking evidence.
+
+This is scoped evidence, not a universal firewall certification. Global IPFW interception, `block_internet_except`, boot-time autoload, physical Wi-Fi/Ethernet switchover, independent external capture and other firmware versions remain outside the qualified scope. The status contract therefore distinguishes `NATIVE_SELECTIVE_V1` from `PACKET_FILTER_V1`.
+
+
+nanoFirewall-Encore contains an offline-tested **rule-driven packet-firewall architecture** plus independent native route enforcement. On firmware 13.60, the current selective deny path uses IPFW as a staged/readback secondary layer while the validated enforcement authority is libSceNet route mutation with PF_ROUTE readback and packet-effect proof. This remains a scoped release qualification, **not** a global hardware-security certification.
 
 ## Manual console evidence and outstanding limits (2026-11-29)
 
@@ -10,7 +17,7 @@ The shared `PF_ROUTE` + `getifaddrs` inventory covers visible IPv4/IPv6 interfac
 
 **Recovery during a Wi-Fi/Ethernet switch is not yet hardware-qualified.** A gateway token is captured before a native delete, but an external DHCP/RA change may race the observation. IPv4 default restoration has no explicit interface argument through the native API currently used. Verification failure retains IPFW and requires explicit network recovery. No startup or lifecycle code may interpret a successful setter return code alone as restoration proof.
 
-Production qualification and autoload remain locked. Source/CI testing can exercise contract invariants and reject known unsafe states, but it cannot certify the kernel packet interception path or a leak-free route transition.
+Global packet-filter qualification and autoload lifecycle remain unqualified. Source/CI testing exercises contract invariants and rejects known unsafe states; the current console run additionally proves the native-selective IPv4 packet-effect transition, but does not certify every kernel packet path or a leak-free route transition.
 
 ## Shutdown recovery guarantee boundary (manual beta)
 

@@ -1,5 +1,25 @@
 # Hardware final gate — firmware 13.60
 
+## Current release-candidate evidence — 2026-12-01
+
+**Enforcement evidence run:** build `9213574e3dad3f71d0e861ab38e5855a75730d4f`, firmware 13.60, `allow_internet_except`.
+
+Observed sequence:
+
+1. startup found two stale owned loopback-gateway deny routes from the previous generation;
+2. previous-generation recovery removed both and left a clean selective preflight;
+3. IPv4 native qualification produced the expected loopback route shape and changed a live send to `errno=51` (`ENETUNREACH` on this platform), then restored the sample cleanly;
+4. the guard removed the IPv4 default; IPv4 and IPv6 both read back with zero `/0` defaults;
+5. split transport installed two owned IPv4 `/1` carriers and zero IPv6 carriers;
+6. 5,478 IPv4 deny routes were installed with zero raw-negative calls and full readback success;
+7. the post-install probe changed from send-success to rejected, so `selective-route-fallback=ACTIVE` was admitted;
+8. the resident remained alive under repeated reconciliation with `ipv4-defaults=0`, `ipv6-defaults=0`, and 5,480 owned IPv4 gateway routes (5,478 denies + two carriers).
+
+The user also confirmed the previously reachable PlayStation page was blocked. The next code-only release preparation changes status semantics/log rate, not the enforcement topology: the selective resident publishes `VERIFIED + NATIVE_SELECTIVE_V1` rather than generic `DEGRADED` after a healthy packet-effect-qualified activation.
+
+**Scoped gate decision:** manual firmware-13.60 `no_internet` and native-selective `allow_internet_except` have sufficient project evidence for a normal scoped release. This does **not** certify `block_internet_except`, global IPFW interception, independent external packet capture, boot-time autoload lifecycle, physical Wi-Fi/Ethernet switchover, forced process death/power loss, or other firmware versions.
+
+
 This is the remaining boundary after the offline/software gates. **Do not skip stages and do not autoload any current artifact.**
 
 ## Selective-mode link-hook candidate — 2026-11-29
