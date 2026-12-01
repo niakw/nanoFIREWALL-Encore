@@ -148,3 +148,21 @@ active deny-table membership. It is stopped before any selective-route or
 IPFW cleanup. The purpose is to distinguish, in one console session, a
 destination coverage miss from a networking-context bypass. The dump API's
 system-wide coverage on PS5 13.60 is not assumed.
+
+
+## 2026-12-01 — IPv6 fail-closed selective fallback
+
+The 2e5a0495 console run proved the global IPv4 native loopback route has real
+packet effect on firmware 13.60 (exact /32, lo0 ownership, ENETUNREACH), while
+the equivalent IPv6 route is non-blocking despite matching route shape.
+
+The selective runtime now treats qualification independently per address
+family. Qualified IPv4 receives the owned 0.0.0.0/1 + 128.0.0.0/1 transit and
+more-specific IPv4 deny routes. Unqualified IPv6 receives no ::/1 or
+8000::/1 transit at all; its Sony IPv6 /0 remains removed and is deleted again
+if DHCP/RA recreates it. IPv6 deny CIDRs are therefore not mass-installed when
+there is no IPv6 WAN path to protect.
+
+This preserves allow_internet_except semantics on the qualified family while
+making the unsupported family fail closed. No unqualified family is allowed
+to fall back to a Sony default route.
