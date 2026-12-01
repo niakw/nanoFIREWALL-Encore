@@ -625,6 +625,7 @@ static ssize_t cidr_array_find(const nf_cidr *array,size_t count,const nf_cidr *
 
 static int previous_deny_shape(const observed_route *r,unsigned lo0){
     if(!r||r->is_default||!lo0||r->ifindex!=(uint32_t)lo0)return 0;
+    if(!public_target(&r->cidr))return 0;
     uint32_t need=RTF_GATEWAY|RTF_STATIC;
     if((r->flags&need)!=need)return 0;
     return r->cidr.family==NF_RULE_AF_IPV4?gateway4_loopback(r):
@@ -646,15 +647,32 @@ static int collect_previous_denies(const nf_cidr *wanted,size_t wanted_count,
             const struct rt_msghdr *rtm=(const struct rt_msghdr *)(buf+off);
             if(rtm->rtm_msglen<sizeof(*rtm)||rtm->rtm_msglen>bytes-off){free(buf);return -1;}
             observed_route r;int parsed=parse_route(buf+off,rtm->rtm_msglen,&r);
-            if(parsed==0&&!r.is_default&&cidr_array_find(wanted,wanted_count,&r.cidr)>=0){
-                if(!previous_deny_shape(&r,lo0)){
+            if(parsed==0&&!r.is_default){
+                ssize_t wanted_index=cidr_array_find(wanted,wanted_count,&r.cidr);
+                int inherited_owned=previous_deny_shape(&r,lo0);
+                /*
+                 * Current-policy exact routes remain fail-closed: if one is
+                 * present but does not carry our strict native deny shape,
+                 * it is foreign and must never be deleted.
+                 *
+                 * Conversely, a prior generation can contain routes no
+                 * longer present in today's refreshed table. Once the route
+                 * independently proves the nanoFirewall deny signature
+                 * (public canonical CIDR, lo0 owner, static/gateway flags,
+                 * loopback gateway), recover it too. Otherwise two stale
+                 * prefixes are enough to leave GATEWAY_SPECIFIC_ESCAPE and
+                 * prevent the resident from restarting.
+                 */
+                if(wanted_index>=0&&!inherited_owned){
                     nf_log_printf("[nanofirewall] previous-generation-recovery=REFUSED reason=FOREIGN_EXACT_ROUTE family=%u prefix=%u ifindex=%u flags=0x%08x\n",
                                   (unsigned)r.cidr.family,(unsigned)r.cidr.prefix_length,
                                   (unsigned)r.ifindex,(unsigned)r.flags);
                     free(buf);return -1;
                 }
-                if(*out_count>=capacity){free(buf);return -1;}
-                plan[(*out_count)++]=r.cidr;
+                if(inherited_owned){
+                    if(*out_count>=capacity){free(buf);return -1;}
+                    plan[(*out_count)++]=r.cidr;
+                }
             }else if(parsed<0){
                 free(buf);return -1;
             }
@@ -724,7 +742,7 @@ static int recover_previous_generation_opened(native_state *s,
     if(disabled4)*disabled4=0;if(disabled6)*disabled6=0;
     if(!s||!entries||!count||count>NF_CIDR_TABLE_MAX_ENTRIES)return -1;
     nf_cidr *wanted=calloc(count,sizeof(*wanted));
-    nf_cidr *plan=calloc(count,sizeof(*plan));
+    nf_cidr *plan=calloc(NF_CIDR_TABLE_MAX_ENTRIES,sizeof(*plan));
     if(!wanted||!plan){free(wanted);free(plan);return -1;}
     memcpy(wanted,entries,count*sizeof(*wanted));
     qsort(wanted,count,sizeof(*wanted),cidr_cmp);
@@ -740,7 +758,7 @@ static int recover_previous_generation_opened(native_state *s,
     if(carrier4<0||carrier6<0){free(wanted);free(plan);return -1;}
 
     size_t stale=0;
-    if(collect_previous_denies(wanted,unique,plan,count,&stale)!=0){
+    if(collect_previous_denies(wanted,unique,plan,NF_CIDR_TABLE_MAX_ENTRIES,&stale)!=0){
         free(wanted);free(plan);return -1;
     }
     if(!stale){
@@ -764,7 +782,7 @@ static int recover_previous_generation_opened(native_state *s,
             nf_log_printf("[nanofirewall] previous-generation-recovery deny-progress=%zu/%zu\n",removed,stale);
     }
     size_t residual=0;
-    if(collect_previous_denies(wanted,unique,plan,count,&residual)!=0||residual!=0){
+    if(collect_previous_denies(wanted,unique,plan,NF_CIDR_TABLE_MAX_ENTRIES,&residual)!=0||residual!=0){
         nf_log_printf("[nanofirewall] previous-generation-recovery=FAILED stage=DENY_READBACK residual=%zu\n",residual);
         free(wanted);free(plan);return -1;
     }
