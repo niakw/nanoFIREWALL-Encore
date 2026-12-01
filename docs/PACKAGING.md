@@ -34,6 +34,12 @@ Current `nanofirewall-runtime-candidate.elf` and `nanofirewall.ini` may be packa
 
 The diagnostic, calibration and mutation-probe ELFs are never valid standalone runtime package inputs for a release.
 
+## Normal v0.1.0 GitHub release workflow
+
+`.github/workflows/publish-release.yml` publishes the normal `v0.1.0` release only after the **exact release commit** on `main` completes the regular Diagnostic build successfully. The workflow re-reads `main`, verifies the release commit subject, downloads that exact run's `nanoFirewall-Encore` artifact, checks the ten-file install tree and the ELF-embedded commit SHA, and creates exactly one deterministic release ZIP without rewriting `nanofirewall.ini`.
+
+The release is **not** a prerelease. It attaches one file, `nanoFirewall-Encore-v0.1.0-PS5-13.60.zip`, and records its SHA-256 inside the release notes. The workflow refuses to overwrite an existing `v0.1.0` release. The scoped qualification limits in `docs/releases/v0.1.0.md` remain part of the published notes.
+
 ## Historical manual beta GitHub prerelease (2026-11-29)
 
 A user-requested, clearly labeled **prerelease** can distribute an unqualified manual candidate **without** a hardware-qualified production attestation. This does not loosen the release/attestation gate below for **production** or nanoSuite assembly.
