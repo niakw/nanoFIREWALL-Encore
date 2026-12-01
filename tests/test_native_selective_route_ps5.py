@@ -57,6 +57,20 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertNotIn("host_shape",owned)
         self.assertIn("exact /32",owned)
 
+    def test_unqualified_ip_family_is_fail_closed_not_a_startup_abort(self):
+        c=(ROOT/"src"/"native_selective_route_ps5.c").read_text()
+        r=(ROOT/"src"/"runtime_main.c").read_text()
+        self.assertIn("deny=UNQUALIFIED policy=FAIL_CLOSED_WAN_DISABLED",c)
+        self.assertIn("carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1",c)
+        self.assertIn("effective6=use6&&s->qualified6",c)
+        self.assertIn("skipped-ipv6=%zu",c)
+        self.assertIn("any_qualified",c)
+        self.assertIn("selective-network-baseline=DEFAULTLESS",r)
+        self.assertIn("route_guard.initial4,route_guard.initial6",r)
+        # The after-route probe still requires the originally active family:
+        # disabled IPv6 must transition to unreachable because its /0 was removed.
+        self.assertIn("table_has4,table_has6,&after_route",r)
+
     def test_shutdown_restores_native_routes_before_ipfw(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
         block=r.split("shutdown: update worker drained",1)[1]
