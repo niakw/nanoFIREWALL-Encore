@@ -649,7 +649,8 @@ int nf_native_selective_route_ps5_qualify(nf_native_selective_route_ps5 *ctx,
         if(q6==0)s->qualified6=1;
         else nf_log_puts("[nanofirewall] native-selective family=IPv6 deny=UNQUALIFIED policy=FAIL_CLOSED_WAN_DISABLED transport-carriers=0");
     }
-    if((need4&&!s->qualified4)&&(need6&&!s->qualified6))return -1;
+    int any_qualified=(need4&&s->qualified4)||(need6&&s->qualified6);
+    if((need4||need6)&&!any_qualified)return -1;
     nf_log_printf("[nanofirewall] native-selective qualification=PASS ipv4=%s ipv6=%s mutation-samples=RESTORED\n",
                   need4?(s->qualified4?"PASS":"WAN_DISABLED"):"NOT_REQUIRED",
                   need6?(s->qualified6?"PASS":"WAN_DISABLED"):"NOT_REQUIRED");
