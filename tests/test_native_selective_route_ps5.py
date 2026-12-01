@@ -17,6 +17,8 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertIn("loopback4_gateway",c)
         self.assertIn("gateway4_loopback",c)
         self.assertIn("int host=c->prefix_length==32u?1:0",c)
+        self.assertIn("host-flag-authority=ADVISORY",c)
+        self.assertIn("RTF_HOST is",c)
         self.assertIn("ipv4-block-gateway=LOOPBACK",c)
         self.assertIn("strategy=GLOBAL_LOOPBACK",c)
         self.assertIn("ipv4-scope=GLOBAL",c)
@@ -50,6 +52,10 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertNotIn("RTF_REJECT",q4)
         self.assertIn("gateway=LOOPBACK",q4)
         self.assertIn("gateway4_loopback(&r)",q4)
+        self.assertNotIn("&&host_flag&&",q4)
+        owned=c.split("static int route_owned",1)[1].split("static void mark_bypass",1)[0]
+        self.assertNotIn("host_shape",owned)
+        self.assertIn("exact /32",owned)
 
     def test_shutdown_restores_native_routes_before_ipfw(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
