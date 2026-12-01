@@ -80,7 +80,7 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         self.assertIn("route_guard.initial4,route_guard.initial6",r)
         # The after-route probe still requires the originally active family:
         # disabled IPv6 must transition to unreachable because its /0 was removed.
-        self.assertIn("table_has4,table_has6,&after_route",r)
+        self.assertIn("effective_has4,effective_has6,&after_route",r)
 
     def test_shutdown_restores_native_routes_before_ipfw(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
