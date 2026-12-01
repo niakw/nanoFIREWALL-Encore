@@ -287,7 +287,7 @@ outbound default ALLOW rule. The IPFW control plane therefore remains useful
 for readback/diagnostics but cannot currently be treated as the selective
 egress enforcement authority.
 
-The current candidate adds a bounded fallback for
+At that historical stage, the candidate added a bounded fallback for
 \`allow_internet_except\`: after the self-probe proves missing outbound IPFW
 effect, the already-verified deny table is installed as FIB-0
 \`RTF_REJECT|RTF_STATIC|RTF_PROTO1\` routes through \`PF_ROUTE\`. The default
