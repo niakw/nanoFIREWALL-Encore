@@ -27,6 +27,22 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 **v0.1.1 is the current stable scoped release.** It supersedes the broken v0.1.0 startup-admission build and the earlier v0.1.0-13.60-beta.1 prerelease. The package uses one native ELF and an INI-selected mode; the validated selective path is `allow_internet_except` on firmware 13.60 with native route enforcement, IPv6 fail-closed family handling and resident recovery. The release artifact is bound to the exact successful PS5/host build `f46893df0efabc1d93ce98b373a76e7d85f320cd`. See the [v0.1.1 release notes](docs/releases/v0.1.1.md).
 
+## Firmware compatibility & community testing
+
+**v0.1.1 has been validated on a real PS5 running firmware 13.60.** Other firmware versions are **not claimed compatible or qualified yet**, but test reports from other exploitable/jailbroken PS5 firmware versions are very welcome.
+
+If you test another firmware, please open an issue and include:
+
+- exact PS5 firmware version;
+- nanoFirewall mode used;
+- whether the payload was launched manually or through autoload;
+- active network interface if known;
+- `nanofirewall.log` and `nanofirewall.prev.log`;
+- `status.bin` when available;
+- the observed result: resident stays alive, target blocked/not blocked, clean shutdown/restart behavior.
+
+A successful report on another firmware is useful evidence, but it does not automatically make that firmware qualified until the relevant route, packet-effect and shutdown checks have been reviewed.
+
 ## What it offers
 
 | Feature | What it does |

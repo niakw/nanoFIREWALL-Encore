@@ -1,0 +1,49 @@
+name: Sync v0.1.1 release description
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/releases/v0.1.1.md"
+      - ".github/workflows/sync-release-notes.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nanofirewall-v0.1.1-release-notes
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout exact pushed revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Update the existing v0.1.1 release description
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s docs/releases/v0.1.1.md
+          gh release view v0.1.1 >/dev/null
+          gh release edit v0.1.1 \
+            --title "nanoFirewall Encore v0.1.1 — Native PS5 Firewall for 13.60" \
+            --notes-file docs/releases/v0.1.1.md \
+            --latest
+
+      - name: Verify release remains normal and single-asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.1.1 --json isDraft --jq '.isDraft')" = "false"
+          test "$(gh release view v0.1.1 --json isPrerelease --jq '.isPrerelease')" = "false"
+          test "$(gh release view v0.1.1 --json assets --jq '.assets | length')" = "1"
+          test "$(gh release view v0.1.1 --json assets --jq '.assets[0].name')" = "nanoFirewall-Encore-v0.1.1-PS5-13.60.zip"
