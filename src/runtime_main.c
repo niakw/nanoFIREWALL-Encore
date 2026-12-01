@@ -1491,7 +1491,9 @@ static int run_packet_runtime(
         nf_ipfw_backend_ps5_close(&backend);
         return 16;
     }
-    /* Restore owned selective reject routes while IPFW is still active. */
+    /* Restore owned selective transport + reject routes while IPFW is still active.
+     * The native backend removes split carriers first, then deny routes, so
+     * no general WAN transit exists while deny ownership is being released. */
     if(selective_route_active||native_selective.transport_active){
         if(nf_native_selective_route_ps5_restore(&native_selective)!=0){
             puts("[nanofirewall] selective-route restore failed; reboot/network reset may be required");
@@ -1711,7 +1713,7 @@ int main(void) {
            name_rc,name_errno,(long)getpid());
     puts("nanoFirewall-Encore resident candidate");
     printf("[nanofirewall] build-commit=%s custom-policy=official-mask-and-negative-cache-v3\n",NF_BUILD_SHA);
-    puts("Manual active resident test; packet-effect qualification pending; no autoload.");
+    puts("Resident runtime; active mode publishes its explicit assurance kind; package does not modify autoload.");
 
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);

@@ -92,6 +92,11 @@ class NativeSelectiveRouteContract(unittest.TestCase):
         block=r.split("shutdown: update worker drained",1)[1]
         self.assertLess(block.index("nf_native_selective_route_ps5_restore(&native_selective)"),
                         block.index("nf_ipfw_backend_ps5_deactivate(&backend)"))
+        native=(ROOT/"src"/"native_selective_route_ps5.c").read_text()
+        restore=native.split("int nf_native_selective_route_ps5_restore(",1)[1].split(
+            "int nf_native_selective_route_ps5_close(",1)[0]
+        self.assertLess(restore.index("remove_carriers(ctx)"),
+                        restore.index("(void)native_del(s,&s->owned[k])"))
 
 if __name__=="__main__":
     unittest.main()
