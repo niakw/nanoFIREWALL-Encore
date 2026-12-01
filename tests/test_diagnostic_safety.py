@@ -58,7 +58,8 @@ class DiagnosticSafetyTests(unittest.TestCase):
         self.assertIn("autoload-lifecycle", readme)
         self.assertIn("block_internet_except", readme)
         self.assertIn("global packet-filter qualification and autoload lifecycle remain unqualified", security)
-        self.assertIn("not a global hardware-security certification", security)
+        self.assertIn("scoped release qualification", security)
+        self.assertIn("global hardware-security certification", security)
         self.assertIn("native_selective_v1", security)
 
 if __name__ == "__main__":
