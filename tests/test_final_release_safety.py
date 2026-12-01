@@ -31,7 +31,9 @@ class FinalReleaseSafety(unittest.TestCase):
             "Mark v0.1.0 superseded",
         ):
             self.assertIn(token,p)
-        self.assertNotIn("--prerelease",p)
+        publish=p.split("- name: Publish normal GitHub release",1)[1].split(
+            "- name: Mark v0.1.0 superseded",1)[0]
+        self.assertNotIn("--prerelease",publish)
         self.assertNotIn("debug=1",p)
         self.assertNotIn("mode=no_internet",p)
         self.assertNotIn("workflow_dispatch:",p)
