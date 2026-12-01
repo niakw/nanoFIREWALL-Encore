@@ -199,16 +199,28 @@ static int parse_route(const uint8_t *msg,size_t len,observed_route *out){
         nf_route_sockaddr_copy_ipv6_destination((const uint8_t *)dst,dst->sa_len,addr_off,out->cidr.address,struct_bytes):
         nf_route_sockaddr_copy_address((const uint8_t *)dst,dst->sa_len,addr_off,out->cidr.address,bytes,struct_bytes);
     if(rc)return -1;
+    int dst_zero=1;
+    for(size_t i=0;i<bytes;++i)if(out->cidr.address[i]!=0u){dst_zero=0;break;}
     if(rtm->rtm_flags&RTF_HOST)out->cidr.prefix_length=(uint8_t)(bytes*8u);
-    else{
+    else if(!mask||mask->sa_len==0u){
+        /*
+         * PF_ROUTE contains maskless neighbour/link-layer entries on PS5.
+         * They are not default routes.  Do not synthesize a zero netmask,
+         * which would erase their destination and turn them into fake /0s.
+         * A genuinely missing-mask default is still identified by an
+         * all-zero destination, matching route_snapshot.c.
+         */
+        if(!dst_zero)return 1;
+        out->cidr.prefix_length=0u;
+    }else{
         uint8_t m[16]={0};
-        if(mask&&mask->sa_len!=0u&&
-           nf_route_sockaddr_copy_address((const uint8_t *)mask,mask->sa_len,addr_off,m,bytes,struct_bytes)!=0)return -1;
+        if(nf_route_sockaddr_copy_address((const uint8_t *)mask,mask->sa_len,addr_off,m,bytes,struct_bytes)!=0)return -1;
         if(mask_prefix(m,bytes,&out->cidr.prefix_length))return -1;
         for(size_t i=0;i<bytes;++i)out->cidr.address[i]&=m[i];
     }
     out->cidr.any=0;
-    if(out->cidr.prefix_length==0u){out->is_default=1;}
+    if(out->cidr.prefix_length==0u&&dst_zero){out->is_default=1;}
+    else if(out->cidr.prefix_length==0u)return 1;
     else if(!canonical(&out->cidr))return -1;
     if(gw&&gw->sa_family==AF_INET&&gw->sa_len>=offsetof(struct sockaddr_in,sin_addr)+4u){
         out->gateway_family=NF_RULE_AF_IPV4;
