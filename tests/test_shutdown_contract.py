@@ -61,6 +61,24 @@ class ShutdownContract(unittest.TestCase):
         self.assertIn("native-term=SKIPPED recovery=REBOOT_OR_NETWORK_RESET",close)
         self.assertIn("return -1;",close.split("if(residual){",1)[1].split("int term_raw",1)[0])
 
+    def test_clean_selective_shutdown_restores_routes_before_ipfw_and_removes_status(self):
+        s=(ROOT/"src/runtime_main.c").read_text()
+        shutdown=s.split("shutdown: update worker drained",1)[1].split(
+            "static int run_observe_runtime",1)[0]
+        native=shutdown.index("nf_native_selective_route_ps5_restore(&native_selective)")
+        route=shutdown.index("nf_route_containment_ps5_restore(&route_guard)")
+        hooks=shutdown.index("nf_ipfw_backend_ps5_deactivate(&backend)")
+        rules=shutdown.index("nf_packet_runtime_restore(&runtime)")
+        self.assertLess(native,route)
+        self.assertLess(route,hooks)
+        self.assertLess(hooks,rules)
+        self.assertIn("selective-route restore failed; reboot/network reset may be required",shutdown)
+        self.assertIn("route-containment restore failed; retaining IPFW hooks/rules",shutdown)
+        main=s.split("int main(void) {",1)[1]
+        run=main.index("run_packet_runtime(")
+        status_remove=main.rindex("nf_ps5_status_remove(&app.status)")
+        self.assertLess(run,status_remove)
+
     def test_startup_dns_is_bounded_and_not_a_resident_worker(self):
         mk=(ROOT/"Makefile").read_text().split("RUNTIME_SOURCES :=",1)[1].split("\n\n",1)[0]
         self.assertIn("local_dns_fallback_ps5.c",mk)

@@ -355,31 +355,47 @@ static int publish_route_wrapper(void *opaque,
     return 0;
 }
 
+static const char *status_policy_name(nf_status_policy_kind kind){
+    switch(kind){
+    case NF_STATUS_POLICY_ROUTE_ISOLATION_V1:return "ROUTE_ISOLATION_V1";
+    case NF_STATUS_POLICY_PACKET_FILTER_V1:return "PACKET_FILTER_V1";
+    case NF_STATUS_POLICY_NATIVE_SELECTIVE_V1:return "NATIVE_SELECTIVE_V1";
+    default:return "NONE";
+    }
+}
+
 static int publish_packet_status(app_context *app,
                                  nf_packet_runtime_result result,
                                  const nf_packet_runtime *runtime,
-                                 uint64_t sequence) {
+                                 uint64_t sequence,
+                                 nf_status_policy_kind assurance) {
     nf_controller_state state = NF_STATE_DEGRADED;
-    if (result == NF_PACKET_RUNTIME_OK &&
-        runtime->tx_session.state == NF_IPFW_TX_VERIFIED &&
-        nf_ipfw_qualification_allows_runtime(nf_ipfw_qualification_current(),13,60))
-        state = NF_STATE_VERIFIED;
-    else if (result == NF_PACKET_RUNTIME_RESTORED)
+    nf_status_policy_kind published = NF_STATUS_POLICY_NONE;
+    if (result == NF_PACKET_RUNTIME_RESTORED) {
         state = NF_STATE_RESTORED;
+    } else if (result == NF_PACKET_RUNTIME_OK &&
+               runtime->tx_session.state == NF_IPFW_TX_VERIFIED) {
+        int assurance_verified =
+            assurance == NF_STATUS_POLICY_NATIVE_SELECTIVE_V1 ||
+            (assurance == NF_STATUS_POLICY_PACKET_FILTER_V1 &&
+             nf_ipfw_qualification_allows_runtime(
+                 nf_ipfw_qualification_current(),13,60));
+        if(assurance_verified){
+            state = NF_STATE_VERIFIED;
+            published = assurance;
+        }
+    }
 
     int rc = nf_ps5_publish_status_kind(
-        &app->status, state,
-        state == NF_STATE_VERIFIED ?
-            NF_STATUS_POLICY_PACKET_FILTER_V1 :
-            NF_STATUS_POLICY_NONE,
-        sequence);
+        &app->status, state, published, sequence);
     if (rc != 0) {
         nf_ps5_status_remove(&app->status);
         return -1;
     }
 
-    if(sequence==1||sequence%40==0||result!=NF_PACKET_RUNTIME_OK)printf("[nanofirewall] backend=ipfw state=%s runtime=%s generation=%llu sequence=%llu\n",
-           nf_controller_state_name(state),
+    if(sequence==1||sequence%40==0||result!=NF_PACKET_RUNTIME_OK)
+        printf("[nanofirewall] backend=ipfw state=%s assurance=%s runtime=%s generation=%llu sequence=%llu\n",
+           nf_controller_state_name(state),status_policy_name(published),
            nf_packet_runtime_result_name(result),
            (unsigned long long)runtime->tx_session.generation,
            (unsigned long long)sequence);
@@ -730,6 +746,8 @@ static int run_packet_runtime(
         nf_ipfw_qualification_current();
 
     int qualified=nf_ipfw_qualification_allows_runtime(qualification,firmware->major,firmware->minor);
+    nf_status_policy_kind status_assurance =
+        qualified ? NF_STATUS_POLICY_PACKET_FILTER_V1 : NF_STATUS_POLICY_NONE;
     if (!qualified && !nf_ipfw_allows_manual_resident()) {
         printf("[nanofirewall] ERROR stage=backend-admission backend=ipfw mode=%s firmware=%u.%02u qualified=%d manual-mode-supported=%d; filter not activated; exit=11\n",
                runtime_mode_name(policy->runtime.mode),(unsigned)firmware->major,
@@ -1100,7 +1118,8 @@ static int run_packet_runtime(
                                             }else result=NF_PACKET_RUNTIME_APPLY_FAILED;
                                         }else{
                                             selective_route_active=1;
-                                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=libSceNet default-route=ABSENT split-transport=/1+/1 deny=MORE_SPECIFIC_LOOPBACK PF_ROUTE=READBACK_ONLY packet-effect=TRANSITION_SEND_OK_TO_REJECTED debug-independent=1 whole-system-coverage=QUALIFICATION_PENDING");
+                                            status_assurance=NF_STATUS_POLICY_NATIVE_SELECTIVE_V1;
+                                            nf_log_puts("[nanofirewall] selective-route-fallback=ACTIVE authority=libSceNet default-route=ABSENT split-transport=/1+/1 deny=MORE_SPECIFIC_LOOPBACK PF_ROUTE=READBACK_ONLY packet-effect=TRANSITION_SEND_OK_TO_REJECTED debug-independent=1 status-assurance=NATIVE_SELECTIVE_V1");
                                         }
                                     }
                                 }
@@ -1200,7 +1219,7 @@ static int run_packet_runtime(
         return 16;
     }
 
-    (void)publish_packet_status(app, result, &runtime, sequence++);
+    (void)publish_packet_status(app, result, &runtime, sequence++,status_assurance);
     next_status=monotonic_ms()+app->status.heartbeat_ms;
 
     if (result != NF_PACKET_RUNTIME_OK) {
@@ -1303,7 +1322,7 @@ static int run_packet_runtime(
             next_topology_poll=monotonic_ms()+5000u;
         }
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
-            (void)publish_packet_status(app,result,&runtime,sequence++);
+            (void)publish_packet_status(app,result,&runtime,sequence++,status_assurance);
             next_status=monotonic_ms()+app->status.heartbeat_ms;
         }
 
@@ -1530,7 +1549,7 @@ static int run_packet_runtime(
         exit_code = 16;
     } else {
         (void)publish_packet_status(
-            app, restored, &runtime, sequence++);
+            app, restored, &runtime, sequence++,status_assurance);
         puts("[nanofirewall] ipfw-restore=complete");
     }
 

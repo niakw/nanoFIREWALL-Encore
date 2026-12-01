@@ -58,7 +58,13 @@ class DualContainmentContractTests(unittest.TestCase):
         self.assertIn("split-transport=/1+/1",runtime)
         self.assertIn("default-route-policy=DELETE_RECREATED_/0",runtime)
         self.assertIn("selective-defaultless=OK",route)
+        self.assertIn("state=CHANGED",route)
+        self.assertIn("selective_log_valid",route)
+        self.assertIn("selective_last_gateway4",route)
         self.assertIn("PRESERVE_WHILE_REMOVING_DEFAULT",route)
+        self.assertIn("admission==NF_ROUTE_PREFLIGHT_REMOVE",route)
+        self.assertIn("NF_STATUS_POLICY_NATIVE_SELECTIVE_V1",runtime)
+        self.assertIn("status-assurance=NATIVE_SELECTIVE_V1",runtime)
         self.assertIn(".prefix_length=1",native)
         self.assertIn("default-route=ABSENT split-transport=ACTIVE",native)
         shutdown=runtime.split("shutdown: update worker drained",1)[1]

@@ -397,7 +397,8 @@ static int remove4(nf_route_containment_ps5 *c,int allow_gateway_specific){
         c->compromised=1;
         return -1;
     }
-    if(allow_gateway_specific&&before.gateway_specific)
+    if(allow_gateway_specific&&before.gateway_specific&&
+       admission==NF_ROUTE_PREFLIGHT_REMOVE)
         nf_log_printf("[nanofirewall] route-containment selective family=IPv4 owned-gateway-routes=%zu action=PRESERVE_WHILE_REMOVING_DEFAULT\n",
                       before.gateway_specific);
     if(admission==NF_ROUTE_PREFLIGHT_ABSENT)return 0;
@@ -445,7 +446,8 @@ static int remove6(nf_route_containment_ps5 *c,int allow_gateway_specific){
         c->compromised=1;
         return -1;
     }
-    if(allow_gateway_specific&&before.gateway_specific)
+    if(allow_gateway_specific&&before.gateway_specific&&
+       admission==NF_ROUTE_PREFLIGHT_REMOVE)
         nf_log_printf("[nanofirewall] route-containment selective family=IPv6 owned-gateway-routes=%zu action=PRESERVE_WHILE_REMOVING_DEFAULT\n",
                       before.gateway_specific);
     if(admission==NF_ROUTE_PREFLIGHT_ABSENT)return 0;
@@ -521,9 +523,16 @@ int nf_route_containment_ps5_reconcile_defaults_only(nf_route_containment_ps5 *c
     int observed4=read_default_state(AF_INET,&v4);
     int observed6=read_default_state(AF_INET6,&v6);
     int ok=observed4==0&&observed6==0&&v4.defaults==0&&v6.defaults==0;
-    if(ok&&(v4.gateway_specific||v6.gateway_specific))
-        nf_log_printf("[nanofirewall] route-containment selective-defaultless=OK ipv4-defaults=0 ipv6-defaults=0 gateway-routes4=%zu gateway-routes6=%zu authority=NATIVE_SELECTIVE_READBACK\n",
-                      v4.gateway_specific,v6.gateway_specific);
+    if(ok&&(!c->selective_log_valid||
+           c->selective_last_gateway4!=v4.gateway_specific||
+           c->selective_last_gateway6!=v6.gateway_specific)){
+        if(v4.gateway_specific||v6.gateway_specific||c->selective_log_valid)
+            nf_log_printf("[nanofirewall] route-containment selective-defaultless=OK ipv4-defaults=0 ipv6-defaults=0 gateway-routes4=%zu gateway-routes6=%zu authority=NATIVE_SELECTIVE_READBACK state=CHANGED\n",
+                          v4.gateway_specific,v6.gateway_specific);
+        c->selective_last_gateway4=v4.gateway_specific;
+        c->selective_last_gateway6=v6.gateway_specific;
+        c->selective_log_valid=1;
+    }
     if(!ok)c->compromised=1;
     return ok?0:-1;
 }

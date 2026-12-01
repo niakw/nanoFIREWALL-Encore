@@ -54,14 +54,16 @@ static int state_valid(nf_controller_state state) {
 static int policy_kind_valid(nf_status_policy_kind kind) {
     return kind==NF_STATUS_POLICY_NONE ||
            kind==NF_STATUS_POLICY_ROUTE_ISOLATION_V1 ||
-           kind==NF_STATUS_POLICY_PACKET_FILTER_V1;
+           kind==NF_STATUS_POLICY_PACKET_FILTER_V1 ||
+           kind==NF_STATUS_POLICY_NATIVE_SELECTIVE_V1;
 }
 static int state_policy_valid(nf_controller_state state,
                               nf_status_policy_kind kind) {
     if(!policy_kind_valid(kind)) return 0;
     if(state==NF_STATE_VERIFIED)
         return kind==NF_STATUS_POLICY_ROUTE_ISOLATION_V1 ||
-               kind==NF_STATUS_POLICY_PACKET_FILTER_V1;
+               kind==NF_STATUS_POLICY_PACKET_FILTER_V1 ||
+               kind==NF_STATUS_POLICY_NATIVE_SELECTIVE_V1;
     return 1;
 }
 

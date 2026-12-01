@@ -140,6 +140,14 @@ static void verified_state_requires_explicit_enforcement_policy(void) {
     assert(packet.policy_kind==NF_STATUS_POLICY_PACKET_FILTER_V1);
 
     r=sample();
+    r.policy_kind=NF_STATUS_POLICY_NATIVE_SELECTIVE_V1;
+    assert(nf_status_encode(&r,wire)==NF_STATUS_OK);
+    nf_status_record selective={0};
+    assert(nf_status_decode(wire,sizeof(wire),&selective)==NF_STATUS_OK);
+    assert(selective.state==NF_STATE_VERIFIED);
+    assert(selective.policy_kind==NF_STATUS_POLICY_NATIVE_SELECTIVE_V1);
+
+    r=sample();
     r.policy_kind=(nf_status_policy_kind)99;
     assert(nf_status_encode(&r,wire)==NF_STATUS_BAD_POLICY_KIND);
 

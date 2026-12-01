@@ -40,6 +40,9 @@ typedef struct {
     uint8_t opened;
     uint8_t removed4;
     uint8_t removed6;
+    size_t selective_last_gateway4;
+    size_t selective_last_gateway6;
+    uint8_t selective_log_valid;
     uint8_t compromised;
 } nf_route_containment_ps5;
 
