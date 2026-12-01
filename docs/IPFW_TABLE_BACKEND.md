@@ -4,7 +4,7 @@
 
 The compact IPFW table is still built, staged, verified and activated before selective route admission. However, the current firmware-13.60 status must not publish `PACKET_FILTER_V1` from control-plane readback alone. A healthy manual selective run publishes `NATIVE_SELECTIVE_V1` only after libSceNet defaultless split transport and loopback deny routes pass independent PF_ROUTE readback plus the live send-success → reject transition. This distinction keeps the IPFW backend useful without overstating global hook coverage.
 
-Status: native table integration and readback are host/PS5-build CI validated on the current candidate. Firmware-13.60 console runs show that IPFW control/readback alone is **not** sufficient selective enforcement evidence for the tested system path; `allow_internet_except` therefore uses the independently packet-effect-qualified native route path as enforcement authority while IPFW remains staged/readback secondary coverage.
+Status: native table integration and readback are host/PS5-build CI validated on the v0.1.1 release commit. Firmware-13.60 console runs show that IPFW control/readback alone is **not** sufficient selective enforcement evidence for the tested system path; `allow_internet_except` therefore uses the independently packet-effect-qualified native route path as enforcement authority while IPFW remains staged/readback secondary coverage.
 
 Reference: FreeBSD releng/11.0 sbin/ipfw/{main.c,tables.c,ipfw2.c},
 sys/netpfil/ipfw/{ip_fw_table.c,ip_fw_sockopt.c}; pinned PS5 SDK

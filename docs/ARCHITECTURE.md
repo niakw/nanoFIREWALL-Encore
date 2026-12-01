@@ -1,6 +1,6 @@
 # Architecture decision record — 2026-11-27
 
-## Current release candidate — 2026-12-01
+## Current scoped release — v0.1.1 — 2026-12-01
 
 The current firmware-13.60 `allow_internet_except` design is **defaultless native selective routing**, not raw PF_ROUTE rule injection. IPFW is staged and read back first. nanoFirewall then recovers owned routes from a prior generation, captures/removes the WAN `/0`, installs two owned IPv4 `/1` carriers through the captured WAN gateway, installs more-specific deny CIDRs through loopback using libSceNet, and uses PF_ROUTE only as independent readback. A send-success → reject transition is mandatory before the path becomes active. If IPv6 selective deny qualification is unavailable, no IPv6 carrier is installed and IPv6 remains fail-closed without a `/0`.
 
@@ -39,7 +39,7 @@ The resident runtime core, PS5 snapshot source, singleton lock, atomic boot-boun
 
 An observation gap can temporarily move a verified session to DEGRADED and may recover only after a fresh complete snapshot. An ambiguous mutation sets `recovery_compromised` and can never self-promote in the same session. Enforcement/verification failure does not automatically restore WAN. A clean explicit process termination attempts restoration from captured tokens; a crash cannot execute that fail-open path.
 
-The checked-in runtime is now a scoped firmware-13.60 release candidate for the manually validated paths. Automatic installation/autoload is still never performed by the package; autoload remains an explicit user-managed Payload Manager choice and its boot-time lifecycle is not part of the current console qualification.
+The checked-in runtime corresponds to the scoped firmware-13.60 v0.1.1 release for the manually validated paths. Automatic installation/autoload is still never performed by the package; autoload remains an explicit user-managed Payload Manager choice and its boot-time lifecycle is not part of the current console qualification.
 
 ## Release gate
 One validated firmware-specific backend; no speculative production switches. SDK and host tests + external packet capture and hardware tests (see TEST_PLAN). Report the difference between route-based isolation and packet-level enforcement.

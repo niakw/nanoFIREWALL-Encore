@@ -1,11 +1,11 @@
 # Installation — nanoFirewall-Encore (PS5 13.60)
 
 ## Status and prerequisites
-The current package is the **firmware 13.60 release candidate**. Manual console runs validate `no_internet` and the current native-selective `allow_internet_except` path. `block_internet_except`, all-IPFW interception, boot-time autoload lifecycle, physical interface switchover and other firmware versions are not qualified by those runs. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
+The current package is the **firmware 13.60 v0.1.1 scoped release**. Manual console runs validate `no_internet` and the current native-selective `allow_internet_except` path. `block_internet_except`, all-IPFW interception, boot-time autoload lifecycle, physical interface switchover and other firmware versions are not qualified by those runs. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
 
-## Firmware 13.60 validated release candidate (2026-12-01)
+## Firmware 13.60 validated v0.1.1 release (2026-12-01)
 
-The historical `v0.1.0-13.60-beta.1` prerelease is superseded. The current candidate successfully recovered stale prior-generation routes, established a defaultless baseline, installed two IPv4 `/1` carriers and 5,478 loopback-gateway deny routes through libSceNet, read them back through PF_ROUTE and proved the selected IPv4 path changed from send-success to `ENETUNREACH`. The resident then remained alive under repeated reconciliation. IPv6 selective transit stays disabled/fail-closed when its deny primitive is unqualified. `block_internet_except` remains console-untested.
+The historical `v0.1.0-13.60-beta.1` prerelease and the broken v0.1.0 startup-admission build are superseded by **v0.1.1**. The v0.1.1 console run established a defaultless baseline, classified already-unroutable IPv6 as fail-closed without aborting the resident, installed two IPv4 `/1` carriers and 5,478 loopback-gateway deny routes through libSceNet, read them back through PF_ROUTE and proved the selected IPv4 path changed from send-success to `ENETUNREACH`. The resident then published `NATIVE_SELECTIVE_V1` and remained active. `block_internet_except` remains console-untested.
 
 **If no_internet does not activate:** `no_internet=NOT_ACTIVE` means the mode did not establish isolation. If failure happens before route mutation, normal Internet may still work. If a delete or restore is ambiguous, nanoFirewall avoids unsafe native network termination and reports that reboot/network reset is required. Do not assume a failed or crashed process continues to enforce kernel IPFW rules. A clean stop restores proven defaults **before** IPFW. Do not replace the running ELF or delete its recovery files while active.
 

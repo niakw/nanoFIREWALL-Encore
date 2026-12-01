@@ -7,7 +7,7 @@
 
 [![PS5 firmware](https://img.shields.io/badge/PS5-13.60-394965)](docs/HARDWARE_FINAL_GATE.md)
 [![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
-[![Release status](https://img.shields.io/badge/Status-13.60_release_candidate-brightgreen)](docs/HARDWARE_FINAL_GATE.md)
+[![Release status](https://img.shields.io/badge/Status-v0.1.1_stable-brightgreen)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.1)
 
 [**Installation**](docs/INSTALL.md) · [**Network architecture**](docs/ARCHITECTURE.md) · [**Policy modes**](docs/POLICY_MODES.md) · [**Safety & recovery**](SECURITY.md) · [**Validation**](docs/TEST_PLAN.md)
 
@@ -23,9 +23,9 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 > **Current release boundary:** firmware **13.60**. Console runs now validate the manual `no_internet` path and the current `allow_internet_except` native-selective path. The latter recovered inherited stale routes, removed both WAN defaults, installed owned `/1 + /1` IPv4 transport plus 5,478 more-specific loopback deny routes, proved a send-success → `ENETUNREACH` transition, and remained resident under reconciliation. This is **not** a global zero-leak or all-IPFW-path certification: `block_internet_except`, independent external packet capture, boot-time autoload lifecycle, physical interface switchover and other firmware versions remain outside the qualified scope. The package never edits autoload automatically.
 
-## Current release candidate · firmware 13.60
+## Current release · v0.1.1 · firmware 13.60
 
-The current `main` candidate supersedes the first beta. The earlier **v0.1.0-13.60-beta.1** remains historical evidence only. The present package uses one native ELF and an INI-selected mode; the validated selective path is `allow_internet_except` on firmware 13.60 with native route enforcement and resident recovery. The final GitHub release must bind the exact tested build/artifact and retain the scope limitations listed below. See the prepared [v0.1.0 release notes](docs/releases/v0.1.0.md).
+**v0.1.1 is the current stable scoped release.** It supersedes the broken v0.1.0 startup-admission build and the earlier v0.1.0-13.60-beta.1 prerelease. The package uses one native ELF and an INI-selected mode; the validated selective path is `allow_internet_except` on firmware 13.60 with native route enforcement, IPv6 fail-closed family handling and resident recovery. The release artifact is bound to the exact successful PS5/host build `f46893df0efabc1d93ce98b373a76e7d85f320cd`. See the [v0.1.1 release notes](docs/releases/v0.1.1.md).
 
 ## What it offers
 
@@ -171,7 +171,7 @@ Back up personalized INIs and databases, stop the old instance cleanly and extra
 | Evidence | Status |
 |---|---|
 | Firmware 13.60: manual `no_internet` blocks PlayStation page by observed route removal | **User-observed** |
-| Firmware 13.60: current `allow_internet_except` blocks the tested PlayStation page | **Validated current candidate**; native selective packet-effect transition reached `ENETUNREACH`, 5,478 deny routes read back, resident reconciliation remained active |
+| Firmware 13.60: current `allow_internet_except` blocks the tested PlayStation page | **Validated in v0.1.1**; native selective packet-effect transition reached `ENETUNREACH`, 5,478 deny routes read back, resident reconciliation remained active |
 | Linux host contract/fault tests + pinned SDK native build | **CI tested**; see workflow |
 | Recreated default route on changed `wlan0`/`wlan1`/`eth0` interface | **Code/host tested**; not reproduced on console |
 | `block_internet_except`, prolonged rest/resume, independent external packet capture | **Not console-qualified** |
