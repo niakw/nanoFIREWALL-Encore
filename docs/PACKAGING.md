@@ -1,6 +1,6 @@
 # Distribution contract
 
-## Current firmware-13.60 release-candidate boundary — 2026-12-01
+## Current firmware-13.60 scoped release boundary — v0.1.1 — 2026-12-01
 
 The exact release package must come from a green **host + PS5** Diagnostic build and contain the ten installation paths listed below with no nested ZIP. Firmware-13.60 console evidence validates manual `no_internet` and the native-selective `allow_internet_except` path. Packaging metadata remains deliberately non-self-certifying: a ZIP cannot turn runtime evidence into a universal security claim. `block_internet_except`, global IPFW interception, autoload lifecycle, physical interface switchover and other firmware versions remain outside the qualified scope.
 
@@ -30,7 +30,7 @@ The packager deliberately writes:
 
 Packaging therefore cannot self-certify a release.
 
-Current `nanofirewall-runtime-candidate.elf` and `nanofirewall.ini` may be packaged for controlled qualification, but no current candidate is a production/autoload release.
+The internal build artifact remains named `nanofirewall-runtime-candidate.elf`; that filename is not a release-state claim. When bound to the exact green v0.1.1 release commit it is the source ELF for the scoped release package, while `hardware_qualified: false` still prevents interpreting the package as a global hardware-security or autoload-lifecycle attestation.
 
 The diagnostic, calibration and mutation-probe ELFs are never valid standalone runtime package inputs for a release.
 
