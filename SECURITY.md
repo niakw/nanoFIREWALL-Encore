@@ -27,7 +27,11 @@ The historical first beta was a **GitHub prerelease**. The current scoped firmwa
 
 ## Security property
 
-After hardware qualification, the primary intended property is:
+For the currently validated firmware-13.60 selective path, the scoped property is:
+
+> maintain a defaultless native routing baseline, preserve ordinary IPv4 WAN transit through owned split carriers, route selected deny prefixes to loopback, and require independent readback plus packet-effect transition before publishing `NATIVE_SELECTIVE_V1`.
+
+A future globally qualified `PACKET_FILTER_V1` property is stronger and remains separate:
 
 > enforce an ordered IPv4/IPv6 packet policy with explicit default ALLOW/DENY actions, CIDR, protocol, ports and interface constraints, while atomically staging/verifying rules before activation.
 

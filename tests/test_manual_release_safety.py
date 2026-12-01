@@ -28,15 +28,19 @@ class ManualPreviewReleaseSafety(unittest.TestCase):
         self.assertNotIn("--latest",p)
         self.assertNotIn("workflow_dispatch:",p)
 
-    def test_manual_beta_recovery_and_safety_claims_are_explicit(self):
+    def test_historical_beta_and_current_release_scope_are_explicit(self):
         notes=(ROOT/"docs/releases/v0.1.0-13.60-beta.1.md").read_text().lower()
+        current=(ROOT/"docs/releases/v0.1.0.md").read_text().lower()
         readme=(ROOT/"README.md").read_text().lower()
-        for s in ("not a production-qualified firewall", "no autoload",
-                  "not tested", "network reset"):
+        for s in ("historical prerelease", "not a production-qualified firewall",
+                  "no autoload", "not tested", "network reset"):
             self.assertIn(s,notes)
-        for s in ("current hardware qualification remains manual", "nanodns encore",
-                  "no hardware-qualified firewall release"):
+        for s in ("validated 13.60 evidence is for manual launch",
+                  "nanodns encore", "no global zero-leak"):
             self.assertIn(s,readme)
+        for s in ("native_selective_v1", "does **not** claim",
+                  "autoload lifecycle", "network reset"):
+            self.assertIn(s,current)
 
 if __name__=="__main__":
     unittest.main()

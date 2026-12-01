@@ -50,12 +50,16 @@ class DiagnosticSafetyTests(unittest.TestCase):
         for token in ("10.", "172.16", "192.168", "fc00", "fd00"):
             self.assertNotIn(token, source)
 
-    def test_release_claims_remain_explicitly_unvalidated(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
-        self.assertIn("no hardware-qualified firewall release", readme.lower())
-        self.assertIn("not yet a hardware-qualified firewall release", security.lower())
-        self.assertIn("checked-in firmware-13.60 production profiles are deliberately locked", security.lower())
+    def test_release_claims_remain_explicitly_scoped(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8").lower()
+        security = (ROOT / "SECURITY.md").read_text(encoding="utf-8").lower()
+        self.assertIn("no global zero-leak", readme)
+        self.assertIn("all-ipfw-path", readme)
+        self.assertIn("autoload-lifecycle", readme)
+        self.assertIn("block_internet_except", readme)
+        self.assertIn("global packet-filter qualification and autoload lifecycle remain unqualified", security)
+        self.assertIn("not a global hardware-security certification", security)
+        self.assertIn("native_selective_v1", security)
 
 if __name__ == "__main__":
     unittest.main()

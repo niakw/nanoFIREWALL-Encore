@@ -112,7 +112,7 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("sa[address_offset + i] != 0u",h)
         self.assertIn("test_route_sockaddr_bytes.c",workflow)
 
-    def test_runtime_requires_debug_independent_pfroute_packet_transition(self):
+    def test_runtime_requires_debug_independent_native_packet_transition(self):
         r=(ROOT/"src"/"runtime_main.c").read_text()
         self.assertIn("authority=libSceNet",r)
         self.assertIn("debug-independent=1",r)
@@ -140,7 +140,8 @@ class SelectiveRouteFallbackTests(unittest.TestCase):
         self.assertIn("error_code == EHOSTUNREACH",h)
         self.assertIn("error_code == ENETUNREACH",h)
         self.assertIn("test_selective_probe_errno.c",workflow)
-        self.assertIn("whole-system-coverage=QUALIFICATION_PENDING",r)
+        self.assertIn("status-assurance=NATIVE_SELECTIVE_V1",r)
+        self.assertIn("NF_STATUS_POLICY_NATIVE_SELECTIVE_V1",r)
         self.assertIn("packet-effect=TRANSITION_SEND_OK_TO_REJECTED",r)
         self.assertIn("nf_native_selective_route_ps5_restore(&native_selective)",r)
         self.assertIn("CONTINUE_WITHOUT_LOCAL_ROUTE_RULES",r)

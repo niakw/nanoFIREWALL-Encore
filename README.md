@@ -127,7 +127,7 @@ If any native mutation or restoration becomes ambiguous, nanoFirewall **does not
 
 ## Recommended boot chain
 
-Once [the hardware release gate](docs/HARDWARE_FINAL_GATE.md) authorizes autoload, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)** for a persistent jailbroken setup.
+For user-managed automatic startup, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)**. This boot-time lifecycle is a deployment option, not part of the current console qualification.
 
 WebKit Autoloader supports firmware 3.00–13.60 and can launch Payload Manager automatically. nanoFirewall is packaged directly in Payload Manager's local library at:
 

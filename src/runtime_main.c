@@ -376,6 +376,7 @@ static int publish_packet_status(app_context *app,
     } else if (result == NF_PACKET_RUNTIME_OK &&
                runtime->tx_session.state == NF_IPFW_TX_VERIFIED) {
         int assurance_verified =
+            assurance == NF_STATUS_POLICY_ROUTE_ISOLATION_V1 ||
             assurance == NF_STATUS_POLICY_NATIVE_SELECTIVE_V1 ||
             (assurance == NF_STATUS_POLICY_PACKET_FILTER_V1 &&
              nf_ipfw_qualification_allows_runtime(
@@ -1000,13 +1001,15 @@ static int run_packet_runtime(
                         return hook_restore==0&&tx_restore==NF_PACKET_RUNTIME_RESTORED?15:16;
                     }
                     route_guard_active=1;
-                    puts("[nanofirewall] no_internet=DUAL_CONTAINMENT IPFW=ACTIVE ROUTE_DEFAULTS=REMOVED");
+                    status_assurance=NF_STATUS_POLICY_ROUTE_ISOLATION_V1;
+                    puts("[nanofirewall] no_internet=DUAL_CONTAINMENT IPFW=ACTIVE ROUTE_DEFAULTS=REMOVED status-assurance=ROUTE_ISOLATION_V1");
                 }
                 /*
-                 * Firmware 13.60 is not packet-effect-qualified for IPFW
-                 * egress. In manual-unqualified allow_internet_except,
-                 * PF_ROUTE RTF_REJECT is therefore mandatory enforcement,
-                 * independent of debug logging.
+                 * Firmware 13.60 is not packet-effect-qualified for global
+                 * IPFW egress. In allow_internet_except the validated
+                 * enforcement authority is therefore the libSceNet native
+                 * selective route path, with PF_ROUTE used only for
+                 * independent readback and packet-transition proof.
                  */
                 if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
                    backend.table.action==NF_ACTION_DENY&&!qualified){
@@ -1711,7 +1714,7 @@ int main(void) {
     int name_errno=errno;
     printf("[nanofirewall] process-label=nanofirewall thread-name-rc=%ld errno=%d pid=%ld\n",
            name_rc,name_errno,(long)getpid());
-    puts("nanoFirewall-Encore resident candidate");
+    puts("nanoFirewall-Encore resident");
     printf("[nanofirewall] build-commit=%s custom-policy=official-mask-and-negative-cache-v3\n",NF_BUILD_SHA);
     puts("Resident runtime; active mode publishes its explicit assurance kind; package does not modify autoload.");
 
