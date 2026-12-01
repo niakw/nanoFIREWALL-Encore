@@ -7,7 +7,7 @@ The `9213574e` console run closed the previous-generation recovery gap. Startup 
 Clean shutdown ordering is intentionally fail-closed and now source-tested at both levels: `nf_native_selective_route_ps5_restore()` removes **split carriers first, then owned deny routes**; the outer runtime then restores/verifies the captured WAN default route(s), closes the route guard, and only then deactivates/restores IPFW. The same ordering is used in the bounded worker-stall cleanup when route state is still provably recoverable.
 
 
-Status: **firmware-13.60 release candidate; current native-selective manual path console-validated; physical interface-switch/autoload lifecycle still not qualified**. Global production-security attestation remains separate from the scoped project release.
+Status: **firmware-13.60 v0.1.1 scoped release; native-selective manual path console-validated; physical interface-switch/autoload lifecycle still not qualified**. Global production-security attestation remains separate from the scoped project release.
 
 ## Hardware evidence available
 

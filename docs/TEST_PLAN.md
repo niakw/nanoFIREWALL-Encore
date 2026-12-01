@@ -2,12 +2,12 @@
 
 ## Current gate status — 2026-12-01
 
-The current firmware-13.60 manual candidate has passed the project gate for the native-selective `allow_internet_except` path: strict stale-route recovery, defaultless baseline, owned IPv4 split transport, 5,478 deny-route readback, send-success → reject packet-effect transition, and sustained resident reconciliation. Earlier console evidence covers `no_internet` blocking. Host/PS5 CI continues to gate every source change.
+The firmware-13.60 v0.1.1 release has passed the project gate for the native-selective `allow_internet_except` path: strict stale-route recovery, defaultless baseline, owned IPv4 split transport, 5,478 deny-route readback, send-success → reject packet-effect transition, and sustained resident reconciliation. Earlier console evidence covers `no_internet` blocking. Host/PS5 CI continues to gate every source change.
 
 Still open and therefore **not** implied by the scoped release: `block_internet_except`, global IPFW packet interception, independent external capture/zero-leak claims, physical Wi-Fi/Ethernet switchover, forced process death/power-loss recovery, autoload boot lifecycle and non-13.60 firmware.
 
 
-Current stage: **software/offline implementation complete enough for firmware-13.60 hardware qualification**. The resident rule engine, IPFW planning/encoding/transaction backend, nanoDNS dynamic-address bridge, route-isolation fallback, qualification probes and packaging gates are implemented. Limited manual firmware-13.60 hardware evidence now exists (default routes removed in no_internet and a PlayStation page inaccessible in both no_internet and allow_internet_except), but independent packet capture, DENY-rule attribution, Ethernet/Wi-Fi route-switch recovery, and production qualification are still absent. Packet-filter/route production autoload and release remain locked. No block_internet_except console test is planned.
+Current stage: **scoped firmware-13.60 v0.1.1 release complete**. The resident rule engine, IPFW planning/encoding/transaction backend, route-isolation fallback, native-selective IPv4 path, fail-closed IPv6 family handling, qualification probes and packaging gates are implemented. Console evidence validates the scoped `no_internet` and `allow_internet_except` paths, including the final v0.1.1 clean-start admission case. Independent external capture, global IPFW packet interception, Ethernet/Wi-Fi route-switch recovery, forced process-death/power-loss recovery and autoload lifecycle remain outside the release qualification. No `block_internet_except` console test is planned.
 
 ## Additional route-switch regression gate — 2026-11-29
 
