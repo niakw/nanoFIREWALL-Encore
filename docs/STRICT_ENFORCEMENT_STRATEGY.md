@@ -38,14 +38,14 @@ This decision record predates the **manual dual-containment runtime**. The sourc
 
 ### Native backend shutdown correction — 2026-11-29
 
-A compromised manual route guard now refuses explicit `sceNetTerm` and context zeroing while its native route recovery obligations remain. Clean shutdown continues to restore and independently verify default routes **before** disabling managed IPFW. Failed startup admission logs `no_internet=NOT_ACTIVE` instead of representing a secure no-Internet state. These are code invariants, **not proof of crash/power-cut recovery** or guaranteed preservation of kernel hooks after process death. The separately labeled manual beta is not a production release.
+A compromised manual route guard refuses explicit `sceNetTerm` and context zeroing while its native route recovery obligations remain. Clean shutdown continues to restore and independently verify default routes **before** disabling managed IPFW. Failed startup admission logs `no_internet=NOT_ACTIVE` instead of representing a secure no-Internet state. These are code invariants, **not proof of crash/power-cut recovery** or guaranteed preservation of kernel hooks after process death. The historical beta wording is superseded by the scoped firmware-13.60 release-candidate decision above.
 
 ## Candidate mechanisms
 
 | Mechanism | Strength | Evidence / problem | Decision |
 |---|---|---|---|
 | Native `sceNetConfigGet/Del/SetDefaultRoute*` + complete route inventory + reconciliation | Removes ordinary IPv4/IPv6 WAN egress while preserving connected LAN | Typed public RE evidence exists; real FW 13.60 return semantics and permissions still need measurement | **Primary qualification path** |
-| Raw `PF_ROUTE` writes with owned `RTF_REJECT` routes | Provides destination-prefix rejection independent of the unqualified IPFW egress path | Implemented only for manual-unqualified `allow_internet_except`; exact ownership/readback, rollback, reconciliation and packet-effect transition are mandatory | **Current selective 13.60 qualification path** |
+| Raw `PF_ROUTE` writes with owned `RTF_REJECT` routes | Historical destination-prefix rejection experiment | Used by earlier manual candidates and useful as evidence that payload-local routing differed from the Settings path | **Superseded by libSceNet native selective routing** |
 | `sceNetEmulationSet*` | Could theoretically emulate total packet loss | Public reverse-engineering notes model EOPNOTSUPP / “not available on retail units”; not a PS5 measurement | **Do not rely on it** |
 | `sceNetConfigRoutingStart/Stop` | Native routing service with rule structures | Argument layouts partly recovered, but rule flags/protocol meaning are unresolved and implementation evidence is insufficient | **Deferred** |
 | Stop DHCP / IPv6 address-configuration daemons then delete defaults | Reduces route recreation | Can affect lease/address lifecycle and Stop semantics on current-generation firmware are not measured | **Deferred; never first mutation** |

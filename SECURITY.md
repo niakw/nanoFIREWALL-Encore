@@ -19,11 +19,11 @@ The shared `PF_ROUTE` + `getifaddrs` inventory covers visible IPv4/IPv6 interfac
 
 Global packet-filter qualification and autoload lifecycle remain unqualified. Source/CI testing exercises contract invariants and rejects known unsafe states; the current console run additionally proves the native-selective IPv4 packet-effect transition, but does not certify every kernel packet path or a leak-free route transition.
 
-## Shutdown recovery guarantee boundary (manual beta)
+## Shutdown recovery guarantee boundary
 
 The shutdown code distinguishes an **ordinary clean stop** from failed admission or ambiguous containment. A normal stop restores native default routes and verifies the gateway/interface *before* deactivating IPFW. If `removed4`, `removed6` or `compromised` is still set, the native backend explicitly refuses `sceNetTerm` and retains its in-memory restoration data until process exit. The payload reports `no_internet=NOT_ACTIVE` on unproven startup containment. When no native mutation was made, the old WAN route may remain available. On a compromised state, retaining IPFW is only a best effort and does **not** establish a surviving block after process death or OS restart.
 
-The first manual beta is a **GitHub prerelease**, never a hardware-qualified production/autoload claim. Details: [network recovery audit](docs/NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md).
+The historical first beta was a **GitHub prerelease**. The current scoped firmware-13.60 release candidate preserves and strengthens this shutdown contract; global hardware-security attestation and autoload lifecycle qualification remain separate. Details: [network recovery audit](docs/NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md).
 
 ## Security property
 

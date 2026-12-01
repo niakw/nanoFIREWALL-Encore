@@ -67,7 +67,7 @@ The checked-in **production qualification profile remains locked**, but a distin
 
 The observed firmware has no `net.fibs` sysctl name. The manual native confinement path therefore requires independent seven-element `PF_ROUTE` read-only proof: FIB 0 accessible, FIB 1 and FIB 32767 each rejected with `EINVAL` for IPv4 and IPv6. It must refuse missing or ambiguous proof. The older Stage 1 text requiring literally `net.fibs == 1` is a historical qualification requirement, not the sole current proof path.
 
-Console evidence: `no_internet` removed observed IPv4/IPv6 defaults and prevented a PlayStation page from opening. Later `allow_internet_except` regressions showed the page reachable despite IPFW table/control readback, and the bounded IPv4/IPv6 self-probes did not traverse the owned IPFW chain. Consequently, IPFW alone is not accepted as selective enforcement authority on manual-unqualified firmware 13.60. The current candidate requires owned PF_ROUTE reject routes plus a pre/post packet-effect transition before it may log selective enforcement ACTIVE.
+Console evidence at this **2026-11-29 historical stage** showed `no_internet` removing observed IPv4/IPv6 defaults and preventing a PlayStation page from opening. Later `allow_internet_except` regressions showed the page reachable despite IPFW table/control readback, and bounded IPv4/IPv6 self-probes did not traverse the owned IPFW chain. IPFW alone was therefore rejected as selective enforcement authority. The then-current experiment used owned PF_ROUTE reject routes plus a pre/post packet-effect transition; that design is superseded by the 2026-12-01 libSceNet native-selective path documented at the top of this file.
 
 The native route guard now also refuses `GATEWAY_SPECIFIC` escape routes and unsafe multiple/unknown defaults. Re-created routes on a different interface are recaptured with their gateway, PF_ROUTE ifindex, interface name and, for IPv6, Sony native interface ID. Restoration verifies these values before and after native setters. Physical Ethernet/Wi-Fi switching and recovery remain untested on console. `block_internet_except` will **not** be requested as an additional user console test; its firmware release qualification remains incomplete.
 
@@ -529,15 +529,15 @@ startup state.
 The new predicate accepts **only ENETUNREACH or EHOSTUNREACH** when all
 the existing safeguards remain true: before-probe succeeded for the
 same target, after-probe failed, both families had a valid probe target,
-and all owned PF_ROUTE reject routes were installed and confirmed by
+and all owned PF_ROUTE reject routes in that historical candidate were installed and confirmed by
 kernel readback **before** the after-probe. Zero error, arbitrary socket
 errors and failures to probe still reject activation. ASan/UBSan host
 fixtures cover both expected errno outcomes and negative cases.
 
-This is strong *deny-target* evidence, not proof of whole-system packet
-interception or of console settings' HTTPS routing. The firmware remains
-manually qualified, with no autoload and no certified production release.
-The `no_internet` mode and unrelated routing modes are unchanged.
+This was strong *deny-target* evidence for that historical candidate, not proof of whole-system packet
+interception or of console settings' HTTPS routing. At that stage autoload and a production-security release
+were still blocked; see the superseding 2026-12-01 scoped release-candidate decision at the top of this file.
+The `no_internet` mode and unrelated routing modes were unchanged.
 
 ## 2026-11-30 — denylist interface follow-up
 
