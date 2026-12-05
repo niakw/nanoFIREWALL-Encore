@@ -10,6 +10,17 @@ class ShutdownContract(unittest.TestCase):
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
         self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
 
+    def test_signal_evidence_is_deferred_to_normal_context(self):
+        s=(ROOT/"src/runtime_main.c").read_text()
+        handler=s.split("static void on_signal(int signal_number) {",1)[1].split("}",1)[0]
+        self.assertIn("g_stop_signal = signal_number;",handler)
+        self.assertIn("g_running = 0;",handler)
+        self.assertNotIn("log",handler)
+        self.assertIn("static volatile sig_atomic_t g_stop_signal = 0;",s)
+        self.assertIn("lifecycle phase=STOP_BEGIN path=packet signal=%d",s)
+        self.assertIn("lifecycle phase=STOP_BEGIN path=route signal=%d",s)
+        self.assertIn("lifecycle phase=STOP_RETURN signal=%d exit=%d; power-transition=UNVERIFIED",s)
+
     def test_stop_precedes_optional_maintenance_and_final_diagnostics(self):
         s=(ROOT/"src/runtime_main.c").read_text()
         loop=s.split("while (g_running) {",1)[1]

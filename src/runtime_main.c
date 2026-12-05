@@ -63,6 +63,7 @@ typedef struct {
 } app_context;
 
 static volatile sig_atomic_t g_running = 1;
+static volatile sig_atomic_t g_stop_signal = 0;
 static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
 #define NF_STOP_WORKER_WAIT_MS 500u
 #define NF_EXIT_WORKER_STALLED 18
@@ -72,7 +73,7 @@ static int network_worker_stopping(void *ctx) {
 }
 
 static void on_signal(int signal_number) {
-    (void)signal_number;
+    g_stop_signal = signal_number;
     g_running = 0;
 }
 
@@ -1397,6 +1398,8 @@ static int run_packet_runtime(
 
     /* Notify the updater before final diagnostic I/O, not after it. */
     atomic_store_explicit(&worker_stop,1,memory_order_release);
+    nf_log_printf("[nanofirewall] lifecycle phase=STOP_BEGIN path=packet signal=%d runtime=%s\n",
+                  (int)g_stop_signal,nf_packet_runtime_result_name(result));
     if(sce_dump_active){
         nf_sce_net_dump_poll(&backend.table);
         nf_sce_net_dump_stop();
@@ -1683,6 +1686,8 @@ static int run_route_runtime(
             break;
     }
 
+    nf_log_printf("[nanofirewall] lifecycle phase=STOP_BEGIN path=route signal=%d\n",
+                  (int)g_stop_signal);
     int exit_code = 0;
     if (policy->runtime.mode == NF_MODE_NO_INTERNET &&
         (runtime.session.has_ipv4_restore ||
@@ -1870,6 +1875,8 @@ int main(void) {
     nf_reject_log_close();
     printf("[nanofirewall] INFO stage=exit mode=%s exit=%d; resident stopped; inspect cleanup result above\n",
            runtime_mode_name(policy.runtime.mode),exit_code);
+    nf_log_printf("[nanofirewall] lifecycle phase=STOP_RETURN signal=%d exit=%d; power-transition=UNVERIFIED\n",
+                  (int)g_stop_signal,exit_code);
     nf_log_close();
     nf_ps5_lock_release(&lock_fd);
     nf_firewall_policy_free(&policy);
