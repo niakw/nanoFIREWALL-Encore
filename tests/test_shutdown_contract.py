@@ -10,6 +10,14 @@ class ShutdownContract(unittest.TestCase):
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
         self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
 
+    def test_stop_precedes_optional_maintenance_and_final_diagnostics(self):
+        s=(ROOT/"src/runtime_main.c").read_text()
+        loop=s.split("while (g_running) {",1)[1]
+        self.assertIn("if (!g_running) break;\n        /*\n         * Every active mode continues to observe",loop)
+        self.assertIn("if (!g_running) break;\n        if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status)",loop)
+        final=loop.split("/* Notify the updater before final diagnostic I/O",1)[1]
+        self.assertLess(final.index("atomic_store_explicit(&worker_stop,1"),final.index("nf_sce_net_dump_poll"))
+
     def test_stalled_update_worker_never_joins_but_restores_owned_network_state_when_safe(self):
         s=(ROOT/"src/runtime_main.c").read_text()
         stop=s.index("atomic_store_explicit(&worker_stop,1")

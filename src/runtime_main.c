@@ -1307,6 +1307,8 @@ static int run_packet_runtime(
                 }
             }
         }
+        /* Do not begin optional maintenance after a requested stop. */
+        if (!g_running) break;
         /*
          * Every active mode continues to observe the current interfaces,
          * IPv4/IPv6 addresses and routes. Rules are not rewritten here:
@@ -1337,6 +1339,7 @@ static int run_packet_runtime(
             }
             next_topology_poll=monotonic_ms()+5000u;
         }
+        if (!g_running) break;
         if(result!=NF_PACKET_RUNTIME_OK||monotonic_ms()>=next_status) {
             (void)publish_packet_status(app,result,&runtime,sequence++,status_assurance);
             next_status=monotonic_ms()+app->status.heartbeat_ms;
@@ -1392,6 +1395,8 @@ static int run_packet_runtime(
         }
     }
 
+    /* Notify the updater before final diagnostic I/O, not after it. */
+    atomic_store_explicit(&worker_stop,1,memory_order_release);
     if(sce_dump_active){
         nf_sce_net_dump_poll(&backend.table);
         nf_sce_net_dump_stop();
