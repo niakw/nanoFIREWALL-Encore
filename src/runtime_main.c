@@ -1013,6 +1013,11 @@ static int run_packet_runtime(
                  * independent readback and packet-transition proof.
                  */
                 if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
+                   !nf_config_wan_rewrite_enabled(&policy->runtime)){
+                    nf_log_puts("[nanofirewall] WAN routing=PRESERVED by configuration; packet-effect qualification unchanged");
+                }
+                if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&
+                   nf_config_wan_rewrite_enabled(&policy->runtime)&&
                    backend.table.action==NF_ACTION_DENY&&!qualified){
                     int table_has4=0,table_has6=0;
                     nf_cidr route_probe_targets[2]={{0}};
@@ -1758,6 +1763,12 @@ int main(void) {
            policy.filters.default_out==NF_ACTION_DENY?"DENY":"ALLOW",
            policy.allow_domains.count,policy.deny_domains.count,policy.filters.rule_count,
            policy.runtime.trusted_interface_count,(unsigned)policy.runtime.reconcile_ms);
+    nf_log_printf("[nanofirewall] block_wan configured=%s effective=%s; startup-only; full console restart required after change\n",
+                  policy.runtime.block_wan?"true":"false",
+                  policy.runtime.mode==NF_MODE_NO_INTERNET?"FORCED_NO_INTERNET":
+                  policy.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT?
+                    (nf_config_wan_rewrite_enabled(&policy.runtime)?"REQUESTED":"PRESERVE_NATIVE"):
+                    "NOT_APPLICABLE");
     nf_log_set_debug(policy.runtime.debug);
     printf("[nanofirewall] debug=%u traffic-journal=%s\n",(unsigned)policy.runtime.debug,policy.runtime.debug?"enabled":"disabled");
     /* Legacy observation override no longer gates configured policy. Explicit mode=observe remains diagnostic. */

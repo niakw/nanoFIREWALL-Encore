@@ -59,6 +59,12 @@ void nf_config_defaults(nf_config *config) {
     memset(config, 0, sizeof(*config));
     config->mode = NF_MODE_OBSERVE;
     config->reconcile_ms = NF_CONFIG_DEFAULT_RECONCILE_MS;
+    config->block_wan = 1u;
+}
+
+int nf_config_wan_rewrite_enabled(const nf_config *config) {
+    return config && (config->mode == NF_MODE_NO_INTERNET ||
+           (config->mode == NF_MODE_ALLOW_INTERNET_EXCEPT && config->block_wan));
 }
 
 nf_config_result nf_config_parse(const char *text, size_t length,
@@ -81,7 +87,7 @@ nf_config_result nf_config_parse(const char *text, size_t length,
     int in_firewall = 0;
     int seen_firewall_section = 0;
     int seen_mode = 0;
-    int seen_reconcile = 0, seen_debug = 0;
+    int seen_reconcile = 0, seen_debug = 0, seen_block_wan = 0;
 
     char *cursor = buffer;
     while (*cursor) {
@@ -173,6 +179,13 @@ nf_config_result nf_config_parse(const char *text, size_t length,
             else if(!strcmp(value,"0")||!strcmp(value,"1")){
                 candidate.debug=(uint8_t)(value[0]=='1');seen_debug=1;
             }else result=NF_CONFIG_BAD_DEBUG;
+        } else if (strcmp(key, "block_wan") == 0) {
+            if (seen_block_wan) result = NF_CONFIG_DUPLICATE_KEY;
+            else if (!strcmp(value, "true") || !strcmp(value, "1")) {
+                candidate.block_wan = 1u; seen_block_wan = 1;
+            } else if (!strcmp(value, "false") || !strcmp(value, "0")) {
+                candidate.block_wan = 0u; seen_block_wan = 1;
+            } else result = NF_CONFIG_BAD_BLOCK_WAN;
         } else if (strcmp(key, "reconcile_ms") == 0) {
             if (seen_reconcile) {
                 result = NF_CONFIG_DUPLICATE_KEY;
@@ -223,6 +236,7 @@ const char *nf_config_result_name(nf_config_result result) {
     case NF_CONFIG_BAD_RECONCILE: return "BAD_RECONCILE";
     case NF_CONFIG_STRICT_WITHOUT_LAN: return "STRICT_WITHOUT_LAN";
     case NF_CONFIG_BAD_DEBUG: return "BAD_DEBUG";
+    case NF_CONFIG_BAD_BLOCK_WAN: return "BAD_BLOCK_WAN";
     default: return "UNKNOWN";
     }
 }

@@ -254,7 +254,7 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
     nf_firewall_policy_init(&p);
     int section = SECTION_NONE;
     int seen_fw = 0, seen_rules = 0, seen_allow = 0, seen_deny = 0;
-    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0, seen_debug = 0;
+    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0, seen_debug = 0, seen_block_wan = 0;
 
     char *cur = buf;
     while (*cur) {
@@ -417,6 +417,13 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
             else if(!strcmp(value,"0")||!strcmp(value,"1")){
                 p.runtime.debug=(uint8_t)(value[0]=='1');seen_debug=1;
             }else result=NF_POLICY_FILE_BAD_DEBUG;
+        } else if (strcmp(key, "block_wan") == 0) {
+            if (seen_block_wan) result = NF_POLICY_FILE_DUPLICATE_KEY;
+            else if (!strcmp(value, "true") || !strcmp(value, "1")) {
+                p.runtime.block_wan = 1u; seen_block_wan = 1;
+            } else if (!strcmp(value, "false") || !strcmp(value, "0")) {
+                p.runtime.block_wan = 0u; seen_block_wan = 1;
+            } else result = NF_POLICY_FILE_BAD_BLOCK_WAN;
         } else if (strcmp(key, "reconcile_ms") == 0) {
             if (seen_reconcile) {
                 result = NF_POLICY_FILE_DUPLICATE_KEY;
@@ -541,6 +548,7 @@ const char *nf_policy_file_result_name(nf_policy_file_result r) {
     case NF_POLICY_FILE_STRICT_WITHOUT_LAN: return "STRICT_WITHOUT_LAN";
     case NF_POLICY_FILE_OOM: return "OOM";
     case NF_POLICY_FILE_BAD_DEBUG: return "BAD_DEBUG";
+    case NF_POLICY_FILE_BAD_BLOCK_WAN: return "BAD_BLOCK_WAN";
     default: return "UNKNOWN";
     }
 }

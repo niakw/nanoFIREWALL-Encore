@@ -108,7 +108,24 @@ static void oversized_input_is_rejected_before_copy(void) {
     assert(nf_config_parse(data,sizeof(data),&c)==NF_CONFIG_TOO_LARGE);
 }
 
+static void test_block_wan(void) {
+    nf_config c;
+    nf_config_defaults(&c);
+    assert(c.block_wan == 1u);
+    const char *legacy="[firewall]\nmode=allow_internet_except\n";
+    const char *off="[firewall]\nmode=allow_internet_except\nblock_wan=false\n";
+    const char *forced="[firewall]\nmode=no_internet\nblock_wan=false\n";
+    const char *bad="[firewall]\nblock_wan=maybe\n";
+    const char *duplicate="[firewall]\nblock_wan=true\nblock_wan=false\n";
+    assert(nf_config_parse(legacy,strlen(legacy),&c)==NF_CONFIG_OK && nf_config_wan_rewrite_enabled(&c));
+    assert(nf_config_parse(off,strlen(off),&c)==NF_CONFIG_OK && !nf_config_wan_rewrite_enabled(&c));
+    assert(nf_config_parse(forced,strlen(forced),&c)==NF_CONFIG_OK && !c.block_wan && nf_config_wan_rewrite_enabled(&c));
+    assert(nf_config_parse(bad,strlen(bad),&c)==NF_CONFIG_BAD_BLOCK_WAN);
+    assert(nf_config_parse(duplicate,strlen(duplicate),&c)==NF_CONFIG_DUPLICATE_KEY);
+}
+
 int main(void) {
+    test_block_wan();
     nf_config debug_cfg;
     const char *debug_on="[firewall]\ndebug=1\n";
     const char *debug_bad="[firewall]\ndebug=2\n";

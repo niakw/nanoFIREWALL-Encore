@@ -53,7 +53,8 @@ typedef enum {
     NF_POLICY_FILE_MODE_LIST_MISMATCH,
     NF_POLICY_FILE_STRICT_WITHOUT_LAN,
     NF_POLICY_FILE_OOM,
-    NF_POLICY_FILE_BAD_DEBUG
+    NF_POLICY_FILE_BAD_DEBUG,
+    NF_POLICY_FILE_BAD_BLOCK_WAN
 } nf_policy_file_result;
 
 /* Explicit user-added exact name, absent from official mode profile and DB. */

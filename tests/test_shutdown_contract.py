@@ -10,6 +10,13 @@ class ShutdownContract(unittest.TestCase):
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
         self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
 
+    def test_wan_route_option_preserves_existing_no_internet_path(self):
+        s=(ROOT/"src/runtime_main.c").read_text()
+        self.assertIn("if(policy->runtime.mode==NF_MODE_NO_INTERNET){\n                    if(nf_route_containment_ps5_open(&route_guard)",s)
+        self.assertIn("nf_config_wan_rewrite_enabled(&policy->runtime)&&\n                   backend.table.action==NF_ACTION_DENY&&!qualified",s)
+        self.assertIn("WAN routing=PRESERVED by configuration",s)
+        self.assertIn("FORCED_NO_INTERNET",s)
+
     def test_signal_evidence_is_deferred_to_normal_context(self):
         s=(ROOT/"src/runtime_main.c").read_text()
         handler=s.split("static void on_signal(int signal_number) {",1)[1].split("}",1)[0]

@@ -163,7 +163,27 @@ static void generated_nanodns4096_profile_parses_all_domains(void) {
     free(data);
 }
 
+static void test_block_wan(void) {
+    nf_firewall_policy p;
+    const char *legacy="[firewall]\nmode=allow_internet_except\n";
+    const char *off="[firewall]\nmode=allow_internet_except\nblock_wan=false\n";
+    const char *forced="[firewall]\nmode=no_internet\nblock_wan=false\n";
+    const char *bad="[firewall]\nblock_wan=maybe\n";
+    const char *duplicate="[firewall]\nblock_wan=true\nblock_wan=false\n";
+    nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(legacy,strlen(legacy),&p)==NF_POLICY_FILE_OK && nf_config_wan_rewrite_enabled(&p.runtime));
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(off,strlen(off),&p)==NF_POLICY_FILE_OK && !nf_config_wan_rewrite_enabled(&p.runtime));
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(forced,strlen(forced),&p)==NF_POLICY_FILE_OK && !p.runtime.block_wan && nf_config_wan_rewrite_enabled(&p.runtime));
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(bad,strlen(bad),&p)==NF_POLICY_FILE_BAD_BLOCK_WAN);
+    assert(nf_firewall_policy_parse(duplicate,strlen(duplicate),&p)==NF_POLICY_FILE_DUPLICATE_KEY);
+    nf_firewall_policy_free(&p);
+}
+
 int main(void) {
+    test_block_wan();
     nf_firewall_policy debug_p;nf_firewall_policy_init(&debug_p);
     const char *debug_on="[firewall]\nmode=no_internet\ndebug=1\n";
     const char *debug_bad="[firewall]\ndebug=yes\n";

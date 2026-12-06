@@ -103,6 +103,7 @@ Using the two can provide **defense in depth**, not an absolute guarantee. Encry
 ```ini
 [firewall]
 mode=allow_internet_except
+block_wan=true
 debug=1
 reconcile_ms=250
 ```
@@ -116,6 +117,14 @@ reconcile_ms=250
 | `observe` | Read-only | Routes, interfaces and capability diagnostics |
 
 Domain selectors are materialized into IP addresses **before** activation. A wildcard is not a real-time per-packet hostname filter. CDN IP rotation, shared hosting and stale observations limit exact domain-level isolation; the next database update is adopted only on a **subsequent launch**.
+
+### WAN routing compatibility (`block_wan`)
+
+Default: `true` (legacy behavior). In `allow_internet_except`, `false` preserves native WAN routes by skipping the existing selective route-rewrite fallback. Packet-policy behavior and its qualification requirements are unchanged. `no_internet` always uses its existing isolation path even when `block_wan=false`. Other modes are unchanged.
+
+WAN route changes can interfere with legitimate online license verification and prevent a game from starting. Preserving native routes may improve compatibility, but does not guarantee successful verification; use the official PlayStation license and connectivity procedures when required. On firmware without qualified packet interception, route preservation also means no verified WAN isolation. Do not treat a successful startup as proof of filtering or privacy.
+
+**A full console restart is required after changing this option.** It is read only at startup; changing it does not restore routes left by an interrupted older session. Do not autoload while power lifecycle qualification is open.
 
 ## Safe startup and shutdown
 

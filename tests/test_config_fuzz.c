@@ -20,7 +20,7 @@ int main(void) {
             data[i]=(char)(rnd()&0x7f);
         nf_config c;
         nf_config_result result=nf_config_parse(data,len,&c);
-        assert(result>=NF_CONFIG_OK && result<=NF_CONFIG_STRICT_WITHOUT_LAN);
+        assert(result>=NF_CONFIG_OK && result<=NF_CONFIG_BAD_BLOCK_WAN);
         if(result==NF_CONFIG_OK) {
             assert(c.mode>=NF_MODE_OBSERVE && c.mode<=NF_MODE_RULES);
             assert(c.trusted_interface_count<=NF_CONFIG_MAX_TRUSTED_INTERFACES);
