@@ -7,7 +7,7 @@
 
 [![PS5 firmware](https://img.shields.io/badge/PS5-13.60-394965)](docs/HARDWARE_FINAL_GATE.md)
 [![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
-[![Release status](https://img.shields.io/badge/Status-v0.1.1_stable-brightgreen)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.1)
+[![Release status](https://img.shields.io/badge/Status-v0.1.2_update-blue)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.2)
 
 [**Installation**](docs/INSTALL.md) · [**Network architecture**](docs/ARCHITECTURE.md) · [**Policy modes**](docs/POLICY_MODES.md) · [**Safety & recovery**](SECURITY.md) · [**Validation**](docs/TEST_PLAN.md)
 
@@ -23,9 +23,9 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 > **Current release boundary:** firmware **13.60**. Console runs now validate the manual `no_internet` path and the current `allow_internet_except` native-selective path. The latter recovered inherited stale routes, removed both WAN defaults, installed owned `/1 + /1` IPv4 transport plus 5,478 more-specific loopback deny routes, proved a send-success → `ENETUNREACH` transition, and remained resident under reconciliation. This is **not** a global zero-leak or all-IPFW-path certification: `block_internet_except`, independent external packet capture, boot-time autoload lifecycle, physical interface switchover and other firmware versions remain outside the qualified scope. The package never edits autoload automatically.
 
-## Current release · v0.1.1 · firmware 13.60
+## Release update · v0.1.2 · firmware 13.60
 
-**v0.1.1 is the current stable scoped release.** It supersedes the broken v0.1.0 startup-admission build and the earlier v0.1.0-13.60-beta.1 prerelease. The package uses one native ELF and an INI-selected mode; the validated selective path is `allow_internet_except` on firmware 13.60 with native route enforcement, IPv6 fail-closed family handling and resident recovery. The release artifact is bound to the exact successful PS5/host build `f46893df0efabc1d93ce98b373a76e7d85f320cd`. See the [v0.1.1 release notes](docs/releases/v0.1.1.md).
+This maintenance update introduces startup-only `block_wan` configuration, earlier cancellation of optional maintenance during shutdown and explicit stop-signal diagnostics. The previous v0.1.1 hardware evidence remains historical; the new build is subject to its own host/SDK CI. Controller power-on, rest-mode resume and official license compatibility remain open. See [v0.1.2 release notes](docs/releases/v0.1.2.md).
 
 ## Firmware compatibility & community testing
 

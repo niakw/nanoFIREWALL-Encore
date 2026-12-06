@@ -9,6 +9,10 @@ The historical `v0.1.0-13.60-beta.1` prerelease and the broken v0.1.0 startup-ad
 
 **If no_internet does not activate:** `no_internet=NOT_ACTIVE` means the mode did not establish isolation. If failure happens before route mutation, normal Internet may still work. If a delete or restore is ambiguous, nanoFirewall avoids unsafe native network termination and reports that reboot/network reset is required. Do not assume a failed or crashed process continues to enforce kernel IPFW rules. A clean stop restores proven defaults **before** IPFW. Do not replace the running ELF or delete its recovery files while active.
 
+## v0.1.2 maintenance update
+
+The new build includes shutdown cancellation and stop-signal diagnostics. The hardware power-cycle regression remains open. `block_wan` defaults to true; false preserves native routes in the selective default-allow mode. `no_internet` always retains its isolation path. A full console restart is required after changing this startup-only option. Preserving routes does not guarantee official license verification or packet-filter coverage. Keep the resident manual-only until the lifecycle regression is qualified.
+
 ## Files and installation
 Extract the archive at the console filesystem root, preserving paths:
 ```
@@ -52,6 +56,7 @@ After a cold boot, confirm `/data/nanofirewall/nanofirewall.log` shows the expec
 ```ini
 [firewall]
 mode=allow_internet_except
+block_wan=true
 reconcile_ms=250
 ```
 Both `denylist.ini` and `allowlist.ini` accept `domain=` and `cidr=` entries. Commenting or removing an entry changes the selected policy at the next launch. The default allowlist includes the four exact nanoDNS upstream addresses. A new exact hostname absent from official intelligence is resolved once before IPFW activation and cached locally; wildcard strings are not queried directly. LAN scope is detected automatically unless an explicit trusted interface is set. `no_internet` needs no secondary list and grants no public DNS exception; `observe` is read-only; `rules` is the advanced inline IP rule mode. See POLICY_MODES.md.
