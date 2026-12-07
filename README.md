@@ -29,7 +29,7 @@ This maintenance update introduces startup-only `block_wan` configuration, earli
 
 ## Standalone ELF (development build)
 
-The standalone build embeds the same nine non-executable installation resources used by the ZIP. A first manual launch creates missing local files, preserves existing configuration, then continues through the normal configuration validation and runtime admission checks without a second launch. Installation errors stop startup before network changes. The installer does not change autoload or network policy. Existing releases remain unchanged; console verification is pending.
+The standalone build embeds the same nine non-executable installation resources used by the ZIP. A first manual launch creates missing local files, preserves existing configuration, then continues through the normal configuration validation and runtime admission checks without a second launch. Installation errors stop startup before network changes. The installer does not change autoload or network policy. The standalone ELF is a separate CI artifact. Future explicit versioned releases include the ZIP and its matching ELF. The historical v0.1.2 ZIP retains its original source identity; the additional standalone asset has separately documented provenance. Console verification is pending.
 
 ## Firmware compatibility & community testing
 

@@ -1,0 +1,94 @@
+name: Attach validated standalone ELF to v0.1.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/attach-v0.1.2-elf.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: nanofirewall-v0.1.2-elf-attachment
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    if: github.event.head_commit.message == 'ci: add standalone ELF release assets'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 8aca154fc2d12cafac65ff67dda0d20d7ef753a2
+      SOURCE_RUN: '47721210628'
+      TAG_SHA: da10e8d1af6481b2faedbfa3f077c967bb01b7d0
+    steps:
+      - name: Validate source run and preserve original release
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" > run.json
+          gh api "repos/$GH_REPO/git/ref/tags/v0.1.2" > tag.json
+          gh api "repos/$GH_REPO/releases/tags/v0.1.2" > release.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          def load(p): return json.loads(Path(p).read_text())
+          r=load("run.json")
+          assert r["status"]=="completed" and r["conclusion"]=="success"
+          assert r["event"]=="push" and r["head_branch"]=="main"
+          assert r["head_sha"]==os.environ["SOURCE_SHA"]
+          assert r["path"]==".github/workflows/diagnostic.yml"
+          assert r["head_repository"]["full_name"].lower()==os.environ["GH_REPO"].lower()
+          assert load("tag.json")["object"]["sha"]==os.environ["TAG_SHA"]
+          release=load("release.json")
+          assert release["tag_name"]=="v0.1.2"
+          assert not release["draft"] and not release["prerelease"]
+          assert not release.get("immutable",False)
+          original=[a for a in release["assets"] if a["name"]=="nanoFirewall-Encore-v0.1.2-PS5-13.60.zip"]
+          assert len(original)==1
+          assert original[0]["digest"]=="sha256:2d7363a1f9f5309a5ce766679caf6b504806f598d2724ee4d030897b6a8ab2fb"
+          assert all(a["name"]!="nanofirewall.elf" for a in release["assets"])
+          PY
+      - name: Retrieve exact successful CI artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: nanoFirewall-Encore
+          run-id: '47721210628'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-source
+      - name: Verify executable and record separate provenance
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          elf=Path("release-source/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf").read_bytes()
+          assert elf.startswith(b"\x7fELF")
+          assert os.environ["SOURCE_SHA"].encode("ascii") in elf
+          assert b"bootstrap=installed; continuing normal startup" in elf
+          Path("nanofirewall.elf").write_bytes(elf)
+          digest=hashlib.sha256(elf).hexdigest()
+          old=json.loads(Path("release.json").read_text())["body"]
+          notes=old.rstrip()+"\n\n## Additional standalone ELF (post-release build)\n\n"
+          notes+="This additional asset is from a later successful host/SDK CI build, not the original v0.1.2 tag. The original ZIP, tag and checksum are unchanged.\n\n"
+          notes+="Source commit: `"+os.environ["SOURCE_SHA"]+"`\n\n"
+          notes+="CI run: https://github.com/"+os.environ["GH_REPO"]+"/actions/runs/"+os.environ["SOURCE_RUN"]+"\n\n"
+          notes+="The standalone ELF initializes missing local resources and continues normal startup; existing configuration is preserved. Console filesystem, shutdown and wake validation remain pending.\n\n"
+          notes+="```text\n"+digest+"  nanofirewall.elf\n```\n"
+          Path("release-notes-updated.md").write_text(notes,encoding="utf-8")
+          PY
+      - name: Append release asset without replacing existing ZIP
+        run: |
+          set -euo pipefail
+          gh release upload v0.1.2 nanofirewall.elf
+          gh release edit v0.1.2 --notes-file release-notes-updated.md
+          gh api "repos/$GH_REPO/releases/tags/v0.1.2" > after.json
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          r=json.loads(Path("after.json").read_text())
+          assets={a["name"]:a for a in r["assets"]}
+          assert assets["nanoFirewall-Encore-v0.1.2-PS5-13.60.zip"]["digest"]=="sha256:2d7363a1f9f5309a5ce766679caf6b504806f598d2724ee4d030897b6a8ab2fb"
+          assert assets["nanofirewall.elf"]["digest"]=="sha256:"+hashlib.sha256(Path("nanofirewall.elf").read_bytes()).hexdigest()
+          assert not r["draft"] and not r["prerelease"]
+          PY

@@ -360,3 +360,9 @@ jobs:
           name: nanoFirewall-Encore
           path: install-tree/
           if-no-files-found: error
+      - name: Expose exact standalone ELF from packaged tree
+        uses: actions/upload-artifact@v7
+        with:
+          name: nanofirewall-elf
+          path: install-tree/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
+          if-no-files-found: error
