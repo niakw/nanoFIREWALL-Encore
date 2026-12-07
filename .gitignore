@@ -2,3 +2,4 @@ sdk/
 *.elf
 __pycache__/
 dist/
+build-embedded/

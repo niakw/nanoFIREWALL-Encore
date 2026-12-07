@@ -27,6 +27,10 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 This maintenance update introduces startup-only `block_wan` configuration, earlier cancellation of optional maintenance during shutdown and explicit stop-signal diagnostics. The previous v0.1.1 hardware evidence remains historical; the new build is subject to its own host/SDK CI. Controller power-on, rest-mode resume and official license compatibility remain open. See [v0.1.2 release notes](docs/releases/v0.1.2.md).
 
+## Standalone ELF (development build)
+
+The standalone build embeds the same nine non-executable installation resources used by the ZIP. A first manual launch creates missing local files, preserves existing configuration, and exits before network policy activation. Review the configuration before manually relaunching. No autoload or network policy changes are made by the installer. Existing releases remain unchanged; console verification is pending.
+
 ## Firmware compatibility & community testing
 
 **v0.1.1 has been validated on a real PS5 running firmware 13.60.** Other firmware versions are **not claimed compatible or qualified yet**, but test reports from other exploitable/jailbroken PS5 firmware versions are very welcome.

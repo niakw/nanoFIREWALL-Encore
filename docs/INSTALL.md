@@ -13,6 +13,10 @@ The historical `v0.1.0-13.60-beta.1` prerelease and the broken v0.1.0 startup-ad
 
 The new build includes shutdown cancellation and stop-signal diagnostics. The hardware power-cycle regression remains open. `block_wan` defaults to true; false preserves native routes in the selective default-allow mode. `no_internet` always retains its isolation path. A full console restart is required after changing this startup-only option. Preserving routes does not guarantee official license verification or packet-filter coverage. Keep the resident manual-only until the lifecycle regression is qualified.
 
+## Standalone ELF development build
+
+The standalone ELF initializes missing local resources from its embedded installation data and does not replace existing regular files. If any file is installed, it exits without activating network policy. Review the configuration and manually relaunch. Invalid file types or incomplete writes are treated as errors, not permission to overwrite user data. The ZIP remains the recovery/manual installation option. First-launch behavior and filesystem support need console validation.
+
 ## Files and installation
 Extract the archive at the console filesystem root, preserving paths:
 ```

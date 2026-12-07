@@ -88,6 +88,29 @@ def prepare_official_active(files):
             files["data/nanofirewall/"+mode+"-official-active.db"] = data
             files["data/nanofirewall/"+mode+"-active.db"] = final_data
 
+def installation_resources(ini_path, allowlist, denylist):
+    """Canonical non-executable resources shared by ZIP and standalone build."""
+    ini = regular_bytes(ini_path, MAX_INI)
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from domain_ip_database import build, runtime_db_byte_ceiling
+    databases = build()
+    max_db = runtime_db_byte_ceiling()
+    # A package must contain exactly the published bytes (not a divergent rebuild).
+    from domain_ip_database import GENERATED
+    for name, data in databases.items():
+        if (GENERATED/name).read_bytes()!=data:
+            raise ValueError(f"{name}: published database differs from generated observations")
+    if any(len(data)>max_db for data in databases.values()):
+        raise ValueError("database exceeds runtime byte limit")
+    files = {INI_PATH: ini,
+             ALLOW_PATH: list_bytes(allowlist, "allowlist"),
+             DENY_PATH: list_bytes(denylist, "denylist")}
+    files.update({"data/nanofirewall/"+name:data for name,data in databases.items()})
+    prepare_official_active(files)
+    return files
+
+
 def package(elf_path: str, ini_path: str, version: str, output: str,
             allowlist: str, denylist: str, stage_dir: str | None = None):
     if not version or not version.strip():
@@ -111,23 +134,7 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     if stage is not None and (stage.exists() or stage.is_symlink()):
         raise FileExistsError("refusing to overwrite installation tree")
 
-    import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from domain_ip_database import build, runtime_db_byte_ceiling
-    databases = build()
-    max_db = runtime_db_byte_ceiling()
-    # A package must contain exactly the published bytes (not a divergent rebuild).
-    from domain_ip_database import GENERATED
-    for name, data in databases.items():
-        if (GENERATED/name).read_bytes()!=data:
-            raise ValueError(f"{name}: published database differs from generated observations")
-    if any(len(data)>max_db for data in databases.values()):
-        raise ValueError("database exceeds runtime byte limit")
-    files = {ELF_PATH: elf, INI_PATH: ini,
-             ALLOW_PATH: list_bytes(allowlist, "allowlist"),
-             DENY_PATH: list_bytes(denylist, "denylist")}
-    files.update({"data/nanofirewall/"+name:data for name,data in databases.items()})
-    prepare_official_active(files)
+    files = {ELF_PATH: elf, **installation_resources(ini_path, allowlist, denylist)}
     with zipfile.ZipFile(out, "x") as z:
         for name, data in sorted(files.items()):
             z.writestr(entry(name), data)

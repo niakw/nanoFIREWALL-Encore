@@ -9,6 +9,9 @@
 #include "ipfw_qualification.h"
 #include "packet_runtime.h"
 #include "ps5_runtime_io.h"
+#ifdef NF_STANDALONE_BOOTSTRAP
+#include "install_resources.h"
+#endif
 #include "ps5_snapshot_source.h"
 #include "qualification_gate.h"
 #include "runtime_core.h"
@@ -1723,11 +1726,32 @@ int main(void) {
     sigemptyset(&action.sa_mask);
     if(sigaction(SIGINT,&action,NULL)!=0||sigaction(SIGTERM,&action,NULL)!=0)
         return 17;
+#ifdef NF_STANDALONE_BOOTSTRAP
+    int install_dir = nf_bootstrap_open_dir("/data", "nanofirewall");
+    if (install_dir < 0) {
+        puts("[nanofirewall] bootstrap=directory-refused; no network changes");
+        return 2;
+    }
+#endif
     int lock_fd = -1;
     if (nf_ps5_lock_acquire(NF_PS5_LOCK_PATH, &lock_fd) != 0) {
         puts("[nanofirewall] singleton=already-running-or-lock-failed");
+#ifdef NF_STANDALONE_BOOTSTRAP
+        close(install_dir);
+#endif
         return 3;
     }
+#ifdef NF_STANDALONE_BOOTSTRAP
+    int install_result = g_running ? nf_standalone_install_resources(install_dir) : -1;
+    close(install_dir);
+    if (install_result != 0 || !g_running) {
+        puts(install_result > 0 ?
+             "[nanofirewall] bootstrap=installed; review configuration before manual relaunch; no network changes" :
+             "[nanofirewall] bootstrap=refused-or-stopped; no network changes");
+        nf_ps5_lock_release(&lock_fd);
+        return install_result > 0 ? 0 : 2;
+    }
+#endif
     if (nf_log_open(NF_PS5_RUNTIME_DIR "/nanofirewall.log",
                     NF_PS5_RUNTIME_DIR "/nanofirewall.prev.log") != 0) {
         puts("[nanofirewall] persistent-log=unavailable; refusing diagnostic launch");

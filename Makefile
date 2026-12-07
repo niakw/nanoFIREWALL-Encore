@@ -40,8 +40,14 @@ $(DIAGNOSTIC_ELF): $(DIAGNOSTIC_SOURCES)
 $(CALIBRATION_ELF): src/calibration.c src/firmware.c
 	$(CC) $(CFLAGS) -o $@ src/calibration.c src/firmware.c
 
-$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES) src/official_domain_names.inc $(BEARSSL_LIB) $(BEARSSL_ROOT)/github_trust.inc
-	$(CC) $(CFLAGS) $(BEARSSL_FLAGS) -DNF_BUILD_SHA='"$(BUILD_SHA)"' -DNF_IPFW_PROBE_EMBEDDED -pthread -o $@ $(RUNTIME_SOURCES) $(BEARSSL_LIB)
+EMBEDDED_ASSETS := build-embedded/bootstrap_assets.inc
+BOOTSTRAP_SOURCES := src/install_resources.c src/standalone_bootstrap.c
+
+$(EMBEDDED_ASSETS): FORCE
+	python3 tools/embed_install_resources.py --output $@
+
+$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES) $(BOOTSTRAP_SOURCES) $(EMBEDDED_ASSETS) src/install_resources.h src/official_domain_names.inc $(BEARSSL_LIB) $(BEARSSL_ROOT)/github_trust.inc
+	$(CC) $(CFLAGS) $(BEARSSL_FLAGS) -DNF_BUILD_SHA='"$(BUILD_SHA)"' -DNF_IPFW_PROBE_EMBEDDED -DNF_STANDALONE_BOOTSTRAP -Ibuild-embedded -pthread -o $@ $(RUNTIME_SOURCES) $(BOOTSTRAP_SOURCES) $(BEARSSL_LIB)
 
 $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \
 		src/route_snapshot.c src/firmware.c
@@ -64,4 +70,6 @@ clean:
 	rm -f $(DIAGNOSTIC_ELF) $(CALIBRATION_ELF) \
 		$(RUNTIME_CANDIDATE_ELF) $(MUTATION_PROBE_ELF) $(IPFW_PROBE_ELF)
 
-.PHONY: all clean
+FORCE:
+
+.PHONY: all clean FORCE
