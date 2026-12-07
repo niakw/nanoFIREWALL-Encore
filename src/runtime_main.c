@@ -1744,12 +1744,10 @@ int main(void) {
 #ifdef NF_STANDALONE_BOOTSTRAP
     int install_result = g_running ? nf_standalone_install_resources(install_dir) : -1;
     close(install_dir);
-    if (install_result != 0 || !g_running) {
-        puts(install_result > 0 ?
-             "[nanofirewall] bootstrap=installed; review configuration before manual relaunch; no network changes" :
-             "[nanofirewall] bootstrap=refused-or-stopped; no network changes");
+    if (install_result < 0 || !g_running) {
+        puts("[nanofirewall] bootstrap=refused-or-stopped; no network changes");
         nf_ps5_lock_release(&lock_fd);
-        return install_result > 0 ? 0 : 2;
+        return 2;
     }
 #endif
     if (nf_log_open(NF_PS5_RUNTIME_DIR "/nanofirewall.log",
@@ -1758,6 +1756,11 @@ int main(void) {
         nf_ps5_lock_release(&lock_fd);
         return 17;
     }
+#ifdef NF_STANDALONE_BOOTSTRAP
+    puts(install_result > 0 ?
+         "[nanofirewall] bootstrap=installed; continuing normal startup" :
+         "[nanofirewall] bootstrap=unchanged; continuing normal startup");
+#endif
     /* Same native thread-name mechanism used by PS5 payload-dev/ftpsrv.
      * Keep the label short enough for process viewers' thread-name fields.
      * No kernel-memory writes or dependency on a particular loader. */

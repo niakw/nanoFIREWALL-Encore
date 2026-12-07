@@ -29,7 +29,7 @@ This maintenance update introduces startup-only `block_wan` configuration, earli
 
 ## Standalone ELF (development build)
 
-The standalone build embeds the same nine non-executable installation resources used by the ZIP. A first manual launch creates missing local files, preserves existing configuration, and exits before network policy activation. Review the configuration before manually relaunching. No autoload or network policy changes are made by the installer. Existing releases remain unchanged; console verification is pending.
+The standalone build embeds the same nine non-executable installation resources used by the ZIP. A first manual launch creates missing local files, preserves existing configuration, then continues through the normal configuration validation and runtime admission checks without a second launch. Installation errors stop startup before network changes. The installer does not change autoload or network policy. Existing releases remain unchanged; console verification is pending.
 
 ## Firmware compatibility & community testing
 

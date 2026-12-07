@@ -19,7 +19,13 @@ class InstallResourcesTests(unittest.TestCase):
         self.assertLess(runtime.index("nf_bootstrap_open_dir"),runtime.index("nf_ps5_lock_acquire"))
         self.assertLess(runtime.index("nf_ps5_lock_acquire"),runtime.index("nf_standalone_install_resources"))
         self.assertLess(runtime.index("nf_standalone_install_resources"),runtime.index("nf_ps5_load_policy"))
-        self.assertIn("return install_result > 0 ? 0 : 2;",runtime)
+        bootstrap=runtime.split("int install_result =",1)[1].split("#endif",1)[0]
+        self.assertIn("if (install_result < 0 || !g_running)",bootstrap)
+        self.assertIn("nf_ps5_lock_release(&lock_fd);",bootstrap)
+        self.assertIn("return 2;",bootstrap)
+        self.assertNotIn("return 0;",bootstrap)
+        self.assertNotIn("install_result != 0",bootstrap)
+        self.assertIn("bootstrap=installed; continuing normal startup",runtime)
         self.assertIn("installation_resources(",(ROOT/"tools/embed_install_resources.py").read_text())
         self.assertIn("**installation_resources(",(ROOT/"tools/package_firewall.py").read_text())
 

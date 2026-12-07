@@ -15,7 +15,7 @@ The new build includes shutdown cancellation and stop-signal diagnostics. The ha
 
 ## Standalone ELF development build
 
-The standalone ELF initializes missing local resources from its embedded installation data and does not replace existing regular files. If any file is installed, it exits without activating network policy. Review the configuration and manually relaunch. Invalid file types or incomplete writes are treated as errors, not permission to overwrite user data. The ZIP remains the recovery/manual installation option. First-launch behavior and filesystem support need console validation.
+The standalone ELF initializes missing local resources from its embedded installation data and does not replace existing regular files. On successful initialization (including first installation), the same process continues through normal configuration validation and runtime admission checks; no second launch is required. Initialization errors or a stop request abort startup before network changes. Invalid file types or incomplete writes are treated as errors, not permission to overwrite user data. The ZIP remains the recovery/manual installation option. First-launch behavior and filesystem support need console validation.
 
 ## Files and installation
 Extract the archive at the console filesystem root, preserving paths:
