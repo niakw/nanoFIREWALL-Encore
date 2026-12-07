@@ -15,6 +15,8 @@
 
 ---
 
+> **Recommended for the most comprehensive network protection: nanoFirewall Encore + [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore).** Combine packet/routing controls with an independent DNS filtering layer for defense in depth. Neither layer guarantees complete network isolation on its own or in combination.
+
 ## Your console. Your network rules.
 
 **nanoFirewall Encore** is a standalone native network policy engine for an exploited PlayStation 5. It brings together **IPv4/IPv6 IPFW packet rules**, an independent **no-Internet route-containment layer**, and a live inventory of the console's network interfaces.
@@ -127,6 +129,8 @@ Domain selectors are materialized into IP addresses **before** activation. A wil
 Default: `true` (legacy behavior). In `allow_internet_except`, `false` preserves native WAN routes by skipping the existing selective route-rewrite fallback. Packet-policy behavior and its qualification requirements are unchanged. `no_internet` always uses its existing isolation path even when `block_wan=false`. Other modes are unchanged.
 
 WAN route changes can interfere with legitimate online license verification and prevent a game from starting. Preserving native routes may improve compatibility, but does not guarantee successful verification; use the official PlayStation license and connectivity procedures when required. On firmware without qualified packet interception, route preservation also means no verified WAN isolation. Do not treat a successful startup as proof of filtering or privacy.
+
+**Recommendation:** If you set `block_wan=false`, keep [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore) active if you want to retain an independent DNS filtering layer. DNS filtering is not a substitute for packet-level isolation.
 
 **A full console restart is required after changing this option.** It is read only at startup; changing it does not restore routes left by an interrupted older session. Do not autoload while power lifecycle qualification is open.
 
