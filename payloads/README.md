@@ -11,3 +11,9 @@ This is a **CI candidate**, not an official release or independently hardware-te
 The ELF is copied from the exact successful build by the read-only-artifact, write-one-ELF workflow `.github/workflows/publish-payloads.yml`; it does not create GitHub releases.
 
 Install ZIPs also include [the direct source and ELF link guide](../link-payload-custom-repo.md) as `data/nanofirewall/link-payload-custom-repo.md`, alongside the existing local-install ELF.
+
+## Automatic cross-repository catalog reconciliation
+
+Both repositories run [`sync-payload-catalog.yml`](../.github/workflows/sync-payload-catalog.yml) on catalog changes, release events and a 15-minute reconciliation schedule. Each repository is authoritative for **its own** CI-built ELF entry (version, URL and SHA-256); the other entry is copied from the owning repository. This prevents either repository from publishing stale information about the other's binary. GitHub's scheduled runs may be delayed, so cross-repository propagation is **eventual**, not a synchronous transaction. No personal access token or manual cross-repository secret is required.
+
+The shared JSON also contains `release_version`, `release_url` and `release_elf_url` for the latest verified stable GitHub release of **each** application. These fields are informational: the normal `url`, `version` and `checksum` still refer exclusively to the latest successful CI **development** ELF on `main`. Do not compare the CI checksum against an official release asset or assume a CI candidate has received hardware qualification. The two catalogs should converge to byte-for-byte identical JSON after reconciliation.
