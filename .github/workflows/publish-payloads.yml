@@ -49,7 +49,7 @@ jobs:
           test -s ci-payload/nanofirewall.elf
           python3 - <<'PY'
           from pathlib import Path
-          import os,hashlib
+          import os,hashlib,json
           source=Path('ci-payload/nanofirewall.elf').read_bytes()
           assert source[:4]==b'\x7fELF', 'Not an ELF'
           assert os.environ['BUILD_SHA'].encode('ascii') in source, 'ELF build identity mismatch'
@@ -57,7 +57,14 @@ jobs:
           dest=Path('payloads/nanofirewall.elf')
           dest.parent.mkdir(exist_ok=True)
           dest.write_bytes(source)
-          print('nanoFirewall ELF SHA-256:',hashlib.sha256(source).hexdigest())
+          digest=hashlib.sha256(source).hexdigest()
+          manifest=Path('payloads/payloads.json')
+          catalog=json.loads(manifest.read_text(encoding='utf-8'))
+          own=[entry for entry in catalog['payloads'] if entry.get('id')=='nanofirewall-encore']
+          assert len(own)==1 and own[0]['filename']=='nanofirewall.elf'
+          own[0]['checksum']=digest
+          manifest.write_text(json.dumps(catalog,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+          print('nanoFirewall ELF SHA-256:',digest)
           PY
       - name: Commit only the verified built ELF
         env:
@@ -67,6 +74,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f payloads/nanofirewall.elf
+          git add payloads/payloads.json
           if git diff --cached --quiet; then
             echo "ELF already current."
             exit 0

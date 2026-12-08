@@ -1,6 +1,8 @@
 name: Diagnostic build
 on:
   push:
+    paths-ignore:
+      - "payloads/**"
   pull_request:
   workflow_dispatch:
   workflow_run:
