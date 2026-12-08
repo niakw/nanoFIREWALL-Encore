@@ -14,7 +14,8 @@
       "author": "niakw",
       "icon_key": "nanodns-encore",
       "details_url": "https://github.com/niakw/nanoDNS-Encore#readme",
-      "source": "https://github.com/niakw/nanoDNS-Encore"
+      "source": "https://github.com/niakw/nanoDNS-Encore",
+      "checksum": "bf006d308ba9ecd38b117ae870f3c66d8d2fe5b661dc61cade4f0cd0bab20551"
     },
     {
       "id": "nanofirewall-encore",
