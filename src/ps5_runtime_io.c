@@ -363,7 +363,7 @@ static int restore_missing_deny_database(void){
         }
     }
     if(rc==0)
-        nf_log_printf("[nanofirewall] database-auto-repair=RESTORED source=%s mode=allow_internet_except; subsequent policy load required\\n",origin);
+        nf_log_printf("[nanofirewall] database-auto-repair=RESTORED source=%s mode=allow_internet_except; subsequent policy load required\n",origin);
     else
         nf_log_puts("[nanofirewall] database-auto-repair=REFUSED_OR_FAILED; continuing to safeguard");
     free(recent);
