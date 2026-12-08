@@ -156,6 +156,51 @@ static void commented_domains_match_deleted_domains(void) {
         nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);
     }
 }
+static void recovery_skips_isolated_rows_but_rejects_unsafe_controls(void) {
+    nf_firewall_policy p;
+    nf_firewall_policy_init(&p);
+    const char *g="[firewall]\nmode=allow_internet_except\n"
+                  "debug=maybe\n"
+                  "reconcile_ms=250\n";
+    const char *list="[denylist]\n"
+                     "domain=one.example.test\n"
+                     "cidr=not-a-cidr\n"
+                     "stray line with no equals\n"
+                     "domain=two.example.test\n"
+                     "unknown=example.com\n";
+    assert(nf_policy_parse_split(g,strlen(g),list,strlen(list),&p)!=NF_POLICY_FILE_OK);
+    assert(nf_policy_parse_split_recovery(g,strlen(g),list,strlen(list),&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
+    assert(p.runtime.reconcile_ms==250);
+    assert(p.deny_domains.count==2);
+    assert(!strcmp(p.deny_domains.items[0],"one.example.test"));
+    assert(!strcmp(p.deny_domains.items[1],"two.example.test"));
+    assert(p.filters.rule_count==0);
+    assert(p.skipped_lines==4);
+    assert(p.skipped_sensitive_lines==3);
+    nf_firewall_policy_free(&p);
+
+    const char *no="[firewall]\nmode=no_internet\n"
+                   "garbage no equals\nreconcile_ms=wrong\n"
+                   "trusted_interface=eth0\n";
+    assert(nf_policy_parse_split_recovery(no,strlen(no),NULL,0,&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.mode==NF_MODE_NO_INTERNET);
+    assert(p.skipped_lines==2 && !p.skipped_sensitive_lines);
+    assert(p.runtime.trusted_interface_count==1);
+    nf_firewall_policy_free(&p);
+
+    const char *bad_mode="[firewall]\nmode=allow_interne_except\n"
+                         "debug=1\n";
+    assert(nf_policy_parse_split_recovery(bad_mode,strlen(bad_mode),NULL,0,&p)
+           ==NF_POLICY_FILE_BAD_MODE);
+    const char *missing_mode="[firewall]\nmoode=no_internet\n";
+    assert(nf_policy_parse_split_recovery(missing_mode,strlen(missing_mode),NULL,0,&p)
+           ==NF_POLICY_FILE_BAD_MODE);
+    const char *duplicate="[firewall]\nmode=no_internet\nmode=observe\n";
+    assert(nf_policy_parse_split_recovery(duplicate,strlen(duplicate),NULL,0,&p)
+           ==NF_POLICY_FILE_DUPLICATE_KEY);
+    nf_firewall_policy_free(&p);
+}
 static void valid_split_encoding_and_comments(void) {
     const char *global="[firewall]\nmode=allow_internet_except\n";
     const char *list="[denylist]\ndomain=alpha.example.test\ncidr=192.0.2.0/24\n";
@@ -199,6 +244,7 @@ static void rejected_candidates_leave_previous_policy_unchanged(void) {
 }
 
 int main(int argc,char **argv) {
+    recovery_skips_isolated_rows_but_rejects_unsafe_controls();
     valid_split_encoding_and_comments();
     rejected_candidates_leave_previous_policy_unchanged();
     commented_cidrs_match_deleted_cidrs();

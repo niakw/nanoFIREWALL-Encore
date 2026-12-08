@@ -501,6 +501,13 @@ static nf_policy_file_result nf_firewall_policy_parse_internal(
     }
 
     free(buf);
+    /* Observe is a legal explicit mode, but silently defaulting to OBSERVE
+     * after a typo in mode= would falsely claim the firewall is protecting
+     * the console. Missing mode therefore uses startup SAFEGUARD. */
+    if (recover && !seen_mode) {
+        nf_firewall_policy_free(&p);
+        return NF_POLICY_FILE_BAD_MODE;
+    }
     if (!seen_fw) {
         nf_firewall_policy_free(&p);
         return NF_POLICY_FILE_SYNTAX;
