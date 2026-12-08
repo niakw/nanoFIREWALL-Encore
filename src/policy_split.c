@@ -8,7 +8,8 @@ const char *nf_policy_list_filename(nf_mode mode) {
     if (mode == NF_MODE_BLOCK_INTERNET_EXCEPT) return "allowlist.ini";
     return NULL;
 }
-static int list_shape(const char *data, size_t size, const char *section) {
+static int list_shape(const char *data, size_t size, const char *section,
+                      int recover) {
     if (!data || !section || !size || memchr(data, 0, size)) return 0;
     int seen = 0;
     size_t pos = 0;
@@ -40,22 +41,25 @@ static int list_shape(const char *data, size_t size, const char *section) {
             if (!seen) return 0;
             size_t eq=a;
             while (eq<b && data[eq]!='=') ++eq;
-            if (eq==b) return 0;
+            if (eq==b) {if(recover)continue;return 0;}
             size_t end=eq;
             while (end>a && isspace((unsigned char)data[end-1])) --end;
             int domain=end-a==6&&!memcmp(data+a,"domain",6);
             int cidr=end-a==4&&!memcmp(data+a,"cidr",4);
-            if(!domain&&!cidr)return 0;
+            if(!domain&&!cidr){if(recover)continue;return 0;}
         }
     }
     return seen;
 }
-nf_policy_file_result nf_policy_parse_split(const char *global, size_t global_size,
-    const char *list, size_t list_size, nf_firewall_policy *out) {
+static nf_policy_file_result nf_policy_parse_split_internal(
+    const char *global,size_t global_size,
+    const char *list,size_t list_size,nf_firewall_policy *out,int recover) {
     if (!out) return NF_POLICY_FILE_SYNTAX;
     nf_firewall_policy p;
     nf_firewall_policy_init(&p);
-    nf_policy_file_result r=nf_firewall_policy_parse(global,global_size,&p);
+    nf_policy_file_result r=recover ?
+        nf_firewall_policy_parse_recovery(global,global_size,&p) :
+        nf_firewall_policy_parse(global,global_size,&p);
     if (r!=NF_POLICY_FILE_OK) { nf_firewall_policy_free(&p); return r; }
     const char *filename=nf_policy_list_filename(p.runtime.mode);
     if (!filename) {
@@ -77,7 +81,7 @@ nf_policy_file_result nf_policy_parse_split(const char *global, size_t global_si
         list += 3u;
         list_size -= 3u;
     }
-    if (!list_shape(list,list_size,section)) return NF_POLICY_FILE_MODE_LIST_MISMATCH;
+    if (!list_shape(list,list_size,section,recover)) return NF_POLICY_FILE_MODE_LIST_MISMATCH;
     size_t total=global_size+1u+list_size;
     char *combined=malloc(total);
     if (!combined) return NF_POLICY_FILE_OOM;
@@ -85,11 +89,21 @@ nf_policy_file_result nf_policy_parse_split(const char *global, size_t global_si
     combined[global_size]='\n';
     memcpy(combined+global_size+1u,list,list_size);
     nf_firewall_policy_init(&p);
-    r=nf_firewall_policy_parse(combined,total,&p);
+    r=recover?nf_firewall_policy_parse_recovery(combined,total,&p):
+              nf_firewall_policy_parse(combined,total,&p);
     free(combined);
     if (r==NF_POLICY_FILE_OK && !p.allowlist_count && !p.denylist_count)
         r=NF_POLICY_FILE_MODE_LIST_MISMATCH;
     if (r!=NF_POLICY_FILE_OK) { nf_firewall_policy_free(&p); return r; }
     *out=p;
     return NF_POLICY_FILE_OK;
+}
+
+nf_policy_file_result nf_policy_parse_split(const char *global,size_t global_size,
+    const char *list,size_t list_size,nf_firewall_policy *out){
+    return nf_policy_parse_split_internal(global,global_size,list,list_size,out,0);
+}
+nf_policy_file_result nf_policy_parse_split_recovery(const char *global,size_t global_size,
+    const char *list,size_t list_size,nf_firewall_policy *out){
+    return nf_policy_parse_split_internal(global,global_size,list,list_size,out,1);
 }

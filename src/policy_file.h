@@ -30,6 +30,8 @@ typedef struct {
     unsigned qualification_observe:1;
     /* Set only by successful local domain database loading, not by INI. */
     unsigned domain_database_loaded:1;
+    size_t skipped_lines; /* Non-fatal malformed individual INI lines. */
+    size_t skipped_sensitive_lines; /* A missed deny/rule could open traffic. */
 } nf_firewall_policy;
 
 typedef enum {
@@ -66,6 +68,11 @@ void nf_firewall_policy_free(nf_firewall_policy *policy);
 nf_policy_file_result nf_firewall_policy_parse(const char *text,
                                                size_t length,
                                                nf_firewall_policy *policy);
+/* Recovery-only parser for startup: skip independent malformed entries while
+ * retaining structural/mode validation and allocation-error rejection. */
+nf_policy_file_result nf_firewall_policy_parse_recovery(const char *text,
+                                                        size_t length,
+                                                        nf_firewall_policy *policy);
 const char *nf_policy_file_result_name(nf_policy_file_result result);
 
 #endif

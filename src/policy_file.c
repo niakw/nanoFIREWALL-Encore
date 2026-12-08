@@ -234,9 +234,8 @@ void nf_firewall_policy_free(nf_firewall_policy *p) {
     memset(p, 0, sizeof(*p));
 }
 
-nf_policy_file_result nf_firewall_policy_parse(const char *text,
-                                               size_t length,
-                                               nf_firewall_policy *out) {
+static nf_policy_file_result nf_firewall_policy_parse_internal(
+    const char *text,size_t length,nf_firewall_policy *out,int recover) {
     if (!text || !out)
         return NF_POLICY_FILE_SYNTAX;
     if (length > NF_CONFIG_MAX_BYTES)
@@ -277,6 +276,12 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
         char *cr = strchr(line, '\r');
         if (cr) {
             if (cr[1] != '\0') {
+                if(recover){
+                    ++p.skipped_lines;
+                    if(section==SECTION_DENYLIST||section==SECTION_ALLOWLIST||
+                       section==SECTION_RULES)++p.skipped_sensitive_lines;
+                    continue;
+                }
                 nf_firewall_policy_free(&p);
                 free(buf);
                 return NF_POLICY_FILE_SYNTAX;
@@ -344,6 +349,8 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
         }
 
         if (section == SECTION_NONE) {
+            /* No valid section/mode to attach a rule to: cannot safely guess
+             * a policy. Main startup will select its verified safeguard. */
             nf_firewall_policy_free(&p);
             free(buf);
             return NF_POLICY_FILE_SYNTAX;
@@ -351,6 +358,12 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
 
         char *eq = strchr(line, '=');
         if (!eq) {
+            if(recover){
+                ++p.skipped_lines;
+                if(section==SECTION_DENYLIST||section==SECTION_ALLOWLIST||
+                   section==SECTION_RULES)++p.skipped_sensitive_lines;
+                continue;
+            }
             nf_firewall_policy_free(&p);
             free(buf);
             return NF_POLICY_FILE_SYNTAX;
@@ -468,6 +481,19 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
         }
 
         if (result != NF_POLICY_FILE_OK) {
+            /* Never silently invent a mode or a default firewall action:
+             * malformed/duplicate control-flow fields require safeguard.
+             * Invalid isolated list/rule entries are skipped; a sensitive
+             * skip is recorded and will not admit a default-ALLOW policy. */
+            int critical_control=(section==SECTION_FIREWALL &&
+                (!strcmp(key,"mode") || !strcmp(key,"default_in") ||
+                 !strcmp(key,"default_out")));
+            if(recover && !critical_control && result!=NF_POLICY_FILE_OOM){
+                ++p.skipped_lines;
+                if(section==SECTION_DENYLIST||section==SECTION_ALLOWLIST||
+                   section==SECTION_RULES)++p.skipped_sensitive_lines;
+                continue;
+            }
             nf_firewall_policy_free(&p);
             free(buf);
             return result;
@@ -530,6 +556,15 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
 
     *out = p;
     return NF_POLICY_FILE_OK;
+}
+
+nf_policy_file_result nf_firewall_policy_parse(
+    const char *text,size_t length,nf_firewall_policy *out){
+    return nf_firewall_policy_parse_internal(text,length,out,0);
+}
+nf_policy_file_result nf_firewall_policy_parse_recovery(
+    const char *text,size_t length,nf_firewall_policy *out){
+    return nf_firewall_policy_parse_internal(text,length,out,1);
 }
 
 const char *nf_policy_file_result_name(nf_policy_file_result r) {

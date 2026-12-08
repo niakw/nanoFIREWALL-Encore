@@ -387,7 +387,7 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
     nf_log_printf("[nanofirewall] INFO stage=config file=%s bytes=%zu\n",path,global_size);
     nf_firewall_policy initial;
     nf_firewall_policy_init(&initial);
-    nf_policy_file_result result=nf_firewall_policy_parse(global,global_size,&initial);
+    nf_policy_file_result result=nf_firewall_policy_parse_recovery(global,global_size,&initial);
     if (result!=NF_POLICY_FILE_OK) {
         nf_log_printf("[nanofirewall] ERROR stage=config file=%s parser=%s; no rules applied\n",
                       path,nf_policy_file_result_name(result));
@@ -413,11 +413,26 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
             free(global); return -1;
         }
     }
-    result=nf_policy_parse_split(global,global_size,list,list_size,policy);
+    result=nf_policy_parse_split_recovery(global,global_size,list,list_size,policy);
     free(global);
     nf_log_printf("[nanofirewall] selected-list=%s parse=%s\n",
         filename?filename:"none",nf_policy_file_result_name(result));
     if (result!=NF_POLICY_FILE_OK) {free(list);return -1;}
+    if(policy->skipped_lines){
+        nf_log_printf("[nanofirewall] WARNING stage=config-recovery ignored-invalid-lines=%zu sensitive=%zu; partial rules retained\n",
+                      policy->skipped_lines,policy->skipped_sensitive_lines);
+    }
+    /* The default-ALLOW firewall cannot ignore an intended denial without
+     * risking traffic escape. Keep valid entries in the parsed candidate,
+     * but request the last-mode verified SAFEGUARD instead of admitting an
+     * incomplete selective default-ALLOW policy. */
+    if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT &&
+       policy->skipped_sensitive_lines){
+        nf_log_puts("[nanofirewall] WARNING selective-deny=INCOMPLETE; switching to verified safeguard instead of silently opening traffic");
+        nf_firewall_policy_free(policy);
+        free(list);
+        return -1;
+    }
     if (filename) {
         int deny=policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
         const char *db=deny?NF_PS5_RUNTIME_DIR "/deny-ip.db":NF_PS5_RUNTIME_DIR "/allow-ip.db";
