@@ -131,7 +131,7 @@ class ShutdownContract(unittest.TestCase):
 class EmbeddedSafeguardWiring(unittest.TestCase):
     def test_safeguard_stays_in_startup_and_avoids_optional_network(self):
         src=(ROOT/"src/runtime_main.c").read_text()
-        self.assertIn("nf_standalone_load_safeguard(&policy)",src)
+        self.assertIn("nf_standalone_load_safeguard_latest(",src)
         self.assertIn("CONFIGURATION_REJECTED_AND_SAFEGUARD_INVALID",src)
         self.assertIn("!safeguard_mode&&g_running&&result==NF_PACKET_RUNTIME_OK",src)
         self.assertIn("!safeguard_mode&&custom_saved&&nf_ps5_load_or_prepare_active_table",src)

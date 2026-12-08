@@ -26,7 +26,7 @@ class InstallResourcesTests(unittest.TestCase):
         self.assertIn("nf_ps5_lock_release(&lock_fd);",bootstrap)
         self.assertIn("return 2;",bootstrap)
         self.assertNotIn("nf_ps5_load_policy",bootstrap)
-        self.assertIn("nf_standalone_load_safeguard(&policy)",runtime)
+        self.assertIn("nf_standalone_load_safeguard_latest(",runtime)
         self.assertNotIn("return 0;",bootstrap)
         self.assertNotIn("install_result != 0",bootstrap)
         self.assertIn("bootstrap=installed; continuing normal startup",runtime)
