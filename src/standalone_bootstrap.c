@@ -42,6 +42,11 @@ static const nf_bootstrap_asset *asset_named(const char *name) {
         if (!strcmp(nf_embedded_assets[i].name, name)) return &nf_embedded_assets[i];
     return NULL;
 }
+int nf_standalone_embedded_deny_base(const unsigned char **bytes,size_t *size){
+    const nf_bootstrap_asset *asset=asset_named("deny-ip.db");
+    if(!bytes||!size||!asset||!asset->data||!asset->size)return -1;
+    *bytes=asset->data;*size=asset->size;return 0;
+}
 int nf_standalone_load_safeguard(nf_firewall_policy *out) {
     static const char defaults[] =
         "[firewall]\nmode=allow_internet_except\nblock_wan=true\nreconcile_ms=250\n";
