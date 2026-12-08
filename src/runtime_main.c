@@ -53,6 +53,12 @@
 
 #define printf nf_log_printf
 #define puts nf_log_puts
+/* Same native notification ABI and request layout as nanoDNS-Encore. */
+int sceKernelSendNotificationRequest(int, void *, size_t, int);
+typedef struct {
+    char unused[45];
+    char message[3075];
+} nf_notification_request;
 void nf_ipfw_probe_readonly(void);
 
 typedef struct {
@@ -74,6 +80,26 @@ static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
 static int network_worker_stopping(void *ctx) {
     (void)ctx;
     return !g_running||atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
+}
+
+/* UI feedback is optional. Never use it to qualify enforcement or block launch. */
+static void nf_notify_launch(const char *mode, const char *status) {
+    nf_notification_request request = {0};
+    const char *safe_mode = mode ? mode : "unknown";
+    const char *safe_status = status ? status : "UNKNOWN";
+    int n = snprintf(request.message, sizeof(request.message),
+                     "nanoFirewall-Encore v%s By niakw\nMode: %s | Status: %s",
+                     NF_APP_VERSION, safe_mode, safe_status);
+    if (n < 0 || (size_t)n >= sizeof(request.message)) {
+        nf_log_puts("[nanofirewall] startup-notification=FORMAT_FAILED");
+        return;
+    }
+    int rc = sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
+    if (rc != 0)
+        nf_log_printf("[nanofirewall] startup-notification=SEND_FAILED rc=%d\n", rc);
+    else
+        nf_log_printf("[nanofirewall] startup-notification=SENT mode=%s status=%s\n",
+                      safe_mode, safe_status);
 }
 
 static void on_signal(int signal_number) {
@@ -1249,6 +1275,20 @@ static int run_packet_runtime(
 
     (void)publish_packet_status(app, result, &runtime, sequence++,status_assurance);
     next_status=monotonic_ms()+app->status.heartbeat_ms;
+    /* Only show a post-admission status after the packet runtime and all
+     * required route/packet-effect checks. NEVER equate process start
+     * or an IPFW readback with verified global packet interception. */
+    if (g_running && result == NF_PACKET_RUNTIME_OK) {
+        const char *state =
+            status_assurance == NF_STATUS_POLICY_ROUTE_ISOLATION_V1 ?
+                "ROUTE ISOLATION VERIFIED" :
+            status_assurance == NF_STATUS_POLICY_NATIVE_SELECTIVE_V1 ?
+                "SELECTIVE ROUTES VERIFIED" :
+            status_assurance == NF_STATUS_POLICY_PACKET_FILTER_V1 ?
+                "IPFW ACTIVE - qualified profile" :
+                "RUNNING - filtering unverified";
+        nf_notify_launch(runtime_mode_name(policy->runtime.mode), state);
+    }
 
     if (result != NF_PACKET_RUNTIME_OK) {
         printf("[nanofirewall] packet-runtime-start=%s\n",
@@ -1597,6 +1637,8 @@ static int run_packet_runtime(
 
 static int run_observe_runtime(app_context *app,const nf_firewall_policy *policy) {
     uint64_t sequence=0;int last=-2;
+    if (g_running)
+        nf_notify_launch("observe", "OBSERVE ONLY - no filtering");
     while(g_running) {
         nf_runtime_snapshot snapshot;
         int rc=nf_ps5_collect_packet_scope(&app->snapshot,&snapshot);
@@ -1683,6 +1725,13 @@ static int run_route_runtime(
             (void)nf_sony_adapter_close(&sony);
         return 8;
     }
+    if (g_running && result == NF_RUNTIME_OK &&
+        runtime.session.state == NF_STATE_VERIFIED)
+        nf_notify_launch(runtime_mode_name(policy->runtime.mode),
+                         "ROUTE ISOLATION VERIFIED");
+    else if (g_running)
+        nf_notify_launch(runtime_mode_name(policy->runtime.mode),
+                         "NOT VERIFIED - see logs");
 
     while (g_running) {
         sleep_ms(policy->runtime.reconcile_ms);
@@ -1780,6 +1829,8 @@ int main(void) {
     puts("nanoFirewall-Encore resident");
     printf("[nanofirewall] version=%s build-commit=%s custom-policy=official-mask-and-negative-cache-v3\n",NF_APP_VERSION,NF_BUILD_SHA);
     puts("Resident runtime; active mode publishes its explicit assurance kind; package does not modify autoload.");
+    if (g_running)
+        nf_notify_launch("startup", "LOADING - policy not yet active");
 
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
@@ -1965,6 +2016,9 @@ int main(void) {
 
     nf_ps5_status_remove(&app.status);
     nf_reject_log_close();
+    if (exit_code != 0 && g_stop_signal == 0)
+        nf_notify_launch(runtime_mode_name(policy.runtime.mode),
+                         "STOPPED / ERROR - see log");
     printf("[nanofirewall] INFO stage=exit mode=%s exit=%d; resident stopped; inspect cleanup result above\n",
            runtime_mode_name(policy.runtime.mode),exit_code);
     nf_log_printf("[nanofirewall] lifecycle phase=STOP_RETURN signal=%d exit=%d; power-transition=UNVERIFIED\n",

@@ -1,6 +1,6 @@
 {
   "name": "nanoSUITE Encore — DNS + Firewall",
-  "icons_url": "icons.json",
+  "icons_url": "icons.json?rev=20261208-1",
   "payloads": [
     {
       "id": "nanodns-encore",
