@@ -8,6 +8,7 @@
 #include "policy_materialize.h"
 #include "custom_ip_cache.h"
 #include "runtime_log.h"
+#include "safeguard_state.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -153,6 +154,66 @@ static int existing_regular_file_status(const char *path) {
     return ok?1:-1;
 }
 
+/* Checked mode receipt preserves no_internet when the selected INI later
+ * becomes unreadable; corrupted receipt never authorizes a permissive mode. */
+#define NF_MODE_RECEIPT_PATH NF_PS5_RUNTIME_DIR "/safeguard-mode.bin"
+static const char *base_receipt_path(nf_mode mode) {
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?
+           NF_PS5_RUNTIME_DIR "/deny-ip-verified.bin":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?
+           NF_PS5_RUNTIME_DIR "/allow-ip-verified.bin":NULL;
+}
+static int save_receipt(const char *path,const unsigned char *data,size_t size) {
+    if(!path||!data||!size||size>NF_SAFEGUARD_BASE_RECORD_SIZE||
+       runtime_dir_is_safe()!=0||existing_regular_file_status(path)<0)return -1;
+    char *prior=NULL;size_t prior_size=0;
+    int status=read_bytes_status_limit(path,&prior,&prior_size,size);
+    if(status==NF_READ_BYTES_OK&&prior_size==size&&!memcmp(prior,data,size)){
+        free(prior);return 0;
+    }
+    free(prior);
+    char tmp[256];
+    int n=snprintf(tmp,sizeof(tmp),"%s.prepare.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp))return -1;
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    int rc=write_all(fd,data,size);
+    if(!rc)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(!rc)rc=rename(tmp,path);
+    if(rc)unlink(tmp);
+    return rc;
+}
+int nf_ps5_safeguard_load_last_mode(nf_mode *out) {
+    if(!out||runtime_dir_is_safe()!=0)return -1;
+    char *bytes=NULL;size_t count=0;
+    int status=read_bytes_status_limit(NF_MODE_RECEIPT_PATH,&bytes,
+                                       &count,NF_SAFEGUARD_MODE_RECORD_SIZE);
+    int rc=status==NF_READ_BYTES_OK?
+           nf_safeguard_mode_decode(bytes,count,out):-1;
+    free(bytes);return rc;
+}
+int nf_ps5_safeguard_save_last_mode(nf_mode mode) {
+    unsigned char record[NF_SAFEGUARD_MODE_RECORD_SIZE];
+    if(nf_safeguard_mode_encode(mode,record)!=0)return -1;
+    return save_receipt(NF_MODE_RECEIPT_PATH,record,sizeof(record));
+}
+int nf_ps5_safeguard_is_base_verified(nf_mode mode,const char *base,size_t size){
+    const char *path=base_receipt_path(mode);
+    if(!path||!base||!size||runtime_dir_is_safe()!=0)return 0;
+    char *record=NULL;size_t n=0;
+    int status=read_bytes_status_limit(path,&record,&n,NF_SAFEGUARD_BASE_RECORD_SIZE);
+    int ok=status==NF_READ_BYTES_OK&&
+           nf_safeguard_base_matches(mode,base,size,record,n);
+    free(record);return ok;
+}
+int nf_ps5_safeguard_mark_base_verified(nf_mode mode,const char *base,size_t size){
+    const char *path=base_receipt_path(mode);
+    unsigned char record[NF_SAFEGUARD_BASE_RECORD_SIZE];
+    if(!path||nf_safeguard_base_encode(mode,base,size,record)!=0)return -1;
+    return save_receipt(path,record,sizeof(record));
+}
+
 static const char *official_active_path(nf_mode mode) {
     return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/deny-official-active.db":
            mode==NF_MODE_BLOCK_INTERNET_EXCEPT?NF_PS5_RUNTIME_DIR "/allow-official-active.db":NULL;
@@ -257,12 +318,15 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
             nf_firewall_policy_free(policy);free(list);return -1;
         }
         int applied=load_or_prepare_official(policy,list,list_size,bytes,size);
-        free(bytes);
         if (applied!=0) {
+            free(bytes);
             nf_log_printf("[nanofirewall] invalid base database: %s\n",db);
             nf_firewall_policy_free(policy);free(list);return -1;
         }
         policy->domain_database_loaded=1;
+        if(nf_ps5_safeguard_mark_base_verified(policy->runtime.mode,bytes,size)!=0)
+            nf_log_puts("[nanofirewall] WARNING safeguard-base-receipt=UNAVAILABLE; a later fallback may require no_internet");
+        free(bytes);
         nf_log_printf("[nanofirewall] local official snapshot entries=%zu static-rules=%zu; no network lookup performed\n",policy->base_cidr_count,policy->filters.rule_count);
     }
     free(list);return 0;
@@ -425,6 +489,8 @@ int nf_ps5_save_base(void *opaque,const char *data,size_t size) {
     if(close(fd)!=0)rc=-1;
     if(rc==0)rc=rename(tmp,path);
     if(rc!=0)unlink(tmp);
+    if(rc==0&&nf_ps5_safeguard_mark_base_verified(*(const nf_mode *)opaque,data,size)!=0)
+        nf_log_puts("[nanofirewall] WARNING github-base-saved-but-safeguard-receipt-failed; fail-closed fallback next start");
     return rc;
 }
 int nf_ps5_load_custom(const nf_firewall_policy *p,uint64_t wall,uint64_t mono,nf_dynamic_ipset *set) {

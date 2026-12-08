@@ -22,6 +22,11 @@ typedef struct {
 
 int nf_ps5_load_config(const char *path, nf_config *config);
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy);
+/* Durable admission receipts: source integrity, not a cryptographic signature. */
+int nf_ps5_safeguard_load_last_mode(nf_mode *out);
+int nf_ps5_safeguard_save_last_mode(nf_mode mode);
+int nf_ps5_safeguard_is_base_verified(nf_mode mode,const char *base,size_t size);
+int nf_ps5_safeguard_mark_base_verified(nf_mode mode,const char *base,size_t size);
 int nf_ps5_read_base(nf_mode,char **,size_t *);
 /* 0 unchanged, 1 prepared, -1 failed; no native mutation. */
 int nf_ps5_prepare_official_if_changed(nf_mode);
