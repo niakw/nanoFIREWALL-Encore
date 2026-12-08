@@ -15,7 +15,7 @@
       "icon_key": "nanodns-encore",
       "details_url": "https://github.com/niakw/nanoDNS-Encore#readme",
       "source": "https://github.com/niakw/nanoDNS-Encore",
-      "checksum": "2b9a83e365d693627523125467b8078c164419a315f753c03384c752837dc676",
+      "checksum": "97da04ff0389b16f3cc898700e479b62fb140ff9be3b1eab0f9fe353ae362374",
       "release_version": "v0.4-13.60.4",
       "release_url": "https://github.com/niakw/nanoDNS-Encore/releases/tag/v0.4-13.60.4",
       "release_elf_url": "https://github.com/niakw/nanoDNS-Encore/releases/download/v0.4-13.60.4/nanodns.elf"
