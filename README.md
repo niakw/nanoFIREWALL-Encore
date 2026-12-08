@@ -9,7 +9,7 @@
 [![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
 [![Release status](https://img.shields.io/badge/Stable-v0.1.3-blue)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.3)
 
-**Get started:** [**Download nanoFirewall**](https://github.com/niakw/nanoFIREWALL-Encore/releases/latest) · [**Install on PS5**](docs/INSTALL.md) · [**Choose a firewall mode**](#choose-a-mode)
+**Get started:** [**Install with Payload Manager**](docs/INSTALL.md) · [Manual ZIP/ELF download](https://github.com/niakw/nanoFIREWALL-Encore/releases/latest) · [**Choose a firewall mode**](#choose-a-mode)
 
 **Manage & customize:** [Firewall rules](docs/POLICY_MODES.md) · [Payload Manager updates](docs/PAYLOAD_MANAGER_MIGRATION.md) · [Add nanoDNS protection](#add-a-second-layer-with-nanodns-encore)
 
@@ -166,7 +166,7 @@ If any native mutation or restoration becomes ambiguous, nanoFirewall **does not
 
 For user-managed automatic startup, use **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)** together with **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)**. This boot-time lifecycle is a deployment option, not part of the current console qualification.
 
-WebKit Autoloader supports firmware 3.00–13.60 and can launch Payload Manager automatically. nanoFirewall is packaged directly in Payload Manager's local library at:
+WebKit Autoloader supports firmware 3.00–13.60 and can launch Payload Manager automatically. **Source-managed first installation uses the `repo/nanofirewall-encore@…` library slot and does not require the following manual path.** For optional ZIP/FTP installations only, the local ELF is placed at:
 
 ```text
 /data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
