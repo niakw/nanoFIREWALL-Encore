@@ -9,6 +9,9 @@
 #include "custom_ip_cache.h"
 #include "runtime_log.h"
 #include "safeguard_state.h"
+#ifdef NF_STANDALONE_BOOTSTRAP
+#include "install_resources.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -262,7 +265,12 @@ int nf_ps5_safeguard_embedded_baseline_allowed(nf_mode mode,
     char *receipt=NULL;size_t length=0;
     int status=read_bytes_status_limit(path,&receipt,&length,
                                        NF_SAFEGUARD_BASE_RECORD_SIZE);
-    if(status==NF_READ_BYTES_MISSING)return 1;
+    if(status==NF_READ_BYTES_MISSING){
+        /* An existing recovery copy without its receipt may be newer than
+         * the packaged baseline: refuse an unproven downgrade. */
+        const char *backup=base_backup_path(mode);
+        return backup&&existing_regular_file_status(backup)==0;
+    }
     int allowed=status==NF_READ_BYTES_OK&&
                 nf_safeguard_base_matches(mode,base,size,receipt,length);
     free(receipt);
@@ -315,6 +323,54 @@ static int load_or_prepare_official(nf_firewall_policy *p,const char *list,size_
     nf_log_printf("[nanofirewall] official-active=PREPARED entries=%zu\n",p->base_cidr_count);
     return 0;
 }
+#ifdef NF_STANDALONE_BOOTSTRAP
+/* No network requests; only a genuinely missing selected DB is restorable.
+ * A verified local mirror wins. The bundled snapshot is a last known
+ * baseline, never a license to discard a recorded newer update. */
+static int restore_missing_deny_database(void){
+    const unsigned char *baseline=NULL;
+    size_t baseline_size=0;
+    if(nf_standalone_embedded_deny_base(&baseline,&baseline_size)!=0)return -1;
+    char *recent=NULL;size_t recent_size=0;
+    const unsigned char *candidate=NULL;size_t candidate_size=0;
+    const char *origin=NULL;
+    nf_firewall_policy check;
+    nf_firewall_policy_init(&check);
+    if(nf_ps5_safeguard_read_verified_backup(NF_MODE_ALLOW_INTERNET_EXCEPT,
+                                              &recent,&recent_size)==0 &&
+       nf_standalone_load_safeguard_latest(&check,recent,recent_size,1)==0){
+        candidate=(const unsigned char *)recent;
+        candidate_size=recent_size;origin="latest-validated-copy";
+    }else{
+        nf_firewall_policy_free(&check);
+        nf_firewall_policy_init(&check);
+        if(nf_ps5_safeguard_embedded_baseline_allowed(
+              NF_MODE_ALLOW_INTERNET_EXCEPT,(const char *)baseline,baseline_size) &&
+           nf_standalone_load_safeguard_latest(&check,
+              (const char *)baseline,baseline_size,0)==0){
+            candidate=baseline;
+            candidate_size=baseline_size;origin="packaged-verified-baseline";
+        }
+    }
+    nf_firewall_policy_free(&check);
+    int rc=-1;
+    if(candidate){
+        int fd=open(NF_PS5_RUNTIME_DIR,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        if(fd>=0){
+            rc=nf_bootstrap_publish_missing_at(fd,"deny-ip.db",
+                                               candidate,candidate_size);
+            close(fd);
+        }
+    }
+    if(rc==0)
+        nf_log_printf("[nanofirewall] database-auto-repair=RESTORED source=%s mode=allow_internet_except; subsequent policy load required\\n",origin);
+    else
+        nf_log_puts("[nanofirewall] database-auto-repair=REFUSED_OR_FAILED; continuing to safeguard");
+    free(recent);
+    return rc;
+}
+#endif
+
 int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
     if (!path || !policy || runtime_dir_is_safe()!=0) {
         nf_log_puts("[nanofirewall] ERROR stage=config reason=invalid-runtime-directory-or-arguments; no policy loaded");
@@ -366,13 +422,27 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
         int deny=policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT;
         const char *db=deny?NF_PS5_RUNTIME_DIR "/deny-ip.db":NF_PS5_RUNTIME_DIR "/allow-ip.db";
         char *bytes=NULL;size_t size=0;
-        if (read_database_bytes(db,&bytes,&size)!=0) {
+        int database_state=read_database_bytes_status(db,&bytes,&size);
+        int auto_repaired=0;
+#ifdef NF_STANDALONE_BOOTSTRAP
+        if(deny && database_state==NF_READ_BYTES_MISSING){
+            nf_log_puts("[nanofirewall] database=ABSENT; attempting missing-only automatic local reinstallation");
+            if(restore_missing_deny_database()==0){
+                auto_repaired=1;
+                database_state=read_database_bytes_status(db,&bytes,&size);
+            }
+        }
+#endif
+        if(database_state!=NF_READ_BYTES_OK){
             int saved=errno;
-            nf_log_printf("[nanofirewall] ERROR stage=database file=%s reason=read-failed errno=%d (%s); no rules applied\n",
-                          db,saved,strerror(saved));
+            nf_log_printf("[nanofirewall] ERROR stage=database file=%s reason=%s errno=%d (%s); no rules applied\n",
+                          db,database_state==NF_READ_BYTES_MISSING?"missing":"unavailable",
+                          saved,strerror(saved));
             nf_firewall_policy_free(policy);free(list);return -1;
         }
         int applied=load_or_prepare_official(policy,list,list_size,bytes,size);
+        if(auto_repaired && applied==0 && !policy->base_cidr_count)
+            applied=-1; /* A repaired default-ALLOW must retain actual denies. */
         if (applied!=0) {
             free(bytes);
             nf_log_printf("[nanofirewall] invalid base database: %s\n",db);
