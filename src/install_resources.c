@@ -123,3 +123,21 @@ int nf_bootstrap_install_at(int dirfd, const nf_bootstrap_asset *assets, size_t 
     }
     return changed;
 }
+
+/* Missing-only recovery, using the existing durable, no-replace installer.
+ * Never reinterpret an existing regular/corrupted/symlinked target as
+ * successful auto-repair. */
+int nf_bootstrap_publish_missing_at(int dirfd,const char *name,
+                                   const unsigned char *data,size_t size){
+    struct stat st;
+    if(!directory_fd(dirfd)||!simple_name(name)||!data||!size){
+        errno=EINVAL;return -1;
+    }
+    int present=stat_entry(dirfd,name,&st);
+    if(present!=0){if(present>0)errno=EEXIST;return -1;}
+    nf_bootstrap_asset asset={name,data,size};
+    int rc=install_one(dirfd,&asset);
+    if(rc==1)return 0;
+    if(rc==0)errno=EEXIST;
+    return -1;
+}

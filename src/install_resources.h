@@ -13,6 +13,9 @@ int nf_bootstrap_open_dir(const char *parent, const char *name);
 /* Caller owns the resident lock. 0 unchanged, 1 installed, -1 refused.
  * Only missing files are published. Existing files are never replaced. */
 int nf_bootstrap_install_at(int dirfd, const nf_bootstrap_asset *assets, size_t count);
+/* Publish one previously validated missing file without replacing anything. */
+int nf_bootstrap_publish_missing_at(int dirfd,const char *name,
+                                   const unsigned char *data,size_t size);
 int nf_standalone_install_resources(int dirfd);
 
 /* Self-contained fallback using the already-packaged default deny snapshot.

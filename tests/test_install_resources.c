@@ -48,8 +48,18 @@ int main(int argc,char **argv) {
     assert(fd>=0 && write(fd,"partial",7)==7 && close(fd)==0);
     assert(nf_bootstrap_install_at(dir,assets,2)==1);
     check(dir,"data.db","second");
-    assert(unlinkat(dir,"config.ini",0)==0);
     assert(unlinkat(dir,"data.db",0)==0);
+    assert(nf_bootstrap_publish_missing_at(dir,"data.db",second,sizeof(second)-1)==0);
+    check(dir,"data.db","second");
+    assert(nf_bootstrap_publish_missing_at(dir,"data.db",first,sizeof(first)-1)==-1);
+    check(dir,"data.db","second");
+    assert(unlinkat(dir,"data.db",0)==0);
+    assert(symlinkat("config.ini",dir,"data.db")==0);
+    assert(nf_bootstrap_publish_missing_at(dir,"data.db",first,sizeof(first)-1)==-1);
+    assert(unlinkat(dir,"data.db",0)==0);
+    assert(nf_bootstrap_publish_missing_at(dir,"data.db",NULL,0)==-1);
+    assert(unlinkat(dir,"config.ini",0)==0);
+    assert(unlinkat(dir,"data.db",0)!=0);
     assert(close(dir)==0);
     return 0;
 }
