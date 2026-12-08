@@ -182,7 +182,25 @@ static void test_block_wan(void) {
     nf_firewall_policy_free(&p);
 }
 
+static void malformed_advanced_rule_recovery_keeps_valid_rows(void) {
+    const char *content="[firewall]\nmode=rules\ndefault_in=deny\n"
+                        "default_out=allow\n[rules]\n"
+                        "rule=not-a-rule\n"
+                        "rule=deny,out,ipv4,tcp,*,*,203.0.113.0/24,443,*\n";
+    nf_firewall_policy p;
+    nf_firewall_policy_init(&p);
+    assert(nf_firewall_policy_parse(content,strlen(content),&p)==NF_POLICY_FILE_BAD_RULE);
+    assert(nf_firewall_policy_parse_recovery(content,strlen(content),&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.mode==NF_MODE_RULES);
+    assert(p.filters.default_out==NF_ACTION_ALLOW);
+    assert(p.filters.rule_count==1);
+    assert(p.filters.rules[0].action==NF_ACTION_DENY);
+    assert(p.skipped_sensitive_lines==1);
+    nf_firewall_policy_free(&p);
+}
+
 int main(void) {
+    malformed_advanced_rule_recovery_keeps_valid_rows();
     test_block_wan();
     nf_firewall_policy debug_p;nf_firewall_policy_init(&debug_p);
     const char *debug_on="[firewall]\nmode=no_internet\ndebug=1\n";

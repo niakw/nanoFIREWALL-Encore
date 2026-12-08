@@ -24,5 +24,7 @@ class StartupRecoveryContract(unittest.TestCase):
         self.assertIn("nf_standalone_load_safeguard_latest(",main)
         self.assertIn("nf_ps5_read_base(NF_MODE_ALLOW_INTERNET_EXCEPT",main)
         self.assertIn("nf_ps5_safeguard_mark_base_verified(",io)
+        self.assertIn("policy->runtime.mode==NF_MODE_RULES",main)
+        self.assertIn("policy->skipped_sensitive_lines",main)
         self.assertIn("if(!safeguard_mode&&g_running",main)
         self.assertIn("if(!safeguard_mode&&custom_saved",main)
