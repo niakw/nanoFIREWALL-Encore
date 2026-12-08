@@ -17,8 +17,23 @@ HARNESS=r"""
 #include "install_resources.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
 int main(int argc,char **argv){
-    (void)argv;
+    if(argc==3 && !strcmp(argv[1],"bootstrap")){
+        assert(mkdir(argv[2],0700)==0);
+        int fd=open(argv[2],O_RDONLY);
+        assert(fd>=0);
+        assert(nf_standalone_install_resources(fd)==1);
+        assert(unlinkat(fd,"deny-ip.db",0)==0);
+        assert(nf_standalone_install_resources(fd)==0);
+        assert(faccessat(fd,"deny-ip.db",F_OK,0)!=0);
+        close(fd);
+        puts("missing source=NOT_RESTORED");
+        return 0;
+    }
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
     int rc=nf_standalone_load_safeguard(&policy);
@@ -78,6 +93,7 @@ class EmbeddedSafeguardTests(unittest.TestCase):
                      *[str(ROOT/p) for p in SOURCES],str(native),"-o",str(exe)]
             subprocess.run(command,check=True)
             subprocess.run([str(exe)],check=True)
+            subprocess.run([str(exe),"bootstrap",str(out/"first-run")],check=True)
             # Corrupt exactly the first byte of the prepared deny snapshot.
             match=re.search(r"(static const unsigned char nf_asset_5\[\] = \{\s*)(\d+)",generated)
             self.assertIsNotNone(match)
