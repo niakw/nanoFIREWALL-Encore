@@ -955,18 +955,21 @@ int nf_native_selective_route_ps5_sync_split_transport(
     int effective4=use4&&s->qualified4;
     int effective6=use6&&s->qualified6;
     if(!effective4&&!effective6)return -1;
-    if(use4&&!effective4)
-        nf_log_puts("[nanofirewall] split-transport family=IPv4 carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1");
-    if(use6&&!effective6)
-        nf_log_puts("[nanofirewall] split-transport family=IPv6 carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1");
-    if(!ctx->transport_active)
-        return install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,effective4,effective6);
+    /* This also runs on every steady-state reconciliation tick. Only log
+     * the unqualified-family policy when carriers are installed/rebuilt. */
+    int initial=!ctx->transport_active;
     int changed=s->carrier_use4!=(uint8_t)!!effective4||
                 s->carrier_use6!=(uint8_t)!!effective6||
                 (effective4&&(s->carrier_gateway4!=gateway4||s->carrier_ifindex4!=ifindex4))||
                 (effective6&&(s->carrier_ifindex6!=ifindex6||
                         memcmp(s->carrier_gateway6,gateway6,16)!=0));
-    if(!changed)return 0;
+    if(!initial&&!changed)return 0;
+    if(use4&&!effective4)
+        nf_log_puts("[nanofirewall] split-transport family=IPv4 carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1");
+    if(use6&&!effective6)
+        nf_log_puts("[nanofirewall] split-transport family=IPv6 carriers=DISABLED reason=DENY_UNQUALIFIED fail-closed=1");
+    if(initial)
+        return install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,effective4,effective6);
     nf_log_puts("[nanofirewall] split-transport topology=CHANGED action=REBUILD_DEFAULTLESS_CARRIERS");
     if(remove_carriers(ctx)!=0)return -1;
     if(install_carriers(ctx,gateway4,ifindex4,gateway6,ifindex6,effective4,effective6)!=0){

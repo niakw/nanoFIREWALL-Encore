@@ -79,6 +79,11 @@ class DualContainmentContractTests(unittest.TestCase):
         runtime=(ROOT/"src"/"runtime_main.c").read_text()
         self.assertIn("effective6=use6&&s->qualified6",native)
         self.assertIn("family=IPv6 carriers=DISABLED",native)
+        sync=native.split("int nf_native_selective_route_ps5_sync_split_transport(",1)[1].split("int nf_native_selective_route_ps5_enforce(",1)[0]
+        self.assertLess(sync.index("if(!initial&&!changed)return 0;"),
+                        sync.index("split-transport family=IPv6 carriers=DISABLED"))
+        self.assertLess(sync.index("if(!initial&&!changed)return 0;"),
+                        sync.index("split-transport family=IPv4 carriers=DISABLED"))
         self.assertIn("skipped-ipv6=%zu",native)
         self.assertIn("DEFAULTLESS",runtime)
         self.assertIn("nf_route_containment_ps5_reconcile_defaults_only",runtime)

@@ -1,7 +1,7 @@
 # Installation — nanoFirewall-Encore (PS5 13.60)
 
 ## Status and prerequisites
-The current package is the **firmware 13.60 v0.1.1 scoped release**. Manual console runs validate `no_internet` and the current native-selective `allow_internet_except` path. `block_internet_except`, all-IPFW interception, boot-time autoload lifecycle, physical interface switchover and other firmware versions are not qualified by those runs. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
+The current package is **v0.1.3 for firmware 13.60**, with new hardware startup/route evidence. Historical v0.1.1 tests remain scoped to that build. Manual console runs validate `no_internet` and the current native-selective `allow_internet_except` path. `block_internet_except`, all-IPFW interception, boot-time autoload lifecycle, physical interface switchover and other firmware versions are not qualified by those runs. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
 
 ## Firmware 13.60 validated v0.1.1 release (2026-12-01)
 
@@ -13,9 +13,11 @@ The historical `v0.1.0-13.60-beta.1` prerelease and the broken v0.1.0 startup-ad
 
 The new build includes shutdown cancellation and stop-signal diagnostics. The hardware power-cycle regression remains open. `block_wan` defaults to true; false preserves native routes in the selective default-allow mode. `no_internet` always retains its isolation path. A full console restart is required after changing this startup-only option. Preserving routes does not guarantee official license verification or packet-filter coverage. Keep the resident manual-only until the lifecycle regression is qualified.
 
-## Standalone ELF development build
+## v0.1.3 standalone ELF and safe startup
 
-The standalone ELF initializes missing local resources from its embedded installation data and does not replace existing regular files. On successful initialization (including first installation), the same process continues through normal configuration validation and runtime admission checks; no second launch is required. Initialization errors or a stop request abort startup before network changes. Invalid file types or incomplete writes are treated as errors, not permission to overwrite user data. The ZIP remains the recovery/manual installation option. First-launch behavior and filesystem support need console validation.
+The release ELF embeds the nine canonical non-executable configuration and database resources of the ZIP, without overwriting existing valid user files. **Observed on PS5 13.60:** the new dirfd bootstrap returns errno 3; with a genuine existing /data/nanofirewall directory and a validated policy, the new fallback preserves and starts the original mode. **A clean first-time ELF-only installation remains unverified: use the full ZIP initially.** The standalone release ELF is byte-identical to the ELF inside its ZIP.
+
+For updates through a custom Payload Manager source and transfer of manual local/ autoload to the repository-managed repo/ slot, see [English migration](PAYLOAD_MANAGER_MIGRATION.md) / [guide français](PAYLOAD_MANAGER_MIGRATION.fr.md). Do not start two firewall residents.
 
 ## Files and installation
 Extract the archive at the console filesystem root, preserving paths:

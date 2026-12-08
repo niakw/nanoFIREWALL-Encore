@@ -37,7 +37,7 @@
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
 #endif
-#define NF_APP_VERSION "0.1.3-dev"
+#define NF_APP_VERSION "0.1.3"
 #include "database_update.h"
 #include "native_https_ps5.h"
 #include <stdlib.h>
