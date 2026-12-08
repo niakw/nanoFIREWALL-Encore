@@ -32,6 +32,25 @@ int main(int argc,char **argv){
         assert(policy.domain_database_loaded);
         assert(policy.filters.rule_count==0);
         puts("embedded safeguard=VALIDATED");
+        /* Updated local source may differ from packaged DB but must be
+         * validated and must select actual destinations. */
+        static const char latest[]=
+           "# nanoFirewall domain-ip v1\\nprovider\\t*.2k.com\\t192.0.2.0/24\\n";
+        nf_firewall_policy current;
+        nf_firewall_policy_init(&current);
+        assert(nf_standalone_load_safeguard_latest(&current,latest,
+               sizeof(latest)-1u,1)==0);
+        assert(current.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
+        assert(current.base_cidr_count>0);
+        assert(current.domain_database_loaded);
+        nf_firewall_policy_free(&current);
+        nf_firewall_policy_init(&current);
+        assert(nf_standalone_load_safeguard_latest(&current,latest,
+               sizeof(latest)-1u,0)!=0);
+        assert(nf_standalone_load_safeguard_latest(&current,
+               "bad-source",10,1)!=0);
+        nf_firewall_policy_free(&current);
+        puts("latest verified local base=VALIDATED");
     }else{
         assert(rc!=0);
         puts("embedded safeguard=REFUSED_CORRUPT");
