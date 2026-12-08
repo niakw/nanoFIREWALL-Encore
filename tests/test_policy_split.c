@@ -186,8 +186,13 @@ static void recovery_skips_isolated_rows_but_rejects_unsafe_controls(void) {
         "domain=one.example.test\n"
         "domain=two.ex\0ample.test\n"
         "domain=three.example.test\n";
-    assert(nf_policy_parse_split_recovery(
-        with_nul,sizeof(with_nul)-1,NULL,0,&p)!=NF_POLICY_FILE_OK);
+    assert(nf_firewall_policy_parse(
+        with_nul,sizeof(with_nul)-1,&p)==NF_POLICY_FILE_SYNTAX);
+    assert(nf_firewall_policy_parse_recovery(
+        with_nul,sizeof(with_nul)-1,&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
+    assert(p.deny_domains.count==2);
+    assert(p.skipped_lines==1 && p.skipped_sensitive_lines==1);
     nf_firewall_policy_free(&p);
     const char *no="[firewall]\nmode=no_internet\n"
                    "garbage no equals\nreconcile_ms=wrong\n"
