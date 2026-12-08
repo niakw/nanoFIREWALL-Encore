@@ -25,19 +25,28 @@ jobs:
       # Its GITHUB_TOKEN-generated commit may not emit a normal push event.
       # Still require successful CI, current exact main SHA and same repo.
       - name: Confirm exact trusted main build
+        id: main_gate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$BUILD_SHA"
+          current="$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
+          if [ "$current" != "$BUILD_SHA" ]; then
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CI candidate $BUILD_SHA superseded by main $current; no ELF or manifest write"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Checkout exact successful main revision
+        if: steps.main_gate.outputs.current == 'true'
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: true
       - name: Download exact successful PS5 ELF artifact
+        if: steps.main_gate.outputs.current == 'true'
         uses: actions/download-artifact@v7
         with:
           name: nanofirewall-elf
@@ -45,6 +54,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ci-payload
       - name: Verify payload and copy to source-controlled catalog
+        if: steps.main_gate.outputs.current == 'true'
         env:
           BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -73,6 +83,7 @@ jobs:
           print('nanoFirewall ELF SHA-256:',digest)
           PY
       - name: Commit only the verified built ELF
+        if: steps.main_gate.outputs.current == 'true'
         env:
           BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
