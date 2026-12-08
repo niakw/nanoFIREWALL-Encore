@@ -31,4 +31,18 @@ int nf_standalone_embedded_deny_base(const unsigned char **bytes,size_t *size);
 int nf_standalone_load_safeguard_latest(nf_firewall_policy *out,
     const char *db,size_t size,int verified_receipt);
 
+/* PS5 *at compatibility path: simple checked /data child, then exclusive
+ * source-bound publication via absolute paths. Never edits Payload Manager. */
+int nf_bootstrap_prepare_dir_compat(const char *parent, const char *name);
+/* 1 if any known user-owned resource exists; 0 for an empty first install. */
+int nf_bootstrap_any_existing_path(const char *dir,
+                                  const char *const *names, size_t count);
+/* 1 if a previous first install is interrupted; -1 if unsafe/corrupt. */
+int nf_bootstrap_path_marker_present(const char *dir);
+/* Install only in empty/marked directories; marker enables safe resume. */
+int nf_bootstrap_install_path(const char *dir,
+                              const nf_bootstrap_asset *assets, size_t count);
+/* Standalone gate with known installed-resource detection. */
+int nf_standalone_install_resources_path(const char *dir);
+
 #endif

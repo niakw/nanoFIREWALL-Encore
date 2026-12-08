@@ -1782,18 +1782,11 @@ int main(void) {
 #ifdef NF_STANDALONE_BOOTSTRAP
     int install_dir = nf_bootstrap_open_dir("/data", "nanofirewall");
     int bootstrap_dir_errno = install_dir < 0 ? errno : 0;
-    if (install_dir < 0) {
-        /* The new bootstrap uses dirfd-relative operations. If they are
-         * unavailable on a supported console but a genuine runtime directory
-         * already exists, preserve the normal INI path rather than aborting
-         * before persistent logging is possible. Never accept symlinks. */
-        struct stat data_st, runtime_st;
-        if (lstat("/data", &data_st) != 0 || !S_ISDIR(data_st.st_mode) ||
-            lstat(NF_PS5_RUNTIME_DIR, &runtime_st) != 0 ||
-            !S_ISDIR(runtime_st.st_mode)) {
-            puts("[nanofirewall] bootstrap=directory-refused; no network changes");
-            return 2;
-        }
+    const int compat_dir = install_dir < 0;
+    if (compat_dir &&
+        nf_bootstrap_prepare_dir_compat("/data", "nanofirewall") < 0) {
+        puts("[nanofirewall] bootstrap=compat-directory-refused; no network changes");
+        return 2;
     }
 #endif
     int bootstrap_error = 0;
@@ -1806,17 +1799,26 @@ int main(void) {
         return 3;
     }
 #ifdef NF_STANDALONE_BOOTSTRAP
-    int install_result = (g_running && install_dir >= 0) ?
-        nf_standalone_install_resources(install_dir) : -1;
+    int install_result = g_running ?
+        (compat_dir ? nf_standalone_install_resources_path(NF_PS5_RUNTIME_DIR) :
+                      nf_standalone_install_resources(install_dir)) : -1;
     if (install_dir >= 0) close(install_dir);
-    if (install_result < 0) {
-        bootstrap_error = 1;
-        puts("[nanofirewall] bootstrap=refused-existing-or-partial-resources; trying verified embedded safeguard after logging");
-    }
     if (!g_running) {
         puts("[nanofirewall] bootstrap=stopped; no network changes");
         nf_ps5_lock_release(&lock_fd);
         return 2;
+    }
+    if (install_result < 0 && compat_dir) {
+        /* Partial or unsafe first-install path: do not activate any network
+         * policy or fall back to a possibly misleading missing-file mode.
+         * The marker (if published) preserves the ability to resume safely. */
+        puts("[nanofirewall] bootstrap=compat-install-refused; no network changes");
+        nf_ps5_lock_release(&lock_fd);
+        return 2;
+    }
+    if (install_result < 0) {
+        bootstrap_error = 1;
+        puts("[nanofirewall] bootstrap=refused-existing-or-partial-resources; trying verified embedded safeguard after logging");
     }
 #endif
     if (nf_log_open(NF_PS5_RUNTIME_DIR "/nanofirewall.log",
@@ -1826,9 +1828,9 @@ int main(void) {
         return 17;
     }
 #ifdef NF_STANDALONE_BOOTSTRAP
-    if (bootstrap_dir_errno)
-        nf_log_printf("[nanofirewall] bootstrap=directory-open-unavailable errno=%d; existing plain directory verified; checking normal disk policy\n",
-                      bootstrap_dir_errno);
+    if (compat_dir)
+        nf_log_printf("[nanofirewall] bootstrap=compat-absolute-path errno=%d; *at directory access unavailable; install-result=%d\n",
+                      bootstrap_dir_errno, install_result);
     puts(bootstrap_error ? "[nanofirewall] bootstrap=failed; checking normal disk policy before safeguard" :
          install_result > 0 ? "[nanofirewall] bootstrap=installed; continuing normal startup" :
          "[nanofirewall] bootstrap=unchanged; continuing normal startup");

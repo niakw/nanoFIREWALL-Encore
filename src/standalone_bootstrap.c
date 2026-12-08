@@ -34,6 +34,26 @@ int nf_standalone_install_resources(int dirfd) {
             sizeof(nf_embedded_assets)/sizeof(nf_embedded_assets[0]));
 }
 
+
+/* Absolute-path compatibility install. The interrupted-install marker is
+ * checked first so a partial first run can be resumed byte-for-byte; an
+ * ordinary user-installed profile is NEVER silently replenished. */
+int nf_standalone_install_resources_path(const char *dir) {
+    static const char *const existing[] = {
+        "safeguard-mode.bin", "nanofirewall.ini", "deny-ip.db",
+        "allow-ip.db", "denylist.ini", "allowlist.ini", "nanofirewall.log"
+    };
+    int interrupted = nf_bootstrap_path_marker_present(dir);
+    if (interrupted < 0) return -1;
+    if (!interrupted) {
+        int prior = nf_bootstrap_any_existing_path(dir, existing,
+                sizeof(existing)/sizeof(existing[0]));
+        if (prior != 0) return prior > 0 ? 0 : -1;
+    }
+    return nf_bootstrap_install_path(dir, nf_embedded_assets,
+            sizeof(nf_embedded_assets)/sizeof(nf_embedded_assets[0]));
+}
+
 /* Immutable build resources: these do not depend on writable INI/DB files.
  * The packaged NFA1 and NFT1 hashes must agree with the exact source bytes.
  * No DNS, HTTPS, filesystem writes, packet mutation or heuristic recovery. */

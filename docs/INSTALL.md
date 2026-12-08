@@ -13,6 +13,10 @@ The historical `v0.1.0-13.60-beta.1` prerelease and the broken v0.1.0 startup-ad
 
 The new build includes shutdown cancellation and stop-signal diagnostics. The hardware power-cycle regression remains open. `block_wan` defaults to true; false preserves native routes in the selective default-allow mode. `no_internet` always retains its isolation path. A full console restart is required after changing this startup-only option. Preserving routes does not guarantee official license verification or packet-filter coverage. Keep the resident manual-only until the lifecycle regression is qualified.
 
+## Unreleased ELF-only first-install improvement on `main`
+
+A development-only compatibility path now attempts to create `/data/nanofirewall` and all nine embedded resources even when PS5 rejects directory-relative `*at` calls. It uses no-replace file publication, a recoverable incomplete-install marker and a no-network-mutation exit on compatibility bootstrap failure. **This is not included in the published v0.1.3; its clean-install behavior has not been tested on PS5 hardware.** Keep using the release ZIP for first-time installation. See [ELF-only first-install development notes](ELF_FIRST_INSTALL_COMPAT.md).
+
 ## v0.1.3 standalone ELF and safe startup
 
 The release ELF embeds the nine canonical non-executable configuration and database resources of the ZIP, without overwriting existing valid user files. **Observed on PS5 13.60:** the new dirfd bootstrap returns errno 3; with a genuine existing /data/nanofirewall directory and a validated policy, the new fallback preserves and starts the original mode. **A clean first-time ELF-only installation remains unverified: use the full ZIP initially.** The standalone release ELF is byte-identical to the ELF inside its ZIP.

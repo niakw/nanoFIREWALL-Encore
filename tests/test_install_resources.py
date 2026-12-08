@@ -14,6 +14,21 @@ class InstallResourcesTests(unittest.TestCase):
                 str(ROOT/"tests/test_install_resources.c"),"-o",str(out)],check=True)
             subprocess.run([str(out),td],check=True)
 
+
+    def test_ps5_absolute_path_compatibility_and_interrupted_install(self):
+        # Emulate the observed errno=3 failure even if the Linux host's
+        # directory-relative syscalls work normally.
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/"test-compat"
+            subprocess.run(["cc","-std=c11","-Wall","-Wextra","-Werror",
+                str(ROOT/"src/install_resources.c"),
+                str(ROOT/"tests/test_install_resources_compat.c"),
+                "-o",str(out),
+                "-Wl,--wrap=mkdirat","-Wl,--wrap=openat",
+                "-Wl,--wrap=fstatat","-Wl,--wrap=linkat",
+                "-Wl,--wrap=unlinkat","-Wl,--wrap=link"],check=True)
+            subprocess.run([str(out),td],check=True)
+
     def test_startup_order_and_shared_package_source(self):
         runtime=(ROOT/"src/runtime_main.c").read_text().split("int main(void) {",1)[1]
         self.assertLess(runtime.index("nf_bootstrap_open_dir"),runtime.index("nf_ps5_lock_acquire"))
@@ -30,10 +45,19 @@ class InstallResourcesTests(unittest.TestCase):
         self.assertNotIn("return 0;",bootstrap)
         self.assertNotIn("install_result != 0",bootstrap)
         self.assertIn("bootstrap=installed; continuing normal startup",runtime)
-        self.assertIn('lstat("/data", &data_st)',runtime)
-        self.assertIn("lstat(NF_PS5_RUNTIME_DIR, &runtime_st)",runtime)
+        self.assertIn('nf_bootstrap_prepare_dir_compat("/data", "nanofirewall")',runtime)
+        self.assertIn("nf_standalone_install_resources_path(NF_PS5_RUNTIME_DIR)",runtime)
         self.assertIn("if (install_dir >= 0) close(install_dir);",runtime)
-        self.assertIn("bootstrap=directory-open-unavailable",runtime)
+        self.assertIn("bootstrap=compat-absolute-path",runtime)
+        self.assertIn("bootstrap=compat-install-refused; no network changes",runtime)
+        self.assertLess(runtime.index("bootstrap=compat-install-refused"),
+                        runtime.index("nf_ps5_load_policy("))
+        compat=(ROOT/"src/install_resources.c").read_text().split("/* Path-only fallback",1)[1]
+        for unsupported in ("mkdirat(", "openat(", "fstatat(", "linkat(", "unlinkat("):
+            self.assertNotIn(unsupported,compat)
+        self.assertIn("bootstrap-incomplete.state",compat)
+        self.assertIn("link(tmp, dest)",compat)
+        self.assertNotIn("rename(",compat)
         self.assertIn("bootstrap=unavailable but existing-policy=VALID",runtime)
         self.assertIn("int disk_ok = nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) == 0;",runtime)
         self.assertNotIn("!bootstrap_error && nf_ps5_load_policy(",runtime)
