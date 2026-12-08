@@ -1,0 +1,61 @@
+name: Reconcile shared DNS and Firewall payload catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - payloads/payloads.json
+      - tools/sync_payload_catalog.py
+      - .github/workflows/sync-payload-catalog.yml
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shared-payload-catalog-main
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.repository == 'niakw/nanoDNS-Encore' || github.repository == 'niakw/nanoFIREWALL-Encore'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Test symmetric synchronization and fail-closed checks
+        run: python3 tools/sync_payload_catalog.py --self-test
+      - name: Reconcile each canonical entry from its owning repo and add official release links
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            python3 tools/sync_payload_catalog.py --repo "$GITHUB_REPOSITORY"
+            git add payloads/payloads.json
+            if git diff --cached --quiet; then
+              echo "Both owned entries and release links are current locally."
+              exit 0
+            fi
+            git commit -m "chore(payloads): reconcile shared DNS and Firewall catalog"
+            if git push origin HEAD:main; then
+              echo "Shared catalog synchronized in $GITHUB_REPOSITORY."
+              exit 0
+            fi
+            echo "Main changed concurrently; refetching and reconciling again ($attempt/3)."
+          done
+          echo "::error::Could not publish reconciled catalog after three attempts"
+          exit 1
