@@ -426,8 +426,11 @@ int nf_ps5_load_policy(const char *path, nf_firewall_policy *policy) {
      * risking traffic escape. Keep valid entries in the parsed candidate,
      * but request the last-mode verified SAFEGUARD instead of admitting an
      * incomplete selective default-ALLOW policy. */
-    if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT &&
-       policy->skipped_sensitive_lines){
+    if(policy->skipped_sensitive_lines &&
+       (policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT ||
+        (policy->runtime.mode==NF_MODE_RULES &&
+         (policy->filters.default_in==NF_ACTION_ALLOW ||
+          policy->filters.default_out==NF_ACTION_ALLOW)))){
         nf_log_puts("[nanofirewall] WARNING selective-deny=INCOMPLETE; switching to verified safeguard instead of silently opening traffic");
         nf_firewall_policy_free(policy);
         free(list);
