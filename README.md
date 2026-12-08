@@ -33,7 +33,9 @@ This release adds self-contained installation resources in the ELF, verified off
 
 ## Standalone ELF and installation ZIP
 
-The release ELF embeds the nine canonical non-executable resources also found in the ZIP and never silently replaces personalized files. **On the tested PS5 13.60**, directory-descriptor bootstrap returned errno 3; if a genuine /data/nanofirewall directory and fully validated existing policy are available, the fallback safely continues with that configuration instead of aborting or changing the mode. **Use the full release ZIP for clean first installs, because ELF-only first-install support remains unverified on this console.** **Unreleased development on `main`:** a PS5-compatible absolute-path bootstrap and interrupted-install recovery have been implemented for the *next* candidate; this is not in v0.1.3 and is not yet hardware-validated. [Development details](docs/ELF_FIRST_INSTALL_COMPAT.md). The release ZIP and matching standalone ELF use exactly the same bytes; the separate development ELF on main is not the automatic stable-update channel.
+**First installation with Payload Manager:** add `https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json` under **Settings → Manage Sources → Add Source**, refresh, then choose **Install** on **nanoFirewall-Encore**. This installs the official release ELF into `repo/nanofirewall-encore@…`, **without first copying a ZIP or local ELF**. One shared JSON catalog lists both Encore apps; use one source only. [Full installation guide](docs/INSTALL.md).
+
+**Current v0.1.3 asset refresh:** the existing release's ELF **and matching ZIP were replaced in place** with the CI-tested first-install compatibility improvement (commit `99b57170`); the release number/tag were not changed. The ELF embeds the nine non-executable resources and attempts to create `/data/nanofirewall` with an absolute-path fallback when native `*at` directory operations fail. Existing user files are preserved, and an unsafe bootstrap refuses network mutation. **A completely empty first installation has not been tested on real PS5 hardware**; use the full release ZIP if the autonomous setup fails. [Technical details](docs/ELF_FIRST_INSTALL_COMPAT.md). The stable source JSON uses the release ELF, not the separate CI candidate on `main`.
 
 ## Firmware compatibility & community testing
 
@@ -170,14 +172,14 @@ WebKit Autoloader supports firmware 3.00–13.60 and can launch Payload Manager 
 /data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
 ```
 
-After refreshing Payload Manager, add **`local/nanofirewall`** to its **Autoload** list and place it **first**. This is the preferred order because nanoFirewall should establish its available packet/routing policy as early as possible after the exploit/jailbreak and Payload Manager startup, before other resident payloads begin ordinary network activity.
+For direct installation from the shared catalog, add **`repo/nanofirewall-encore@…`** to Payload Manager's **Autoload** list only after manual/lifecycle checks, and place it **first**. `local/nanofirewall` applies only to optional ZIP/FTP installations. This is the preferred order because nanoFirewall should establish its available packet/routing policy as early as possible after the exploit/jailbreak and Payload Manager startup, before other resident payloads begin ordinary network activity.
 
 If nanoDNS-Encore is also installed, use:
 
 ```text
-local/nanofirewall
+repo/nanofirewall-encore@…
 !1000
-local/nanodns
+repo/nanodns-encore@…
 # other resident payloads...
 ```
 
@@ -187,9 +189,9 @@ The ZIP itself remains non-invasive: it installs files but does not create, dele
 
 ## Install the current package
 
-**Custom Payload Manager catalog:** The [shared Encore catalog](payloads/payloads.json) lists both nanoFirewall-Encore and nanoDNS-Encore and installs the **latest stable release ELFs** verified by SHA-256. To enable source-managed future updates, add its raw JSON URL in Payload Manager → **Manage Sources** and follow the [safe local-to-repo migration guide](docs/PAYLOAD_MANAGER_MIGRATION.md) ([français](docs/PAYLOAD_MANAGER_MIGRATION.fr.md)). See [catalog usage](payloads/README.md) or [the direct links included with each installer](link-payload-custom-repo.md) before changing autoload. The standalone `payloads/nanofirewall.elf` on `main` is a **development build**, not the stable automatic-update asset. The catalog's `icons.json` provides the app icons.
+**Preferred with Payload Manager:** add **`https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json`** in **Manage Sources**, refresh, and **Install nanoFirewall-Encore** directly from the shared catalog. No ZIP/local slot first. The catalog lists nanoFirewall and nanoDNS and installs **stable release ELFs** with SHA-256. For moving an existing local installation, follow [safe local-to-repo migration](docs/PAYLOAD_MANAGER_MIGRATION.md) ([français](docs/PAYLOAD_MANAGER_MIGRATION.fr.md)). See [catalog usage](payloads/README.md) or [the direct links included with each installer](link-payload-custom-repo.md) before changing autoload. The standalone `payloads/nanofirewall.elf` on `main` is a **development build**, not the stable automatic-update asset. The catalog's `icons.json` provides the app icons.
 
-The artifact contains a standalone ELF and its INI/sidecars under their installed filesystem paths:
+**Optional ZIP/FTP fallback:** the full installation archive contains the ELF and its INI/sidecars under these filesystem paths. These are **not** prerequisite manual-copy steps for source-managed first installation:
 
 ```text
 /data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
@@ -201,7 +203,7 @@ The artifact contains a standalone ELF and its INI/sidecars under their installe
 /data/nanofirewall/*-active.db
 ```
 
-Back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. The **validated 13.60 evidence is for manual launch**. User-managed Payload Manager autoload is supported as a deployment option but is not itself part of that console qualification. Keep nanoFirewall first if you enable it. The package does **not** edit `autoload.txt`, install nanoDNS or include qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
+If using the ZIP fallback, back up personalized INIs and databases, stop the old instance cleanly and extract at the console filesystem root. The **validated 13.60 evidence is for manual launch**. User-managed Payload Manager autoload is supported as a deployment option but is not itself part of that console qualification. Keep nanoFirewall first if you enable it. The package does **not** edit `autoload.txt`, install nanoDNS or include qualification probes. See [installation](docs/INSTALL.md) and [package contract](docs/PACKAGING.md).
 
 ## Verified observations vs. open tests
 

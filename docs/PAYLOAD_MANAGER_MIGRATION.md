@@ -2,6 +2,12 @@
 
 **PS5 firmware 13.60.** A manually installed ELF occupies local/nanofirewall. Payload Manager deliberately does not associate it with the repo/nanofirewall-encore@… source-managed slot. Seeing **Install** is expected. [Guide français](PAYLOAD_MANAGER_MIGRATION.fr.md).
 
+## First-time users — install directly from the catalog
+
+If you **already have Payload Manager**, skip the local ZIP/FTP installation. Open **Settings → Manage Sources → Add Source**, add `https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json` (or its `https://raw.githubusercontent.com/niakw/nanoFIREWALL-Encore/main/payloads/payloads.json` mirror; **never both**), refresh and choose **Install** on **nanoFirewall-Encore**. It creates `repo/nanofirewall-encore@…` directly and installs the updated stable release ELF, without any local slot or manual-copy step.
+
+On initial launch the ELF attempts to bootstrap `/data/nanofirewall/` and nine embedded resources if the directory is absent; the absolute-path compatibility path is host/SDK CI-tested but **a truly fresh PS5 installation is still unverified on hardware**. If it refuses to initialize, inspect the log and use the full release ZIP as an optional fallback, not an automatic second resident. Check mode/status and test normal restart before enabling autoload. [Full instructions](INSTALL.md).
+
 ## Add one stable catalog
 
 Use **Payload Manager → Settings → Manage Sources → Add Source**. Choose **one** feed:

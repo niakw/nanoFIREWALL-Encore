@@ -2,6 +2,12 @@
 
 **Firmware PS5 13.60.** Payload Manager ne considère pas l'installation manuelle local/nanofirewall comme une installation du dépôt repo/nanofirewall-encore@… : afficher **Installer** dans le catalogue est normal.
 
+## Première installation — installer directement depuis le catalogue
+
+Si **Payload Manager est déjà installé**, inutile de passer par le ZIP/FTP ou `local/nanofirewall`. Ouvre **Paramètres → Gérer les sources → Ajouter une source**, colle `https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json` (ou le miroir `https://raw.githubusercontent.com/niakw/nanoFIREWALL-Encore/main/payloads/payloads.json` ; **pas les deux**), actualise et clique sur **Installer nanoFirewall-Encore**. Cela crée directement le slot `repo/nanofirewall-encore@…` avec l'ELF de la release stable actualisée.
+
+Lors du premier lancement, l'ELF tente de créer `/data/nanofirewall/` et ses neuf ressources embarquées si le répertoire est absent ; le chemin de compatibilité absolu a passé les tests hôtes/SDK mais **une PS5 sans installation préalable reste à qualifier matériellement**. Si la préparation échoue, consulte les journaux puis utilise si nécessaire le ZIP complet comme alternative, sans lancer un deuxième résident. Contrôle le mode et un redémarrage normal avant l'autoload. [Guide complet](INSTALL.md).
+
 ## Ajouter une seule source
 
 Ouvrir **Payload Manager → Paramètres → Gérer les sources → Ajouter une source**, puis coller **une seule URL** :

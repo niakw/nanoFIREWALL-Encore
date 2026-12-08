@@ -1,6 +1,6 @@
-# ELF-only first-install compatibility — development on `main`
+# ELF-only first-install compatibility — v0.1.3 refreshed assets
 
-**Status: unreleased development change, not part of the published v0.1.3.** This document describes the code path only; it is **not** a PS5 hardware certification. The current stable release and Payload Manager catalog still refer to **v0.1.3**. The official general Payload Manager mirror submission remains deferred.
+**Status: integrated in `main` and included in the replacement ELF and ZIP assets of the existing `v0.1.3` release (9 December 2026).** The release number and tag did not change; the source-managed Payload Manager catalog now points to the refreshed ELF SHA-256. **Hardware validation of a completely clean PS5 first install is still outstanding.** The official general Payload Manager mirror submission remains deferred.
 
 ## Why this change exists
 
@@ -22,12 +22,12 @@ This path deliberately **does not** treat a pre-existing, manually damaged insta
 
 The new host regression forces `mkdirat/openat/fstatat/linkat/unlinkat` to fail with `ESRCH`, then covers empty first installation, safe retries after an interrupted publication, fault injection during linking, user-file preservation, corrupt resources and symlinks. The normal host/SDK CI checks still apply.
 
-**Not yet demonstrated on PS5 13.60:** `mkdir` of an absent `/data/nanofirewall`, durable creation/linking of all resources, power-loss interruption during installation, startup behavior with no existing config, and autoloading that new development ELF. The console's filesystem may reject operations that pass host tests.
+**Not yet demonstrated on PS5 13.60:** `mkdir` of an absent `/data/nanofirewall`, durable creation/linking of all resources, power-loss interruption during installation, startup behavior with no existing config, and autoloading the refreshed stable ELF. The console's filesystem may reject operations that pass host tests.
 
-**Current recommendation for real users:** install the existing **v0.1.3 ZIP** for new systems. Do not copy or promote the development ELF from `main` to the stable source-managed catalog until real hardware evidence is collected and a later release is explicitly approved. Stable versions, tags and download URLs must remain unchanged.
+**Current installation recommendation:** if [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) is installed, add **one** shared Encore JSON source and install nanoFirewall-Encore directly into `repo/nanofirewall-encore@…`, without a preliminary local ZIP/FTP installation. If the ELF cannot create its resources on a fresh system, preserve logs and use the updated `v0.1.3` ZIP as a fallback. The change passed [host and PS5 SDK CI](https://github.com/niakw/nanoFIREWALL-Encore/actions/runs/48187871996), **not** a new first-install console test. [Installation details](INSTALL.md).
 
 ## Future community reports
 
-If someone tests a later candidate on their **own** exploitable PS5, ask for firmware, whether `/data/nanofirewall` was absent/empty, bootstrap log lines, the names of newly created resources, selected firewall mode, any errors, and clean restart/shutdown observations. Do **not** ask anyone to delete a working firewall configuration or disable network safety merely to test the first-install feature.
+If someone tests the refreshed asset on their **own** exploitable PS5, ask for firmware, whether `/data/nanofirewall` was absent/empty, bootstrap log lines, the names of newly created resources, selected firewall mode, any errors, and clean restart/shutdown observations. Do **not** ask anyone to delete a working firewall configuration or disable network safety merely to test the first-install feature.
 
 See [installation](INSTALL.md), [release v0.1.3](releases/v0.1.3.md) and [security model](../SECURITY.md).

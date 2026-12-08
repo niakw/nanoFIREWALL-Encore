@@ -1,5 +1,17 @@
 # Installation — nanoFirewall-Encore (PS5 13.60)
 
+## First installation with Payload Manager — recommended
+
+**Already have Payload Manager? Do not copy the ZIP or manually install a local ELF first.** Both Encore projects share the same source-managed catalog.
+
+1. In **Payload Manager → Settings → Manage Sources → Add Source**, add **`https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json`**. Alternative mirror: `https://raw.githubusercontent.com/niakw/nanoFIREWALL-Encore/main/payloads/payloads.json`. Both provide **nanoFirewall-Encore and nanoDNS-Encore**, so **add only one source**, not both.
+2. Refresh, find the distinct **nanoFirewall-Encore** entry and choose **Install**. The official `v0.1.3` release ELF (not the development ELF from `main`) is downloaded into the source-managed `repo/nanofirewall-encore@…` slot. No `local/nanofirewall` slot or manual ZIP is required.
+3. **First launch:** the updated in-place `v0.1.3` release ELF includes all **nine** configuration/database resources and attempts to create `/data/nanofirewall/` and publish missing resources if the directory is initially empty, including an absolute-path fallback for PS5 systems that reject directory-relative `*at` calls. User-owned existing configurations are not overwritten. **This specific empty-directory first-launch behavior is CI-tested but not yet verified on a real PS5.**
+4. If the ELF cannot initialize the directory/resources, **do not claim protection is active** and do not repeatedly force-launch or delete an existing configuration. Use the [manual full ZIP fallback](#manual-zip-installation--fallback) with backups. A bootstrap compatibility failure should stop before firewall network mutation.
+5. Start only one firewall resident, check `/data/nanofirewall/nanofirewall.log`, selected mode, status, native route readback and packet-effect evidence. **Autoload remains optional and not fully qualified for the hardware power lifecycle**; enable the `repo/nanofirewall-encore@…` entry only after validating your shutdown/startup behavior.
+
+**Source-managed installation is preferred whenever Payload Manager is available.** The source is shared with nanoDNS, but the two apps remain independent; do not autoload a standalone app twice or together with an integration that embeds it. For users migrating from `local/`, see [safe repo/autoload migration](PAYLOAD_MANAGER_MIGRATION.md) ([français](PAYLOAD_MANAGER_MIGRATION.fr.md)).
+
 ## Status and prerequisites
 The current package is **v0.1.3 for firmware 13.60**, with new hardware startup/route evidence. Historical v0.1.1 tests remain scoped to that build. Manual console runs validate `no_internet` and the current native-selective `allow_internet_except` path. `block_internet_except`, all-IPFW interception, boot-time autoload lifecycle, physical interface switchover and other firmware versions are not qualified by those runs. The package installs files only and never edits the user's autoload list automatically. nanoDNS is optional.
 
@@ -13,18 +25,21 @@ The historical `v0.1.0-13.60-beta.1` prerelease and the broken v0.1.0 startup-ad
 
 The new build includes shutdown cancellation and stop-signal diagnostics. The hardware power-cycle regression remains open. `block_wan` defaults to true; false preserves native routes in the selective default-allow mode. `no_internet` always retains its isolation path. A full console restart is required after changing this startup-only option. Preserving routes does not guarantee official license verification or packet-filter coverage. Keep the resident manual-only until the lifecycle regression is qualified.
 
-## Unreleased ELF-only first-install improvement on `main`
+## v0.1.3 ELF-only first-install asset refresh (9 December 2026)
 
-A development-only compatibility path now attempts to create `/data/nanofirewall` and all nine embedded resources even when PS5 rejects directory-relative `*at` calls. It uses no-replace file publication, a recoverable incomplete-install marker and a no-network-mutation exit on compatibility bootstrap failure. **This is not included in the published v0.1.3; its clean-install behavior has not been tested on PS5 hardware.** Keep using the release ZIP for first-time installation. See [ELF-only first-install development notes](ELF_FIRST_INSTALL_COMPAT.md).
+The original `v0.1.3` **tag and version remain unchanged**, but its downloadable ELF and ZIP were **replaced in place** with the CI-verified source build of commit `99b57170`. Both files now include the absolute-path `/data/nanofirewall` bootstrap, the nine embedded resources and safe interrupted-install recovery; the ZIP contains that same ELF. Previous v0.1.3 asset SHA-256 values are obsolete. See the [refreshed release notes](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.3) and [technical design](ELF_FIRST_INSTALL_COMPAT.md).
+
+**Qualification boundary:** first installation from the ELF alone on a completely empty PS5 has **not** been hardware-verified. Existing console tests of the previous v0.1.3 resident are not proof for this new filesystem initialization path.
 
 ## v0.1.3 standalone ELF and safe startup
 
-The release ELF embeds the nine canonical non-executable configuration and database resources of the ZIP, without overwriting existing valid user files. **Observed on PS5 13.60:** the new dirfd bootstrap returns errno 3; with a genuine existing /data/nanofirewall directory and a validated policy, the new fallback preserves and starts the original mode. **A clean first-time ELF-only installation remains unverified: use the full ZIP initially.** The standalone release ELF is byte-identical to the ELF inside its ZIP.
+The refreshed release ELF embeds the nine canonical non-executable resources of the ZIP, preserving existing user files. On firmware 13.60, directory-relative bootstrap previously returned errno 3; the refreshed asset adds a strict absolute-path recovery to create an initially absent runtime directory and resources. **A completely clean ELF-only PS5 installation remains unverified on hardware**, so consult the logs and use the ZIP fallback if bootstrap fails. The release ELF is byte-identical to the ELF inside the refreshed ZIP.
 
 For updates through a custom Payload Manager source and transfer of manual local/ autoload to the repository-managed repo/ slot, see [English migration](PAYLOAD_MANAGER_MIGRATION.md) / [guide français](PAYLOAD_MANAGER_MIGRATION.fr.md). Do not start two firewall residents.
 
-## Files and installation
-Extract the archive at the console filesystem root, preserving paths:
+## Manual ZIP installation — fallback
+
+If Payload Manager is not available, cannot fetch the source or if the standalone first-run resource creation fails, use the existing release ZIP and FTP. Stop any running firewall first, back up configurations and **do not automatically enable a second local resident**. This creates a separate `local/nanofirewall` payload, without source-managed updates. Extract the archive at the console filesystem root, preserving paths:
 ```
 /data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf
 /data/nanofirewall/nanofirewall.ini
@@ -44,15 +59,15 @@ Back up existing INIs and databases before upgrading. Preserve personalized INIs
 After [HARDWARE_FINAL_GATE.md](HARDWARE_FINAL_GATE.md) is complete and autoload is authorized, the preferred setup on firmware 13.60 is:
 
 1. Install **[PS5 WebKit Autoloader](https://github.com/itsPLK/ps5-webkit-autoloader)**. It performs the WebKit exploit/jailbreak flow and can launch **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)** automatically.
-2. Extract nanoFirewall so the ELF remains at the package's default Payload Manager local-library path: `/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf`.
-3. Refresh Payload Manager and add **`local/nanofirewall`** to its **Autoload** list.
+2. If Payload Manager is already installed, add the shared JSON source and **Install nanoFirewall-Encore** from the catalog into `repo/nanofirewall-encore@…`; only use a local ELF/ZIP for intentional manual installation.
+3. Once qualified on your console, add **`repo/nanofirewall-encore@…`** to Payload Manager's **Autoload** list (or `local/nanofirewall` only for manual installs).
 4. Put nanoFirewall **first in the Payload Manager boot list**. This is the preferred order because it establishes the available firewall/routing policy as early as possible after the jailbreak and Payload Manager startup, before later resident payloads start making ordinary network connections.
 5. If **[nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore)** is also installed, place it after nanoFirewall. A conservative example is:
 
 ```text
-local/nanofirewall
+repo/nanofirewall-encore@…
 !1000
-local/nanodns
+repo/nanodns-encore@…
 # other resident payloads...
 ```
 
