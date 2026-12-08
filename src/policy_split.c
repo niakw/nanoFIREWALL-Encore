@@ -10,7 +10,8 @@ const char *nf_policy_list_filename(nf_mode mode) {
 }
 static int list_shape(const char *data, size_t size, const char *section,
                       int recover) {
-    if (!data || !section || !size || memchr(data, 0, size)) return 0;
+    if (!data || !section || !size ||
+        (!recover && memchr(data, 0, size))) return 0;
     int seen = 0;
     size_t pos = 0;
     while (pos < size) {
