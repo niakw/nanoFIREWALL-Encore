@@ -1,5 +1,7 @@
 sdk/
 *.elf
+# Only the published CI candidate belongs in source control.
+!payloads/nanofirewall.elf
 __pycache__/
 dist/
 build-embedded/
