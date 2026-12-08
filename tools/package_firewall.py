@@ -10,6 +10,9 @@ import tempfile
 import zipfile
 
 ELF_PATH = "data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"
+LINK_MD_PATH = "data/nanofirewall/link-payload-custom-repo.md"
+LINK_MD_SOURCE = Path(__file__).resolve().parents[1] / "link-payload-custom-repo.md"
+MAX_LINK_MD = 8192
 INI_PATH = "data/nanofirewall/nanofirewall.ini"
 MAX_ELF = 32 * 1024 * 1024
 MAX_INI = 256 * 1024
@@ -134,7 +137,14 @@ def package(elf_path: str, ini_path: str, version: str, output: str,
     if stage is not None and (stage.exists() or stage.is_symlink()):
         raise FileExistsError("refusing to overwrite installation tree")
 
-    files = {ELF_PATH: elf, **installation_resources(ini_path, allowlist, denylist)}
+    link_doc = regular_bytes(str(LINK_MD_SOURCE), MAX_LINK_MD)
+    if (b"https://raw.githubusercontent.com/niakw/nanoFIREWALL-Encore/main/payloads/payloads.json"
+            not in link_doc or
+        b"https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json"
+            not in link_doc):
+        raise ValueError("invalid Payload Manager custom repository links")
+    files = {ELF_PATH: elf, LINK_MD_PATH: link_doc,
+             **installation_resources(ini_path, allowlist, denylist)}
     with zipfile.ZipFile(out, "x") as z:
         for name, data in sorted(files.items()):
             z.writestr(entry(name), data)

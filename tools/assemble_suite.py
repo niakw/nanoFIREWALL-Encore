@@ -17,9 +17,11 @@ FILES = {
                  "data/nanofirewall/allow-official-active.db",
                  "data/nanofirewall/deny-official-active.db",
                  "data/nanofirewall/allow-active.db",
-                 "data/nanofirewall/deny-active.db"},
+                 "data/nanofirewall/deny-active.db",
+                 "data/nanofirewall/link-payload-custom-repo.md"},
     "dns": {"data/pldmgr/payloads/local/nanodns/nanodns.elf",
-            "data/nanodns/nanodns.ini"},
+            "data/nanodns/nanodns4096.ini",
+            "data/nanodns/link-payload-custom-repo.md"},
 }
 MAX_FILE = 32 * 1024 * 1024
 ATTESTATION_SCHEMA = 1

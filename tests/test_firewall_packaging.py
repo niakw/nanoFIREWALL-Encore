@@ -26,12 +26,17 @@ class FirewallPackageTests(unittest.TestCase):
             with zipfile.ZipFile(out) as z:
                 self.assertEqual(set(z.namelist()), {mod.ELF_PATH, mod.INI_PATH, mod.ALLOW_PATH, mod.DENY_PATH, "data/nanofirewall/allow-ip.db", "data/nanofirewall/deny-ip.db",
                     "data/nanofirewall/allow-official-active.db", "data/nanofirewall/deny-official-active.db",
-                    "data/nanofirewall/allow-active.db", "data/nanofirewall/deny-active.db"})
+                    "data/nanofirewall/allow-active.db", "data/nanofirewall/deny-active.db", mod.LINK_MD_PATH})
                 self.assertEqual({p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}, set(z.namelist()))
                 for name in z.namelist():
                     self.assertEqual((staged/name).read_bytes(), z.read(name))
                 self.assertEqual({p.name for p in staged.iterdir()}, {"data"})
                 self.assertEqual(z.read(mod.ELF_PATH), elf.read_bytes())
+                self.assertEqual(z.read(mod.LINK_MD_PATH), mod.LINK_MD_SOURCE.read_bytes())
+                self.assertIn(b"https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json",
+                              z.read(mod.LINK_MD_PATH))
+                self.assertIn(b"https://raw.githubusercontent.com/niakw/nanoFIREWALL-Encore/main/payloads/payloads.json",
+                              z.read(mod.LINK_MD_PATH))
                 self.assertEqual(z.read(mod.INI_PATH), ini.read_bytes())
                 self.assertIn(b"[allowlist]", z.read(mod.ALLOW_PATH))
                 self.assertIn(b"[denylist]", z.read(mod.DENY_PATH))

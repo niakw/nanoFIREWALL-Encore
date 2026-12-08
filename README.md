@@ -1,7 +1,7 @@
 <div align="center">
 ## Custom Payload Manager catalog
 
-The shared Encore catalog will be available at [`payloads/payloads.json`](payloads/payloads.json) and lists both stand-alone payloads. Add its direct raw JSON URL to the Payload Manager's **Manage Sources** screen. Its `icons.json` supplies application icons, while `payloads/nanofirewall.elf` tracks the latest successful CI build on `main` (not a release or console qualification). See [catalog usage](payloads/README.md) before enabling autoload.
+The shared Encore catalog will be available at [`payloads/payloads.json`](payloads/payloads.json) and lists both stand-alone payloads. Add its direct raw JSON URL to the Payload Manager's **Manage Sources** screen. Its `icons.json` supplies application icons, while `payloads/nanofirewall.elf` tracks the latest successful CI build on `main` (not a release or console qualification). See [catalog usage](payloads/README.md) or [the direct links included with each installer](link-payload-custom-repo.md) before enabling autoload.
 
 
 # nanoFirewall Encore

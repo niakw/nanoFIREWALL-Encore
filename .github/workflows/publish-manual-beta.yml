@@ -71,8 +71,11 @@ jobs:
               "data/nanofirewall/deny-official-active.db",
               "data/nanofirewall/allow-active.db",
               "data/nanofirewall/deny-active.db",
+              "data/nanofirewall/link-payload-custom-repo.md",
           }
           assert set(files)==expected, ("unexpected packaging shape",set(files)^expected)
+          assert b"https://raw.githubusercontent.com/niakw/nanoFIREWALL-Encore/main/payloads/payloads.json" in files["data/nanofirewall/link-payload-custom-repo.md"]
+          assert b"https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json" in files["data/nanofirewall/link-payload-custom-repo.md"]
           elf=files["data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"]
           assert elf.startswith(b"\x7fELF")
           assert os.environ["HEAD_SHA"].encode("ascii") in elf, "ELF not from exact CI HEAD"
