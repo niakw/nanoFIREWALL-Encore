@@ -139,5 +139,6 @@ class EmbeddedSafeguardWiring(unittest.TestCase):
         self.assertIn("!safeguard_mode&&custom_saved&&nf_ps5_load_or_prepare_active_table",src)
         self.assertIn("!safeguard_mode&&policy->domain_database_loaded",src)
         self.assertIn("run_packet_runtime(&app, &policy, &firmware, safeguard_mode)",src)
-        self.assertIn("normal firmware/backend admission still required",src)
+        self.assertIn("native backend admission still required",src)
+        self.assertIn("WAN isolation must still pass native route/IPFW verification",src)
         self.assertIn("nf_native_selective_route_ps5_restore(&native_selective)",src) 
