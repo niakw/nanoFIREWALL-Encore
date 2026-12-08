@@ -15,7 +15,10 @@
       "icon_key": "nanodns-encore",
       "details_url": "https://github.com/niakw/nanoDNS-Encore#readme",
       "source": "https://github.com/niakw/nanoDNS-Encore",
-      "checksum": "2b9a83e365d693627523125467b8078c164419a315f753c03384c752837dc676"
+      "checksum": "2b9a83e365d693627523125467b8078c164419a315f753c03384c752837dc676",
+      "release_version": "v0.4-13.60.4",
+      "release_url": "https://github.com/niakw/nanoDNS-Encore/releases/tag/v0.4-13.60.4",
+      "release_elf_url": "https://github.com/niakw/nanoDNS-Encore/releases/download/v0.4-13.60.4/nanodns.elf"
     },
     {
       "id": "nanofirewall-encore",
@@ -30,7 +33,10 @@
       "icon_key": "nanofirewall-encore",
       "details_url": "https://github.com/niakw/nanoFIREWALL-Encore#readme",
       "source": "https://github.com/niakw/nanoFIREWALL-Encore",
-      "checksum": "ef2c1f384d4eb9133e207394d3c0960999fbcb1ccd885eb48c083341052c500a"
+      "checksum": "ef2c1f384d4eb9133e207394d3c0960999fbcb1ccd885eb48c083341052c500a",
+      "release_version": "v0.1.2",
+      "release_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.2",
+      "release_elf_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.2/nanofirewall.elf"
     }
   ]
 }
