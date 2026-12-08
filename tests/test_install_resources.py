@@ -30,6 +30,13 @@ class InstallResourcesTests(unittest.TestCase):
         self.assertNotIn("return 0;",bootstrap)
         self.assertNotIn("install_result != 0",bootstrap)
         self.assertIn("bootstrap=installed; continuing normal startup",runtime)
+        self.assertIn('lstat("/data", &data_st)',runtime)
+        self.assertIn("lstat(NF_PS5_RUNTIME_DIR, &runtime_st)",runtime)
+        self.assertIn("if (install_dir >= 0) close(install_dir);",runtime)
+        self.assertIn("bootstrap=directory-open-unavailable",runtime)
+        self.assertIn("bootstrap=unavailable but existing-policy=VALID",runtime)
+        self.assertIn("int disk_ok = nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) == 0;",runtime)
+        self.assertNotIn("!bootstrap_error && nf_ps5_load_policy(",runtime)
         self.assertIn("installation_resources(",(ROOT/"tools/embed_install_resources.py").read_text())
         self.assertIn("**installation_resources(",(ROOT/"tools/package_firewall.py").read_text())
 
