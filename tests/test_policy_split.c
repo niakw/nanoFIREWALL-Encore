@@ -180,6 +180,15 @@ static void recovery_skips_isolated_rows_but_rejects_unsafe_controls(void) {
     assert(p.skipped_sensitive_lines==3);
     nf_firewall_policy_free(&p);
 
+    const char with_nul[] =
+        "[firewall]\nmode=allow_internet_except\n"
+        "[denylist]\n"
+        "domain=one.example.test\n"
+        "domain=two.ex\0ample.test\n"
+        "domain=three.example.test\n";
+    assert(nf_policy_parse_split_recovery(
+        with_nul,sizeof(with_nul)-1,NULL,0,&p)!=NF_POLICY_FILE_OK);
+    nf_firewall_policy_free(&p);
     const char *no="[firewall]\nmode=no_internet\n"
                    "garbage no equals\nreconcile_ms=wrong\n"
                    "trusted_interface=eth0\n";

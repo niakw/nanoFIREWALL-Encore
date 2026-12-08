@@ -169,6 +169,7 @@ static nf_policy_file_result add_list_cidr(nf_firewall_policy *p,
     rule.destination_ports.any = 1;
     rule.any_interface = 1;
 
+    size_t initial_rules=p->filters.rule_count;
     nf_rule_result parsed = nf_parse_cidr(value, &rule.destination);
     if (parsed != NF_RULE_OK)
         return NF_POLICY_FILE_BAD_RULE;
@@ -183,8 +184,13 @@ static nf_policy_file_result add_list_cidr(nf_firewall_policy *p,
     rule.source=rule.destination;
     rule.destination=(nf_cidr){.any=1,.family=NF_RULE_AF_ANY};
     parsed=nf_rule_set_add(&p->filters,&rule);
-    if(parsed==NF_RULE_TOO_MANY)return NF_POLICY_FILE_BAD_RULE;
-    if(parsed!=NF_RULE_OK)return NF_POLICY_FILE_OOM;
+    if(parsed!=NF_RULE_OK){
+        /* An isolated malformed/over-limit CIDR must not leave only an
+         * outbound half of its bidirectional rule in a recovered policy. */
+        p->filters.rule_count=initial_rules;
+        return parsed==NF_RULE_TOO_MANY?NF_POLICY_FILE_BAD_RULE:
+              NF_POLICY_FILE_OOM;
+    }
 
     if (action == NF_ACTION_ALLOW)
         ++p->allowlist_count;
@@ -240,7 +246,7 @@ static nf_policy_file_result nf_firewall_policy_parse_internal(
         return NF_POLICY_FILE_SYNTAX;
     if (length > NF_CONFIG_MAX_BYTES)
         return NF_POLICY_FILE_TOO_LARGE;
-    if (memchr(text, '\0', length))
+    if (!recover && memchr(text, '\0', length))
         return NF_POLICY_FILE_SYNTAX;
 
     /* UTF-8 BOM is encoding metadata, not an INI token. */
@@ -256,8 +262,38 @@ static nf_policy_file_result nf_firewall_policy_parse_internal(
     memcpy(buf, text, length);
     buf[length] = '\0';
 
+    /* The recovery reader consumes complete physical rows, not C-strings
+     * derived from an untrusted file. Embedded NUL/controls invalidate only
+     * their own row; all bytes are consumed, and the row is quarantined
+     * before str* parsing. Conservatively mark it security-sensitive:
+     * default-ALLOW must use verified safeguard if an intended deny was
+     * corrupted. Strict validation remains byte-exact and rejecting. */
+    size_t corrupt_rows=0;
+    if(recover){
+        for(size_t begin=0;begin<length;){
+            size_t end=begin;
+            while(end<length && buf[end]!='\n')++end;
+            int invalid=0;
+            for(size_t k=begin;k<end;++k){
+                unsigned char c=(unsigned char)buf[k];
+                if(c==0 || (c<32 && c!='\t' && c!='\r') || c==127){
+                    invalid=1;
+                    break;
+                }
+            }
+            if(invalid){
+                for(size_t k=begin;k<end;++k)buf[k]=' ';
+                if(begin<end)buf[begin]='#';
+                ++corrupt_rows;
+            }
+            begin=end<length?end+1u:end;
+        }
+    }
+
     nf_firewall_policy p;
     nf_firewall_policy_init(&p);
+    p.skipped_lines=corrupt_rows;
+    p.skipped_sensitive_lines=corrupt_rows;
     int section = SECTION_NONE;
     int seen_fw = 0, seen_rules = 0, seen_allow = 0, seen_deny = 0;
     int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0, seen_debug = 0, seen_block_wan = 0;
