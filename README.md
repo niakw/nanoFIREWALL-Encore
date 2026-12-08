@@ -1,8 +1,4 @@
 <div align="center">
-## Custom Payload Manager catalog
-
-The shared stable Encore catalog is available at [`payloads/payloads.json`](payloads/payloads.json) and lists both stand-alone payloads. Add its direct raw JSON URL to the Payload Manager's **Manage Sources** screen. The catalog installs the **latest official stable release ELFs** for both applications, verified by the published asset SHA-256. Its `icons.json` supplies the icons. The separate `payloads/nanofirewall.elf` on `main` is only a development CI candidate and does not trigger stable updates. See [catalog usage](payloads/README.md) or [the direct links included with each installer](link-payload-custom-repo.md) before enabling autoload.
-
 
 # nanoFirewall Encore
 ### Native PS5 network firewall · IPv4 + IPv6 · Firmware 13.60
@@ -13,7 +9,9 @@ The shared stable Encore catalog is available at [`payloads/payloads.json`](payl
 [![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
 [![Release status](https://img.shields.io/badge/Stable-v0.1.3-blue)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.3)
 
-[**Installation**](docs/INSTALL.md) · [**Network architecture**](docs/ARCHITECTURE.md) · [**Policy modes**](docs/POLICY_MODES.md) · [**Safety & recovery**](SECURITY.md) · [**Validation**](docs/TEST_PLAN.md)
+**Get started:** [**Download nanoFirewall**](https://github.com/niakw/nanoFIREWALL-Encore/releases/latest) · [**Install on PS5**](docs/INSTALL.md) · [**Choose a firewall mode**](#choose-a-mode)
+
+**Manage & customize:** [Firewall rules](docs/POLICY_MODES.md) · [Payload Manager updates](docs/PAYLOAD_MANAGER_MIGRATION.md) · [Add nanoDNS protection](#add-a-second-layer-with-nanodns-encore)
 
 </div>
 
@@ -189,6 +187,8 @@ The ZIP itself remains non-invasive: it installs files but does not create, dele
 
 ## Install the current package
 
+**Custom Payload Manager catalog:** The [shared Encore catalog](payloads/payloads.json) lists both nanoFirewall-Encore and nanoDNS-Encore and installs the **latest stable release ELFs** verified by SHA-256. To enable source-managed future updates, add its raw JSON URL in Payload Manager → **Manage Sources** and follow the [safe local-to-repo migration guide](docs/PAYLOAD_MANAGER_MIGRATION.md) ([français](docs/PAYLOAD_MANAGER_MIGRATION.fr.md)). See [catalog usage](payloads/README.md) or [the direct links included with each installer](link-payload-custom-repo.md) before changing autoload. The standalone `payloads/nanofirewall.elf` on `main` is a **development build**, not the stable automatic-update asset. The catalog's `icons.json` provides the app icons.
+
 The artifact contains a standalone ELF and its INI/sidecars under their installed filesystem paths:
 
 ```text
@@ -216,6 +216,8 @@ Back up personalized INIs and databases, stop the old instance cleanly and extra
 For the exact proof boundaries see [network recovery audit](docs/NETWORK_INTERFACE_AND_ROUTE_RECOVERY_AUDIT_2026-11-29.md), [security model](SECURITY.md) and [hardware release gate](docs/HARDWARE_FINAL_GATE.md).
 
 ## Build and contribute
+
+**Technical documentation:** [Network architecture](docs/ARCHITECTURE.md) · [Security & recovery](SECURITY.md) · [Validation plan](docs/TEST_PLAN.md) · [Hardware qualification](docs/HARDWARE_FINAL_GATE.md).
 
 With the pinned [PS5 SDK](docs/NATIVE_API_AUDIT.md):
 
