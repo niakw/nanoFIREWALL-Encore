@@ -138,4 +138,4 @@ class EmbeddedSafeguardWiring(unittest.TestCase):
         self.assertIn("!safeguard_mode&&policy->domain_database_loaded",src)
         self.assertIn("run_packet_runtime(&app, &policy, &firmware, safeguard_mode)",src)
         self.assertIn("normal firmware/backend admission still required",src)
-        self.assertIn("nf_native_selective_route_ps5_restore(&native_select)",src.replace("&native_selective", "&native_select")) 
+        self.assertIn("nf_native_selective_route_ps5_restore(&native_selective)",src) 
