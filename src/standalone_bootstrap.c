@@ -16,10 +16,20 @@ int nf_standalone_install_resources(int dirfd) {
     /* Once a full policy has been loaded successfully, do not resurrect a
      * missing database from the older embedded snapshot. Missing data must
      * be detected as a fault and considered for no_internet safeguard. */
-    struct stat mode_state;
-    if(fstatat(dirfd,"safeguard-mode.bin",&mode_state,AT_SYMLINK_NOFOLLOW)==0)
-        return 0;
-    if(errno!=ENOENT)return -1;
+    /* A user-owned partial installation is not an empty first install.
+     * Do not silently restore a removed DB when its mode receipt was also
+     * removed/corrupted: doing so could revive an obsolete default-ALLOW
+     * deny table. A genuinely empty runtime directory is bootstrappable. */
+    static const char *const existing[]={
+        "safeguard-mode.bin", "nanofirewall.ini", "deny-ip.db",
+        "allow-ip.db", "denylist.ini", "allowlist.ini", "nanofirewall.log"
+    };
+    struct stat prior;
+    for(size_t i=0;i<sizeof(existing)/sizeof(existing[0]);++i) {
+        if(fstatat(dirfd,existing[i],&prior,AT_SYMLINK_NOFOLLOW)==0)
+            return 0;
+        if(errno!=ENOENT)return -1;
+    }
     return nf_bootstrap_install_at(dirfd, nf_embedded_assets,
             sizeof(nf_embedded_assets)/sizeof(nf_embedded_assets[0]));
 }

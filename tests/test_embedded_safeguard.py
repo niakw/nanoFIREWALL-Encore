@@ -35,7 +35,7 @@ int main(int argc,char **argv){
         /* Updated local source may differ from packaged DB but must be
          * validated and must select actual destinations. */
         static const char latest[]=
-           "# nanoFirewall domain-ip v1\\nprovider\\t*.2k.com\\t192.0.2.0/24\\n";
+           "# nanoFirewall domain-ip v1\nprovider\t*.2k.com\t192.0.2.0/24\n";
         nf_firewall_policy current;
         nf_firewall_policy_init(&current);
         assert(nf_standalone_load_safeguard_latest(&current,latest,
