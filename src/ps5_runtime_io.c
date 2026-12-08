@@ -101,9 +101,14 @@ static int read_bytes_status_limit(const char *path,char **out,size_t *length,si
     int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0)return errno==ENOENT?NF_READ_BYTES_MISSING:NF_READ_BYTES_ERROR;
     struct stat st;
-    if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_nlink!=1||
-       st.st_size<=0||(uint64_t)st.st_size>maximum){
-        int saved=errno?errno:EINVAL;close(fd);errno=saved;return NF_READ_BYTES_ERROR;
+    if(fstat(fd,&st)!=0){
+        int saved=errno;close(fd);errno=saved;return NF_READ_BYTES_ERROR;
+    }
+    if(!S_ISREG(st.st_mode)||st.st_nlink!=1||st.st_size<=0){
+        close(fd);errno=EINVAL;return NF_READ_BYTES_ERROR;
+    }
+    if((uint64_t)st.st_size>maximum){
+        close(fd);errno=EFBIG;return NF_READ_BYTES_ERROR;
     }
     size_t size=(size_t)st.st_size,offset=0;
     char *buffer=malloc(size);

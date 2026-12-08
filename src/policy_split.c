@@ -69,6 +69,14 @@ nf_policy_file_result nf_policy_parse_split(const char *global, size_t global_si
     nf_firewall_policy_free(&p);
     if (global_size >= NF_CONFIG_MAX_BYTES || list_size > NF_CONFIG_MAX_BYTES-global_size-1u)
         return NF_POLICY_FILE_TOO_LARGE;
+    /* The two physical files can each have an encoding marker. Strip only
+     * the sidecar's initial BOM in the temporary parse buffer; callers
+     * continue to use original source bytes for snapshot identity. */
+    if (list_size >= 3u && (unsigned char)list[0] == 0xefu &&
+        (unsigned char)list[1] == 0xbbu && (unsigned char)list[2] == 0xbfu) {
+        list += 3u;
+        list_size -= 3u;
+    }
     if (!list_shape(list,list_size,section)) return NF_POLICY_FILE_MODE_LIST_MISMATCH;
     size_t total=global_size+1u+list_size;
     char *combined=malloc(total);

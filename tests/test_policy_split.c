@@ -156,7 +156,51 @@ static void commented_domains_match_deleted_domains(void) {
         nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);
     }
 }
+static void valid_split_encoding_and_comments(void) {
+    const char *global="[firewall]\nmode=allow_internet_except\n";
+    const char *list="[denylist]\ndomain=alpha.example.test\ncidr=192.0.2.0/24\n";
+    const char *edited_global="\xef\xbb\xbf[firewall] ; comment\r\n"
+        " # ignored=invalid\r\nmode=allow_internet_except # inline";
+    const char *edited_list="\xef\xbb\xbf[denylist] # comment\r\n"
+        "; ignored malformed rule\r\n"
+        "domain=alpha.example.test ; inline\r\n"
+        "# ignored malformed rule\r\n"
+        "cidr=192.0.2.0/24 # inline";
+    nf_firewall_policy a,b;
+    nf_firewall_policy_init(&a);nf_firewall_policy_init(&b);
+    assert(parse(global,list,&a)==NF_POLICY_FILE_OK);
+    assert(parse(edited_global,edited_list,&b)==NF_POLICY_FILE_OK);
+    assert(a.runtime.mode==b.runtime.mode);
+    assert(a.deny_domains.count==1 && b.deny_domains.count==1);
+    assert(!strcmp(a.deny_domains.items[0],b.deny_domains.items[0]));
+    assert(a.filters.rule_count==2 && b.filters.rule_count==2);
+    assert(a.denylist_count==b.denylist_count);
+    nf_firewall_policy_free(&a);nf_firewall_policy_free(&b);
+}
+
+static void rejected_candidates_leave_previous_policy_unchanged(void) {
+    const char *g="[firewall]\nmode=allow_internet_except\n";
+    const char *good="[denylist]\ndomain=alpha.example.test\n";
+    const char *invalid[]={
+        "[denylist]\ndomain=beta.example.test\ncidr=not-an-ip\n",
+        "[denylist]\ndomain=beta.example.test\nbroken line\n",
+        "[denylist]\ndomain=beta.example.test\n[firewall]\n",
+        "[denylist]\ndomain=beta.example.test\nunknown=value\n"
+    };
+    nf_firewall_policy p;nf_firewall_policy_init(&p);
+    assert(parse(g,good,&p)==NF_POLICY_FILE_OK);
+    for(size_t i=0;i<sizeof(invalid)/sizeof(invalid[0]);++i){
+        assert(parse(g,invalid[i],&p)!=NF_POLICY_FILE_OK);
+        assert(p.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT);
+        assert(p.deny_domains.count==1);
+        assert(!strcmp(p.deny_domains.items[0],"alpha.example.test"));
+    }
+    nf_firewall_policy_free(&p);
+}
+
 int main(int argc,char **argv) {
+    valid_split_encoding_and_comments();
+    rejected_candidates_leave_previous_policy_unchanged();
     commented_cidrs_match_deleted_cidrs();
     commented_domains_match_deleted_domains();
     compact_only_selected_exact_union();

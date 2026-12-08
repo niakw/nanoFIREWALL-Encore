@@ -124,7 +124,22 @@ static void test_block_wan(void) {
     assert(nf_config_parse(duplicate,strlen(duplicate),&c)==NF_CONFIG_DUPLICATE_KEY);
 }
 
+static void valid_ini_encoding_and_comments(void) {
+    const char *plain="[firewall]\nmode=observe\nreconcile_ms=250\n";
+    const char *edited="\xef\xbb\xbf[firewall] ; header\r\n"
+        "# ignored=invalid\r\n"
+        " ; ignored=invalid\r\n"
+        "mode=observe # inline\r\n"
+        "reconcile_ms=250 ; inline";
+    nf_config a,b;
+    assert(nf_config_parse(plain,strlen(plain),&a)==NF_CONFIG_OK);
+    assert(nf_config_parse(edited,strlen(edited),&b)==NF_CONFIG_OK);
+    assert(a.mode==b.mode && a.reconcile_ms==b.reconcile_ms &&
+           a.block_wan==b.block_wan && a.trusted_interface_count==b.trusted_interface_count);
+}
+
 int main(void) {
+    valid_ini_encoding_and_comments();
     test_block_wan();
     nf_config debug_cfg;
     const char *debug_on="[firewall]\ndebug=1\n";

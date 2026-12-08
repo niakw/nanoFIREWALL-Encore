@@ -76,6 +76,13 @@ nf_config_result nf_config_parse(const char *text, size_t length,
     if (memchr(text, '\0', length) != NULL)
         return NF_CONFIG_SYNTAX;
 
+    /* UTF-8 BOM is encoding metadata, not an INI token. */
+    if (length >= 3u && (unsigned char)text[0] == 0xefu &&
+        (unsigned char)text[1] == 0xbbu && (unsigned char)text[2] == 0xbfu) {
+        text += 3u;
+        length -= 3u;
+    }
+
     char *buffer = malloc(length + 1u);
     if (!buffer)
         return NF_CONFIG_SYNTAX;

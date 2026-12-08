@@ -244,6 +244,13 @@ nf_policy_file_result nf_firewall_policy_parse(const char *text,
     if (memchr(text, '\0', length))
         return NF_POLICY_FILE_SYNTAX;
 
+    /* UTF-8 BOM is encoding metadata, not an INI token. */
+    if (length >= 3u && (unsigned char)text[0] == 0xefu &&
+        (unsigned char)text[1] == 0xbbu && (unsigned char)text[2] == 0xbfu) {
+        text += 3u;
+        length -= 3u;
+    }
+
     char *buf = malloc(length + 1u);
     if (!buf)
         return NF_POLICY_FILE_OOM;
