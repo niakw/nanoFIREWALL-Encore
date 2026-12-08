@@ -127,3 +127,15 @@ class ShutdownContract(unittest.TestCase):
         self.assertNotIn("getaddrinfo",probe)
         self.assertIn("TARGET_COVERAGE_SUMMARY",probe)
         self.assertIn("network_worker_stopping",probe)
+
+class EmbeddedSafeguardWiring(unittest.TestCase):
+    def test_safeguard_stays_in_startup_and_avoids_optional_network(self):
+        src=(ROOT/"src/runtime_main.c").read_text()
+        self.assertIn("nf_standalone_load_safeguard(&policy)",src)
+        self.assertIn("CONFIGURATION_REJECTED_AND_SAFEGUARD_INVALID",src)
+        self.assertIn("!safeguard_mode&&g_running&&result==NF_PACKET_RUNTIME_OK",src)
+        self.assertIn("!safeguard_mode&&custom_saved&&nf_ps5_load_or_prepare_active_table",src)
+        self.assertIn("!safeguard_mode&&policy->domain_database_loaded",src)
+        self.assertIn("run_packet_runtime(&app, &policy, &firmware, safeguard_mode)",src)
+        self.assertIn("normal firmware/backend admission still required",src)
+        self.assertIn("nf_native_selective_route_ps5_restore(&native_select)",src.replace("&native_selective", "&native_select")) 

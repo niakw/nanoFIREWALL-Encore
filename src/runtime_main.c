@@ -746,7 +746,7 @@ static const char *runtime_mode_name(nf_mode mode) {
 static int run_packet_runtime(
     app_context *app,
     nf_firewall_policy *policy,
-    const nf_firmware_version *firmware) {
+    const nf_firmware_version *firmware, int safeguard_mode) {
     const nf_ipfw_qualification_profile *qualification =
         nf_ipfw_qualification_current();
 
@@ -858,7 +858,7 @@ static int run_packet_runtime(
     uint64_t startup_wall=(uint64_t)time(NULL),startup_mono=monotonic_ms();
     nf_cidr qualification_shadow_targets[NF_IPFW_QUAL_SHADOW_MAX]={{0}};
     size_t qualification_shadow_count=0;
-    size_t custom_count=policy->domain_database_loaded?nf_policy_custom_count(policy):0;
+    size_t custom_count=!safeguard_mode&&policy->domain_database_loaded?nf_policy_custom_count(policy):0;
     int custom_saved=1;
     if(custom_count){
         if(nf_ps5_load_custom(policy,startup_wall,startup_mono,&runtime.dynamic_ips)!=0){
@@ -882,7 +882,7 @@ static int run_packet_runtime(
              "[nanofirewall] domain-runtime=OFFICIAL_IP_PLUS_STARTUP_CUSTOM_EXACT; no per-packet DNS":
              "[nanofirewall] domain-runtime=OFFICIAL_IP_ONLY; no per-packet DNS");
         nf_cidr *prepared=NULL;size_t prepared_count=0;nf_action prepared_action=NF_ACTION_DENY;
-        if(custom_saved&&nf_ps5_load_or_prepare_active_table(
+        if(!safeguard_mode&&custom_saved&&nf_ps5_load_or_prepare_active_table(
                 policy,startup_wall,startup_mono,
                 &prepared,&prepared_count,&prepared_action)==0){
             if(policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&prepared_action==NF_ACTION_DENY){
@@ -898,7 +898,9 @@ static int run_packet_runtime(
                 puts("[nanofirewall] active-table=adopt-failed; compact in-memory fallback");
             }
         }else{
-            puts("[nanofirewall] active-table=unavailable-or-custom-unsaved; compact in-memory fallback");
+            puts(safeguard_mode ?
+                "[nanofirewall] safeguard=PACKAGED_VERIFIED_CIDRS; materializing in memory; no disk table or optional DNS" :
+                "[nanofirewall] active-table=unavailable-or-custom-unsaved; compact in-memory fallback");
         }
     }
     if(policy->runtime.debug&&qualification_shadow_count){
@@ -1283,7 +1285,7 @@ static int run_packet_runtime(
         sce_dump_active=nf_sce_net_dump_start()==0;
 
     /* Exactly one startup attempt, only after the local plan is active and verified. */
-    if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded&&nf_db_mode_supported(policy->runtime.mode)) {
+    if(!safeguard_mode&&g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded&&nf_db_mode_supported(policy->runtime.mode)) {
         if(nf_https_ready(&update.https)&&pthread_create(&update.thread,NULL,update_worker,&update)==0) {
             update.running=1;
             puts("[nanofirewall] github-update=startup-check-once");
@@ -1377,7 +1379,7 @@ static int run_packet_runtime(
             next_sample=monotonic_ms()+counter_interval_ms;
         }
         if(result!=NF_PACKET_RUNTIME_OK)tracker.valid=0;
-        if(g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
+        if(!safeguard_mode && g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
             if(update.running&&atomic_load_explicit(&update.done,memory_order_acquire)) {
                 pthread_join(update.thread,NULL);update.running=0;
                 if(update.result==1) {
@@ -1733,6 +1735,7 @@ int main(void) {
         return 2;
     }
 #endif
+    int bootstrap_error = 0;
     int lock_fd = -1;
     if (nf_ps5_lock_acquire(NF_PS5_LOCK_PATH, &lock_fd) != 0) {
         puts("[nanofirewall] singleton=already-running-or-lock-failed");
@@ -1744,8 +1747,12 @@ int main(void) {
 #ifdef NF_STANDALONE_BOOTSTRAP
     int install_result = g_running ? nf_standalone_install_resources(install_dir) : -1;
     close(install_dir);
-    if (install_result < 0 || !g_running) {
-        puts("[nanofirewall] bootstrap=refused-or-stopped; no network changes");
+    if (install_result < 0) {
+        bootstrap_error = 1;
+        puts("[nanofirewall] bootstrap=refused-existing-or-partial-resources; trying verified embedded safeguard after logging");
+    }
+    if (!g_running) {
+        puts("[nanofirewall] bootstrap=stopped; no network changes");
         nf_ps5_lock_release(&lock_fd);
         return 2;
     }
@@ -1757,8 +1764,8 @@ int main(void) {
         return 17;
     }
 #ifdef NF_STANDALONE_BOOTSTRAP
-    puts(install_result > 0 ?
-         "[nanofirewall] bootstrap=installed; continuing normal startup" :
+    puts(bootstrap_error ? "[nanofirewall] bootstrap=failed; local safeguard required" :
+         install_result > 0 ? "[nanofirewall] bootstrap=installed; continuing normal startup" :
          "[nanofirewall] bootstrap=unchanged; continuing normal startup");
 #endif
     /* Same native thread-name mechanism used by PS5 payload-dev/ftpsrv.
@@ -1775,12 +1782,27 @@ int main(void) {
 
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
-    if (nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) != 0) {
-        puts("[nanofirewall] ERROR stage=startup result=CONFIGURATION_REJECTED backend=not-started filter=NOT_ACTIVE exit=2");
+    int safeguard_mode = 0;
+    int disk_ok = !bootstrap_error && nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) == 0;
+    if (!disk_ok) {
+        /* Do not activate an incomplete/unverified writable policy.
+         * The independent bundle is checked against its own prepared hashes.
+         * Its mode remains allow_internet_except; no kernel bypass. */
         nf_firewall_policy_free(&policy);
-        nf_log_close();
-        nf_ps5_lock_release(&lock_fd);
-        return 2;
+        nf_firewall_policy_init(&policy);
+#ifdef NF_STANDALONE_BOOTSTRAP
+        if (nf_standalone_load_safeguard(&policy) == 0) {
+            safeguard_mode = 1;
+            puts("[nanofirewall] config-safeguard=EMBEDDED_VERIFIED_DEFAULT mode=allow_internet_except; normal firmware/backend admission still required; no writable source used");
+        } else
+#endif
+        {
+            puts("[nanofirewall] ERROR stage=startup result=CONFIGURATION_REJECTED_AND_SAFEGUARD_INVALID backend=not-started filter=NOT_ACTIVE exit=2");
+            nf_firewall_policy_free(&policy);
+            nf_log_close();
+            nf_ps5_lock_release(&lock_fd);
+            return 2;
+        }
     }
 
     printf("[nanofirewall] INFO stage=policy mode=%s mode-id=%d legacy-observe=%u default-in=%s default-out=%s domains-allow=%zu domains-deny=%zu static-rules=%zu lan-interfaces=%zu reconcile-ms=%u\n",
@@ -1897,7 +1919,7 @@ int main(void) {
          * profile.
          */
         if (ipfw_ready || nf_ipfw_allows_manual_resident())
-            exit_code = run_packet_runtime(&app, &policy, &firmware);
+            exit_code = run_packet_runtime(&app, &policy, &firmware, safeguard_mode);
         else
             exit_code = run_route_runtime(&app, &policy, &firmware);
     } else {
@@ -1906,7 +1928,7 @@ int main(void) {
          * them as NO_INTERNET.
          */
         exit_code = run_packet_runtime(
-            &app, &policy, &firmware);
+            &app, &policy, &firmware, safeguard_mode);
     }
 
     nf_ps5_status_remove(&app.status);
