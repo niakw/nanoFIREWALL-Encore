@@ -114,7 +114,7 @@ class DualContainmentContractTests(unittest.TestCase):
         main=runtime.split("int main(void) {",1)[1]
         self.assertIn("nf_ps5_network_inventory_startup(",main)
         self.assertLess(main.index("nf_ps5_network_inventory_startup("),
-                        main.index("run_packet_runtime(&app, &policy, &firmware)"))
+                        main.index("run_packet_runtime(&app, &policy, &firmware, safeguard_mode)"))
         self.assertLess(main.index("nf_ps5_network_inventory_startup("),
                         main.index("run_observe_runtime(&app,&policy)"))
         self.assertIn("incomplete-snapshot filter=NOT_ACTIVE no-route-mutation",main)

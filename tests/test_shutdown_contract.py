@@ -8,7 +8,7 @@ class ShutdownContract(unittest.TestCase):
         s=(ROOT/"src/runtime_main.c").read_text()
         main=s.split("int main(void) {",1)[1]
         self.assertLess(main.index("sigaction(SIGINT"),main.index("nf_ps5_lock_acquire"))
-        self.assertIn("if(g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
+        self.assertIn("if(!safeguard_mode&&g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded",s)
 
     def test_wan_route_option_preserves_existing_no_internet_path(self):
         s=(ROOT/"src/runtime_main.c").read_text()
