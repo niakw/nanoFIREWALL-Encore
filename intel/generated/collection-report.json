@@ -4,7 +4,7 @@
     "githubusercontent.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 2498,
+  "deny_fresh": 2551,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -103,7 +103,14 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [
-    "mobile-service.blizzard.com"
+    "bilibiligame.com",
+    "edit.sonypictures.fi",
+    "mobile-service.blizzard.com",
+    "rusonyx.ru",
+    "uag01.vdi.sie.sony.com",
+    "uag02.vdi.sie.sony.com",
+    "vdi.sie.sony.com",
+    "www.sonypictures.fi"
   ],
-  "generated_at": "2026-11-30T15:21:20+00:00"
+  "generated_at": "2026-12-08T08:03:03+00:00"
 }

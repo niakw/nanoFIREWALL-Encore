@@ -100,16 +100,17 @@
           "holder": "AMAZON-AES - Amazon.com, Inc.",
           "max_groups_per_sample_ip": 1,
           "prefixes": [
-            "54.242.0.0/15",
-            "98.80.0.0/13",
+            "52.2.0.0/15",
+            "52.4.0.0/14",
+            "52.200.0.0/13",
             "100.48.0.0/12"
           ],
           "review_status": "holder-review-required",
           "samples": [
-            "54.243.214.18",
-            "98.85.29.205",
-            "98.87.211.87",
-            "100.63.73.99"
+            "52.3.119.2",
+            "52.6.227.225",
+            "52.200.233.198",
+            "100.62.170.162"
           ],
           "shared_observation_risk": false,
           "shared_sample_ips": []

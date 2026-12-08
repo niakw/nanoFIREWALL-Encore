@@ -115,7 +115,7 @@
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NOERROR_NODATA",
@@ -182,6 +182,32 @@
         "AAAA": "NXDOMAIN"
       }
     },
+    "bilibiligame.com": {
+      "1.1.1.1": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "76.76.2.0": {
+        "A": "TIMEOUT",
+        "AAAA": "TIMEOUT"
+      },
+      "94.140.14.140": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://cloudflare-dns.com/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "https://dns.google/dns-query": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      },
+      "system": {
+        "A": "NOERROR_NODATA",
+        "AAAA": "NOERROR_NODATA"
+      }
+    },
     "blooberteam.pl": {
       "1.1.1.1": {
         "A": "NXDOMAIN",
@@ -210,28 +236,28 @@
     },
     "bluepointgames.com": {
       "1.1.1.1": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "76.76.2.0": {
         "A": "TIMEOUT",
         "AAAA": "TIMEOUT"
       },
       "94.140.14.140": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "https://cloudflare-dns.com/dns-query": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "https://dns.google/dns-query": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       },
       "system": {
-        "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "A": "NXDOMAIN",
+        "AAAA": "NXDOMAIN"
       }
     },
     "bn-ent.net": {
@@ -426,7 +452,7 @@
         "AAAA": "TIMEOUT"
       },
       "94.140.14.140": {
-        "A": "NXDOMAIN",
+        "A": "TIMEOUT",
         "AAAA": "NXDOMAIN"
       },
       "https://cloudflare-dns.com/dns-query": {
@@ -505,7 +531,7 @@
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
-        "AAAA": "NXDOMAIN"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NXDOMAIN",
@@ -1310,7 +1336,7 @@
         "AAAA": "TIMEOUT"
       },
       "94.140.14.140": {
-        "A": "NOERROR_NODATA",
+        "A": "TIMEOUT",
         "AAAA": "NOERROR_NODATA"
       },
       "https://cloudflare-dns.com/dns-query": {
@@ -1857,7 +1883,7 @@
       },
       "94.140.14.140": {
         "A": "NOERROR_NODATA",
-        "AAAA": "NOERROR_NODATA"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NOERROR_NODATA",
@@ -1882,7 +1908,7 @@
         "AAAA": "TIMEOUT"
       },
       "94.140.14.140": {
-        "A": "NOERROR_NODATA",
+        "A": "TIMEOUT",
         "AAAA": "NOERROR_NODATA"
       },
       "https://cloudflare-dns.com/dns-query": {
@@ -1934,7 +1960,7 @@
         "AAAA": "TIMEOUT"
       },
       "94.140.14.140": {
-        "A": "NOERROR_NODATA",
+        "A": "TIMEOUT",
         "AAAA": "NOERROR_NODATA"
       },
       "https://cloudflare-dns.com/dns-query": {
@@ -2091,7 +2117,7 @@
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
-        "AAAA": "NXDOMAIN"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NXDOMAIN",
@@ -2377,7 +2403,7 @@
       },
       "94.140.14.140": {
         "A": "NXDOMAIN",
-        "AAAA": "NXDOMAIN"
+        "AAAA": "TIMEOUT"
       },
       "https://cloudflare-dns.com/dns-query": {
         "A": "NXDOMAIN",
@@ -2471,5 +2497,5 @@
       }
     }
   },
-  "generated_at": "2026-11-30T15:21:20+00:00"
+  "generated_at": "2026-12-08T08:03:03+00:00"
 }

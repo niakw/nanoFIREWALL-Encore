@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T15:21:20+00:00",
+  "generated_at": "2026-12-08T08:03:03+00:00",
   "schema": 1,
   "sources": [
     {
@@ -152,8 +152,8 @@
         "2a0d:8a82::/33",
         "2a0d:8a87:fcc0::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*playstation*",
         "*sony*"
@@ -189,8 +189,8 @@
         "217.18.29.0/24",
         "217.18.30.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*playstation*",
         "*sony*"
@@ -204,8 +204,8 @@
         "103.123.139.0/24",
         "2001:df0:266::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*playstation*",
         "*sony*"
@@ -232,8 +232,8 @@
         "2620:106:7082::/48",
         "2a02:5400:81::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*playstation*",
         "*sony*"
@@ -251,8 +251,8 @@
         "2620:106:7005::/48",
         "2a02:5400:87::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*playstation*",
         "*sony*"
@@ -342,8 +342,8 @@
         "2a01:bc80:b::/48",
         "2a01:bc80:c::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.steampowered.com",
         "*.steamcommunity.com",
@@ -393,8 +393,8 @@
         "192.207.0.0/24",
         "2a04:82c0::/29"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.riotgames.com",
         "*.riotgames.net",
@@ -428,7 +428,6 @@
         "24.105.52.0/24",
         "24.105.53.0/24",
         "24.105.54.0/24",
-        "24.105.55.0/24",
         "24.105.56.0/24",
         "24.105.57.0/24",
         "24.105.58.0/24",
@@ -446,7 +445,6 @@
         "37.244.10.0/24",
         "37.244.13.0/24",
         "37.244.14.0/24",
-        "37.244.15.0/24",
         "37.244.16.0/24",
         "37.244.17.0/24",
         "37.244.19.0/24",
@@ -459,8 +457,6 @@
         "37.244.28.0/24",
         "37.244.29.0/24",
         "37.244.30.0/23",
-        "37.244.32.0/24",
-        "37.244.33.0/24",
         "37.244.34.0/24",
         "37.244.35.0/24",
         "37.244.36.0/23",
@@ -497,7 +493,6 @@
         "117.52.33.0/24",
         "117.52.34.0/23",
         "117.52.36.0/23",
-        "121.254.137.0/24",
         "121.254.206.0/23",
         "121.254.218.0/24",
         "137.221.64.0/19",
@@ -528,7 +523,6 @@
         "137.221.111.0/24",
         "137.221.112.0/24",
         "150.116.9.0/24",
-        "158.115.192.0/23",
         "158.115.194.0/23",
         "158.115.196.0/23",
         "158.115.198.0/24",
@@ -541,7 +535,6 @@
         "158.115.220.0/23",
         "158.115.222.0/24",
         "158.115.223.0/24",
-        "182.162.31.0/24",
         "185.60.112.0/23",
         "185.60.114.0/23",
         "198.74.32.0/24",
@@ -583,8 +576,8 @@
         "2a04:e802:1f::/48",
         "2a04:e802:20::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.blizzard.com",
         "*.battle.net"
@@ -610,8 +603,8 @@
         "207.108.201.0/24",
         "2620:a0:e0::/48"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*nintendo*",
         "*nintendowifi*"
@@ -624,8 +617,8 @@
       "prefixes": [
         "159.153.130.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.ea.com",
         "*.easports.com",
@@ -639,8 +632,8 @@
       "prefixes": [
         "159.153.96.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.ea.com",
         "*.easports.com"
@@ -653,8 +646,8 @@
       "prefixes": [
         "159.153.181.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.ea.com",
         "*.easports.com"
@@ -667,8 +660,8 @@
       "prefixes": [
         "199.255.40.0/22"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.epicgames.com",
         "*.epicgames.dev"
@@ -682,8 +675,8 @@
         "148.78.112.0/24",
         "148.78.121.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.epicgames.com",
         "*.epicgames.dev"
@@ -699,8 +692,8 @@
         "61.195.55.0/24",
         "61.195.56.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.square-enix.com",
         "*.square-enix.net",
@@ -722,8 +715,8 @@
         "219.117.146.0/24",
         "219.117.147.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.square-enix.com",
         "*.square-enix.net",
@@ -740,8 +733,8 @@
         "185.215.130.0/24",
         "209.130.141.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.square-enix.com",
         "*.square-enix-games.com"
@@ -775,8 +768,8 @@
         "192.81.247.0/24",
         "198.133.210.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.take2games.com",
         "*.rockstargames.com",
@@ -795,8 +788,8 @@
         "199.48.104.0/24",
         "199.48.107.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.take2games.com",
         "*.rockstargames.com",
@@ -815,8 +808,8 @@
         "185.56.66.0/24",
         "185.56.67.0/24"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.take2games.com",
         "*.rockstargames.com",
@@ -832,8 +825,8 @@
         "94.231.214.0/24",
         "2a10:b00::/29"
       ],
-      "query_endtime": "2026-11-30T08:00:00",
-      "query_starttime": "2026-11-16T08:00:00",
+      "query_endtime": "2026-12-08T00:00:00",
+      "query_starttime": "2026-11-24T00:00:00",
       "selectors": [
         "*.bandainamcoent.eu",
         "*.bandainamcoent.com"

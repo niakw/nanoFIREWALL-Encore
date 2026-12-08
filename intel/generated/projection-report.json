@@ -1,11 +1,11 @@
 {
   "custom_headroom": 512,
   "dropped_by_priority": {
-    "critical": 5199,
-    "exact": 2228,
-    "general": 130,
+    "critical": 6517,
+    "exact": 2130,
+    "general": 133,
     "provider": 0,
-    "publisher": 1362
+    "publisher": 1376
   },
   "dropped_dns_domain_sample": [
     "11bitstudios.com",
@@ -64,6 +64,7 @@
     "arrowheadgamestudios.com",
     "artefacts-studio.fr",
     "artifexmundi.com",
+    "asa.bandainamco.co.jp",
     "asmodee.com",
     "asobostudio.com",
     "assassinscreed.com",
@@ -86,6 +87,7 @@
     "back4blood.com",
     "backup.dam.stronghold.blizzard.com",
     "baldursgate3.game",
+    "bandainamco-master-mgmt.bandainamco.co.jp",
     "bandainamco.co.jp",
     "bandainamcoent.co.jp",
     "bandainamcoent.com",
@@ -105,25 +107,23 @@
     "biligame.com",
     "bioware.com",
     "bistudio.com",
-    "blackdesertonline.com",
-    "blackforestgames.com",
-    "blacknut.com"
+    "blackdesertonline.com"
   ],
-  "dropped_dns_domains": 1051,
+  "dropped_dns_domains": 1060,
   "evidence_retained_off_console": true,
   "hard_ceiling": 8192,
   "official_target": 7680,
   "projected": true,
   "projected_effective_cidrs": 7680,
-  "raw_effective_cidrs": 16599,
+  "raw_effective_cidrs": 17836,
   "retained_by_priority": {
-    "critical": 7448,
+    "critical": 7447,
     "exact": 0,
     "general": 0,
-    "provider": 232,
+    "provider": 233,
     "publisher": 0
   },
-  "rows_after": 20245,
-  "rows_before": 30108,
+  "rows_after": 21671,
+  "rows_before": 32755,
   "schema": 1
 }
