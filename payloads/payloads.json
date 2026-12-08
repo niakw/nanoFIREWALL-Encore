@@ -24,19 +24,19 @@
       "id": "nanofirewall-encore",
       "name": "nanoFirewall-Encore",
       "filename": "nanofirewall.elf",
-      "url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.2/nanofirewall.elf",
+      "url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.3/nanofirewall.elf",
       "description": "Resident firewall with packet/route enforcement and firmware-gated admission. Stable GitHub release; check hardware compatibility and configuration.",
-      "version": "0.1.2",
-      "last_update": "2026-12-06",
+      "version": "0.1.3",
+      "last_update": "2026-12-08",
       "category": "Networking",
       "author": "niakw",
       "icon_key": "nanofirewall-encore",
       "details_url": "https://github.com/niakw/nanoFIREWALL-Encore#readme",
       "source": "https://github.com/niakw/nanoFIREWALL-Encore",
-      "checksum": "47c99a753c37a4320b2137e044a58f146f286b16dfb3023443cb92f3657bc6d3",
-      "release_version": "v0.1.2",
-      "release_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.2",
-      "release_elf_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.2/nanofirewall.elf"
+      "checksum": "a853089ba2737b8d81af38bc04c8f60586750f3ddbe303e68180d3e4df9c7372",
+      "release_version": "v0.1.3",
+      "release_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.3",
+      "release_elf_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.3/nanofirewall.elf"
     }
   ]
 }
