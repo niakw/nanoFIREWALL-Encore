@@ -1,0 +1,178 @@
+name: One-shot v0.1.3 ELF and ZIP asset refresh (no new release)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/refresh-v0.1.3-assets.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: nanofirewall-v0.1.3-asset-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh-assets:
+    if: github.event.head_commit.message == 'maintenance: refresh v0.1.3 ELF and ZIP in place'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 99b57170d017c9f8d919e585b1b509cbef7f8aa3
+      TAG: v0.1.3
+      ZIP_NAME: nanoFirewall-Encore-v0.1.3-PS5-13.60.zip
+
+    steps:
+      - name: Verify the exact pre-existing release, tag and CI source
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = "niakw/nanoFIREWALL-Encore"
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .target_commitish)" = "8da43cc8ef645d95f58eadbec40b93108e03ff89"
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .draft)" = "false"
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .prerelease)" = "false"
+          test "$(gh api "repos/$GH_REPO/actions/runs/48187871996" --jq .conclusion)" = "success"
+          test "$(gh api "repos/$GH_REPO/actions/runs/48187871996" --jq .head_sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets | length')" = "2"
+          gh api "repos/$GH_REPO/releases/tags/$TAG" > release-before.json
+          python3 - <<'PY'
+          import json, os
+          release=json.load(open("release-before.json"))
+          expected={
+            "nanofirewall.elf": "sha256:a853089ba2737b8d81af38bc04c8f60586750f3ddbe303e68180d3e4df9c7372",
+            os.environ["ZIP_NAME"]: "sha256:641f77427ef3658b304e3c2c5f23607f03907cda6b612fdffc73672689c4e2eb"
+          }
+          found={a["name"]: a.get("digest") for a in release["assets"]}
+          assert found==expected, ("unexpected existing release asset state",found)
+          assert "## Release artifact integrity" in release["body"]
+          PY
+
+      - name: Download exact green PS5 install-tree artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: nanoFirewall-Encore
+          run-id: 48187871996
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-source
+
+      - name: Download independently published ELF from the same run
+        uses: actions/download-artifact@v7
+        with:
+          name: nanofirewall-elf
+          run-id: 48187871996
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: candidate-elf
+
+      - name: Repackage matching ZIP, standalone ELF and integrity notes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+          import hashlib, os, json
+          src=Path("release-source")
+          files={p.relative_to(src).as_posix():p.read_bytes()
+                 for p in src.rglob("*") if p.is_file()}
+          expected={
+              "data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf",
+              "data/nanofirewall/nanofirewall.ini",
+              "data/nanofirewall/allowlist.ini",
+              "data/nanofirewall/denylist.ini",
+              "data/nanofirewall/allow-ip.db",
+              "data/nanofirewall/deny-ip.db",
+              "data/nanofirewall/allow-official-active.db",
+              "data/nanofirewall/deny-official-active.db",
+              "data/nanofirewall/allow-active.db",
+              "data/nanofirewall/deny-active.db",
+              "data/nanofirewall/link-payload-custom-repo.md",
+          }
+          assert set(files)==expected, ("unexpected package shape",sorted(set(files)^expected))
+          elf=files["data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf"]
+          assert elf.startswith(b"\x7fELF")
+          assert os.environ["SOURCE_SHA"].encode("ascii") in elf
+          assert b"bootstrap=compat-absolute-path" in elf
+          assert b"bootstrap=compat-install-refused" in elf
+          assert b"bootstrap-incomplete.state" in elf
+          assert b"nanoFirewall-Encore resident" in elf
+          assert elf==Path("candidate-elf/nanofirewall.elf").read_bytes()
+          out=Path("release-assets");out.mkdir()
+          target=out/os.environ["ZIP_NAME"]
+          standalone=out/"nanofirewall.elf"
+          standalone.write_bytes(elf)
+          with ZipFile(target,"w",compression=ZIP_DEFLATED,compresslevel=9) as z:
+              for path in sorted(files):
+                  info=ZipInfo(path,date_time=(1980,1,1,0,0,0))
+                  info.compress_type=ZIP_DEFLATED
+                  info.external_attr=0o100644 << 16
+                  z.writestr(info,files[path])
+          with ZipFile(target) as z:
+              assert z.testzip() is None
+              assert set(z.namelist())==expected
+              assert z.read("data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf")==standalone.read_bytes()
+          digest={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (target,standalone)}
+          Path("release-digests.json").write_text(json.dumps(digest,indent=2)+"\n")
+          release=json.load(open("release-before.json"))
+          before=release["body"].split("\n## Release artifact integrity\n",1)[0].rstrip()
+          before += "\n\n## Existing v0.1.3 assets refreshed in place — 9 December 2026\n\n"
+          before += ("**No new release or tag was created.** The v0.1.3 ZIP and standalone "
+              "ELF assets have been replaced with a matching, CI-verified build of "
+              "the ELF-only PS5 first-install compatibility improvement. "
+              "The original tag still points to \`8da43cc8\`; the refreshed **asset build** "
+              "comes from \`"+os.environ["SOURCE_SHA"]+"\` "
+              "([code changes](https://github.com/niakw/nanoFIREWALL-Encore/commit/"
+              +os.environ["SOURCE_SHA"]+")). The user requested an in-place asset refresh; "
+              "existing downloads and checksums from before this update are historical and "
+              "**must not** be used to validate the current assets.\n\n"
+              "**Hardware boundary:** the new clean first-launch ELF path has passed host "
+              "regression and pinned PS5 SDK CI, but a truly empty installation has **not** "
+              "been verified on a real PS5. Do not treat this asset refresh as new hardware "
+              "qualification. The existing v0.1.3 firmware 13.60 validation covers the "
+              "earlier resident path, not this new bootstrap.\n\n")
+          before += "## Current release artifact integrity\n\n"
+          before += "The two updated assets use the exact same CI source: \`"+os.environ["SOURCE_SHA"]+"\`.\n\n\`\`\`text\n"
+          for name in (target.name,standalone.name):
+              before += digest[name]+"  "+name+"\n"
+          before += "\`\`\`\n"
+          Path("release-notes-updated.md").write_text(before,encoding="utf-8")
+          print("New asset SHA-256:",digest)
+          PY
+
+      - name: Replace existing v0.1.3 assets without creating another release
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" \
+            "release-assets/$ZIP_NAME" \
+            "release-assets/nanofirewall.elf" \
+            --clobber
+          echo "Existing release assets updated; original tag and release number untouched."
+
+      - name: Verify downloaded release asset digests match built bytes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,subprocess,time
+          expected=json.load(open("release-digests.json"))
+          repo=os.environ["GH_REPO"]
+          tag=os.environ["TAG"]
+          for attempt in range(12):
+              actual=json.loads(subprocess.check_output(
+                  ["gh","api",f"repos/{repo}/releases/tags/{tag}"],text=True))
+              found={a["name"]: a.get("digest") for a in actual["assets"]}
+              if found=={name:"sha256:"+digest for name,digest in expected.items()}:
+                  print("Published release digests confirmed:",found)
+                  break
+              if attempt==11:
+                  raise AssertionError(("release asset digest mismatch",found,expected))
+              time.sleep(3)
+          assert actual["target_commitish"]=="8da43cc8ef645d95f58eadbec40b93108e03ff89"
+          assert not actual["draft"] and not actual["prerelease"]
+          PY
+
+      - name: Amend the existing release description with provenance and updated hashes
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --notes-file release-notes-updated.md
+          gh release view "$TAG" --json body --jq .body | grep -q "$SOURCE_SHA"
+          gh release view "$TAG" --json assets --jq '.assets | length' | grep -qx 2
