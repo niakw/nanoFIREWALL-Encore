@@ -60,7 +60,7 @@ class EmbeddedSafeguardTests(unittest.TestCase):
             subprocess.run(command,check=True)
             subprocess.run([str(exe)],check=True)
             # Corrupt exactly the first byte of the prepared deny snapshot.
-            match=re.search(r"(static const unsigned char nf_asset_5\\[\\] = \\{\\s*)(\\d+)",generated)
+            match=re.search(r"(static const unsigned char nf_asset_5\[\] = \{\s*)(\d+)",generated)
             self.assertIsNotNone(match)
             first=int(match.group(2))
             include.write_text(generated[:match.start(2)]+str(first^1)+generated[match.end(2):])
