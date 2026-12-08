@@ -18,6 +18,7 @@ HARNESS=r"""
 #include <assert.h>
 #include <stdio.h>
 int main(int argc,char **argv){
+    (void)argv;
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
     int rc=nf_standalone_load_safeguard(&policy);
