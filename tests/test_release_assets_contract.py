@@ -1,5 +1,6 @@
 from pathlib import Path
 import unittest
+from artifact_contract import assert_only_installable_artifacts
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -22,8 +23,21 @@ class ReleaseAssetsContract(unittest.TestCase):
         self.assertNotIn("--clobber",w)
         self.assertNotIn("actions/checkout",w)
         diagnostic=(ROOT/".github/workflows/diagnostic.yml").read_text()
-        self.assertIn("name: nanofirewall-elf",diagnostic)
-        self.assertIn("path: install-tree/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf",diagnostic)
+        assert_only_installable_artifacts(self, diagnostic)
+
+    def test_artifact_allowlist_rejects_unexpected_upload_paths(self):
+        diagnostic=(ROOT/".github/workflows/diagnostic.yml").read_text()
+        variants=(
+            diagnostic.replace("path: install-tree/", "path: .", 1),
+            diagnostic.replace("path: install-tree/data/pldmgr/payloads/local/nanofirewall/nanofirewall.elf", "path: '*.elf'"),
+            diagnostic.replace("path: install-tree/", "path: |\n            install-tree/\n            *.elf", 1),
+            diagnostic+"\n      - uses: actions/upload-artifact@v7\n        with:\n          path: '*.elf'\n",
+            diagnostic.replace("if-no-files-found: error", "if-no-files-found: warn", 1),
+        )
+        for variant in variants:
+            with self.subTest(variant=variant[-400:]):
+                with self.assertRaises(AssertionError):
+                    assert_only_installable_artifacts(self, variant)
 
     def test_historical_attachment_has_separate_identity(self):
         w=(ROOT/".github/workflows/attach-v0.1.2-elf.yml").read_text()

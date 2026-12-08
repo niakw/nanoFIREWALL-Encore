@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 import unittest
+from artifact_contract import assert_only_installable_artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,12 +37,7 @@ class MutationProbeSafetyTests(unittest.TestCase):
         # Probes are compiled and checked, but not offered as downloads.
         self.assertIn("make clean all", workflow)
         self.assertIn("Prove read-only ELFs have no linked network-mutator imports", workflow)
-        self.assertEqual(workflow.count("uses: actions/upload-artifact@"), 1)
-        upload = workflow.split("uses: actions/upload-artifact@", 1)[1]
-        self.assertIn("name: nanoFirewall-Encore", upload)
-        self.assertIn("path: install-tree/", upload)
-        self.assertNotIn(".zip", upload)
-        self.assertNotIn(".elf", upload)
+        assert_only_installable_artifacts(self, workflow)
         self.assertIn('--stage-dir "install-tree"', workflow)
 
     def test_runtime_and_sony_constructor_both_gate_live_mutators(self):

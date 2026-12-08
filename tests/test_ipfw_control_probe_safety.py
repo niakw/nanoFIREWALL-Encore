@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 import unittest
+from artifact_contract import assert_only_installable_artifacts
 
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=(ROOT/"src"/"ipfw_control_probe.c").read_text(encoding="utf-8")
@@ -59,8 +60,7 @@ class IpfwControlProbeSafetyTests(unittest.TestCase):
         self.assertNotIn("ipfw-control-probe",fw)
         self.assertEqual(len(re.findall(r"path:\s*[^\n]*nanofirewall-ipfw-control-probe-locked\.elf",workflow)),0)
         self.assertNotIn("manual-disabled-set-control-probe-never-autoload",workflow)
-        self.assertEqual(workflow.count("uses: actions/upload-artifact@"),1)
-        self.assertIn("path: install-tree/",workflow)
+        assert_only_installable_artifacts(self, workflow)
 
     def test_probe_never_claims_packet_effects(self):
         self.assertIn("packet_effects=NOT_TESTED",SOURCE)
