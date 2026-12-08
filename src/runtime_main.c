@@ -37,6 +37,7 @@
 #ifndef NF_BUILD_SHA
 #define NF_BUILD_SHA "unknown"
 #endif
+#define NF_APP_VERSION "0.1.3-dev"
 #include "database_update.h"
 #include "native_https_ps5.h"
 #include <stdlib.h>
@@ -1777,7 +1778,7 @@ int main(void) {
     printf("[nanofirewall] process-label=nanofirewall thread-name-rc=%ld errno=%d pid=%ld\n",
            name_rc,name_errno,(long)getpid());
     puts("nanoFirewall-Encore resident");
-    printf("[nanofirewall] build-commit=%s custom-policy=official-mask-and-negative-cache-v3\n",NF_BUILD_SHA);
+    printf("[nanofirewall] version=%s build-commit=%s custom-policy=official-mask-and-negative-cache-v3\n",NF_APP_VERSION,NF_BUILD_SHA);
     puts("Resident runtime; active mode publishes its explicit assurance kind; package does not modify autoload.");
 
     nf_firewall_policy policy;
