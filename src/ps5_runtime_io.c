@@ -157,6 +157,12 @@ static int existing_regular_file_status(const char *path) {
 /* Checked mode receipt preserves no_internet when the selected INI later
  * becomes unreadable; corrupted receipt never authorizes a permissive mode. */
 #define NF_MODE_RECEIPT_PATH NF_PS5_RUNTIME_DIR "/safeguard-mode.bin"
+static const char *base_backup_path(nf_mode mode){
+    return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?
+           NF_PS5_RUNTIME_DIR "/deny-ip-recovery.db":
+           mode==NF_MODE_BLOCK_INTERNET_EXCEPT?
+           NF_PS5_RUNTIME_DIR "/allow-ip-recovery.db":NULL;
+}
 static const char *base_receipt_path(nf_mode mode) {
     return mode==NF_MODE_ALLOW_INTERNET_EXCEPT?
            NF_PS5_RUNTIME_DIR "/deny-ip-verified.bin":
@@ -207,11 +213,60 @@ int nf_ps5_safeguard_is_base_verified(nf_mode mode,const char *base,size_t size)
            nf_safeguard_base_matches(mode,base,size,record,n);
     free(record);return ok;
 }
+/* Persist the full, previously validated source before changing its
+ * receipt. A stale copy must not be used after a newer base was verified. */
+static int save_base_recovery_copy(const char *path,const char *data,size_t size){
+    if(!path||!data||!size||size>NF_DOMAIN_IP_DB_MAX_BYTES||
+       runtime_dir_is_safe()!=0||existing_regular_file_status(path)<0)return -1;
+    char *prior=NULL;size_t length=0;
+    int present=read_database_bytes_status(path,&prior,&length);
+    if(present==NF_READ_BYTES_OK){
+        int same=length==size&&!memcmp(prior,data,size);
+        free(prior);
+        if(same)return 0;
+    }else if(present==NF_READ_BYTES_ERROR)return -1;
+    char tmp[256];
+    int n=snprintf(tmp,sizeof(tmp),"%s.prepare.%u",path,(unsigned)getpid());
+    if(n<0||(size_t)n>=sizeof(tmp))return -1;
+    int fd=open(tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
+    if(fd<0)return -1;
+    int rc=write_all(fd,(const uint8_t *)data,size);
+    if(!rc)rc=fsync(fd);
+    if(close(fd)!=0)rc=-1;
+    if(!rc)rc=rename(tmp,path);
+    if(rc)unlink(tmp);
+    return rc;
+}
 int nf_ps5_safeguard_mark_base_verified(nf_mode mode,const char *base,size_t size){
-    const char *path=base_receipt_path(mode);
+    const char *receipt=base_receipt_path(mode),*backup=base_backup_path(mode);
     unsigned char record[NF_SAFEGUARD_BASE_RECORD_SIZE];
-    if(!path||nf_safeguard_base_encode(mode,base,size,record)!=0)return -1;
-    return save_receipt(path,record,sizeof(record));
+    if(!receipt||!backup||nf_safeguard_base_encode(mode,base,size,record)!=0)return -1;
+    if(save_base_recovery_copy(backup,base,size)!=0)return -1;
+    return save_receipt(receipt,record,sizeof(record));
+}
+int nf_ps5_safeguard_read_verified_backup(nf_mode mode,char **out,size_t *size){
+    const char *path=base_backup_path(mode);
+    if(!out||!size||!path||runtime_dir_is_safe()!=0)return -1;
+    *out=NULL;*size=0;
+    if(read_database_bytes_status(path,out,size)!=NF_READ_BYTES_OK)return -1;
+    if(!nf_ps5_safeguard_is_base_verified(mode,*out,*size)){
+        free(*out);*out=NULL;*size=0;return -1;
+    }
+    return 0;
+}
+/* Do not roll back a previous remote update to old packaged bytes. */
+int nf_ps5_safeguard_embedded_baseline_allowed(nf_mode mode,
+                                               const char *base,size_t size){
+    const char *path=base_receipt_path(mode);
+    if(!path||!base||!size||runtime_dir_is_safe()!=0)return 0;
+    char *receipt=NULL;size_t length=0;
+    int status=read_bytes_status_limit(path,&receipt,&length,
+                                       NF_SAFEGUARD_BASE_RECORD_SIZE);
+    if(status==NF_READ_BYTES_MISSING)return 1;
+    int allowed=status==NF_READ_BYTES_OK&&
+                nf_safeguard_base_matches(mode,base,size,receipt,length);
+    free(receipt);
+    return allowed;
 }
 
 static const char *official_active_path(nf_mode mode) {
