@@ -6,9 +6,20 @@
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include "domain_ip_database.h"
 #include "bootstrap_assets.inc"
 
 int nf_standalone_install_resources(int dirfd) {
+    /* Once a full policy has been loaded successfully, do not resurrect a
+     * missing database from the older embedded snapshot. Missing data must
+     * be detected as a fault and considered for no_internet safeguard. */
+    struct stat mode_state;
+    if(fstatat(dirfd,"safeguard-mode.bin",&mode_state,AT_SYMLINK_NOFOLLOW)==0)
+        return 0;
+    if(errno!=ENOENT)return -1;
     return nf_bootstrap_install_at(dirfd, nf_embedded_assets,
             sizeof(nf_embedded_assets)/sizeof(nf_embedded_assets[0]));
 }
@@ -50,6 +61,38 @@ int nf_standalone_load_safeguard(nf_firewall_policy *out) {
      * NFT1 is checked here solely to reject inconsistent packaged assets. */
     free(table);
     if(!valid){nf_firewall_policy_free(&candidate);return -1;}
+    *out=candidate;
+    return 0;
+}
+
+int nf_standalone_load_safeguard_latest(nf_firewall_policy *out,
+        const char *db,size_t size,int verified_receipt) {
+    static const char defaults[] =
+        "[firewall]\nmode=allow_internet_except\nblock_wan=true\nreconcile_ms=250\n";
+    const nf_bootstrap_asset *list=asset_named("denylist.ini");
+    const nf_bootstrap_asset *baseline=asset_named("deny-ip.db");
+    if(!out||!db||!size||!list||!baseline)return -1;
+    /* We do not trust a silently substituted source. A valid local receipt
+     * represents a DB the runtime previously validated. The baseline must
+     * still match the exact build bytes. */
+    if(!verified_receipt&&
+       (size!=baseline->size||memcmp(db,baseline->data,size)))return -1;
+    nf_firewall_policy packaged;
+    nf_firewall_policy_init(&packaged);
+    int packaged_ok=nf_standalone_load_safeguard(&packaged)==0;
+    nf_firewall_policy_free(&packaged);
+    if(!packaged_ok)return -1;
+    nf_firewall_policy candidate;
+    nf_firewall_policy_init(&candidate);
+    int ok=nf_policy_parse_split(defaults,sizeof(defaults)-1u,
+             (const char *)list->data,list->size,&candidate)==NF_POLICY_FILE_OK &&
+           candidate.runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT &&
+           nf_config_wan_rewrite_enabled(&candidate.runtime) &&
+           nf_domain_ip_apply(&candidate,db,size)==0 &&
+           candidate.base_cidr_count>0 &&
+           candidate.base_cidr_count<=NF_CIDR_TABLE_MAX_ENTRIES;
+    if(!ok){nf_firewall_policy_free(&candidate);return -1;}
+    candidate.domain_database_loaded=1;
     *out=candidate;
     return 0;
 }

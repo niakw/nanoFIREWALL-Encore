@@ -8,7 +8,7 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 SOURCES=[
     "src/standalone_bootstrap.c", "src/install_resources.c",
-    "src/active_base.c", "src/active_table.c",
+    "src/active_base.c", "src/active_table.c", "src/domain_ip_database.c",
     "src/config.c", "src/rule_engine.c", "src/domain_list.c",
     "src/policy_file.c", "src/policy_split.c",
     "src/third_party/sha256/sha256.c",

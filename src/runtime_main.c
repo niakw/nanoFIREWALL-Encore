@@ -1784,24 +1784,55 @@ int main(void) {
     nf_firewall_policy_init(&policy);
     int safeguard_mode = 0;
     int disk_ok = !bootstrap_error && nf_ps5_load_policy(NF_PS5_CONFIG_PATH, &policy) == 0;
-    if (!disk_ok) {
-        /* Do not activate an incomplete/unverified writable policy.
-         * The independent bundle is checked against its own prepared hashes.
-         * Its mode remains allow_internet_except; no kernel bypass. */
+    if (disk_ok) {
+        /* Persist the successfully parsed/selected mode independently from
+         * editable INI bytes. Failed persistence is reported, not hidden. */
+        if(nf_ps5_safeguard_save_last_mode(policy.runtime.mode)!=0)
+            puts("[nanofirewall] WARNING safeguard-mode-receipt=UNAVAILABLE; a future damaged INI uses conservative no_internet");
+    } else {
+        /* A previous no_internet selection must never silently become
+         * default-ALLOW when the next INI becomes damaged or unreadable.
+         * Unknown/invalid preference also means conservative no_internet. */
+        nf_mode last_mode=NF_MODE_NO_INTERNET;
+        if(nf_ps5_safeguard_load_last_mode(&last_mode)!=0)
+            last_mode=NF_MODE_NO_INTERNET;
         nf_firewall_policy_free(&policy);
         nf_firewall_policy_init(&policy);
+        int allow_ready=0;
 #ifdef NF_STANDALONE_BOOTSTRAP
-        if (nf_standalone_load_safeguard(&policy) == 0) {
-            safeguard_mode = 1;
-            puts("[nanofirewall] config-safeguard=EMBEDDED_VERIFIED_DEFAULT mode=allow_internet_except; normal firmware/backend admission still required; no writable source used");
-        } else
+        if(last_mode==NF_MODE_ALLOW_INTERNET_EXCEPT) {
+            char *latest=NULL;size_t latest_size=0;
+            if(nf_ps5_read_base(NF_MODE_ALLOW_INTERNET_EXCEPT,&latest,&latest_size)==0) {
+                int receipt=nf_ps5_safeguard_is_base_verified(
+                    NF_MODE_ALLOW_INTERNET_EXCEPT,latest,latest_size);
+                allow_ready=nf_standalone_load_safeguard_latest(
+                    &policy,latest,latest_size,receipt)==0;
+            }
+            free(latest);
+        }
 #endif
-        {
-            puts("[nanofirewall] ERROR stage=startup result=CONFIGURATION_REJECTED_AND_SAFEGUARD_INVALID backend=not-started filter=NOT_ACTIVE exit=2");
+        if(allow_ready) {
+            safeguard_mode=1;
+            puts("[nanofirewall] config-safeguard=LOCAL_LATEST_VERIFIED_BASE mode=allow_internet_except; no new network lookup; native backend admission still required");
+        }else{
+            /* If the last mode was no_internet, or no usable base remains,
+             * restore full-WAN-deny semantics. This is not an entitlement to
+             * bypass firmware, interface or kernel-effect qualification. */
+            static const char safe_no_internet[]=
+                "[firewall]\nmode=no_internet\nblock_wan=true\nreconcile_ms=250\n";
             nf_firewall_policy_free(&policy);
-            nf_log_close();
-            nf_ps5_lock_release(&lock_fd);
-            return 2;
+            nf_firewall_policy_init(&policy);
+            if(nf_firewall_policy_parse(safe_no_internet,
+                   sizeof(safe_no_internet)-1u,&policy)!=NF_POLICY_FILE_OK) {
+                puts("[nanofirewall] ERROR safeguard=no_internet-policy-build-failed filter=NOT_ACTIVE");
+                nf_firewall_policy_free(&policy);
+                nf_log_close();
+                nf_ps5_lock_release(&lock_fd);
+                return 2;
+            }
+            safeguard_mode=1;
+            nf_log_printf("[nanofirewall] config-safeguard=NO_INTERNET reason=%s; WAN isolation must still pass native route/IPFW verification\n",
+                          last_mode==NF_MODE_NO_INTERNET?"LAST_MODE_OR_UNKNOWN":"LATEST_DENY_BASE_UNAVAILABLE_OR_INVALID");
         }
     }
 

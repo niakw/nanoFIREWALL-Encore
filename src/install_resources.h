@@ -20,5 +20,10 @@ int nf_standalone_install_resources(int dirfd);
  * Returns zero only for hash-verified packaged sources and a valid table. */
 #include "policy_file.h"
 int nf_standalone_load_safeguard(nf_firewall_policy *out);
+/* Latest validated local DB, using immutable embedded list policy.
+ * Receipt=1 only if an app-generated source checksum was verified. The
+ * intact packaged baseline may be used without a receipt on first install. */
+int nf_standalone_load_safeguard_latest(nf_firewall_policy *out,
+    const char *db,size_t size,int verified_receipt);
 
 #endif
