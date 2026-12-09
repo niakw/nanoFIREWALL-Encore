@@ -1,0 +1,57 @@
+name: Publish community PS5 firmware survey (one-shot)
+on:
+  push:
+    paths:
+      - ".github/workflows/community-firmware-survey-once.yml"
+permissions:
+  contents: read
+  discussions: write
+jobs:
+  publish:
+    if: github.event.head_commit.message == 'community: create firmware compatibility survey'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post discussion and three upvote choices
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          def graphql(query,variables):
+              payload=json.dumps({"query":query,"variables":variables})
+              cp=subprocess.run(["gh","api","graphql","--input","-"],input=payload,text=True,capture_output=True)
+              if cp.returncode: raise RuntimeError(cp.stderr[:1000])
+              result=json.loads(cp.stdout)
+              if result.get("errors"): raise RuntimeError(json.dumps(result["errors"]))
+              return result["data"]
+          owner,name=os.environ["GITHUB_REPOSITORY"].split("/")
+          title="PS5 firmware compatibility survey — does nanoFIREWALL-Encore work on your console?"
+          body="We are collecting **real PS5 hardware reports** to build a reliable firmware compatibility matrix. Currently, **firmware 13.60** has the project's primary user-tested evidence. **Other firmware versions are not certified by this list.**\n\n### Vote / Votez\n**Upvote ONE of the three maintainer comments below:** ✅ Working, ⚠️ Partially working, or ❌ Not working. Then **reply with your exact firmware and payload version**. A vote without a comment is useful, but a full report helps us fix bugs and expand verified firmware support.\n\n### PS5 firmware versions (for reporting, *not* a compatibility claim)\n- 1.xx–2.xx: 1.00–1.14, 2.00, 2.20, 2.25, 2.26, 2.30, 2.50, 2.70\n- 3.xx–4.xx: 3.00, 3.10, 3.20, 4.00, 4.02, 4.03, 4.50, 4.51\n- 5.xx–6.xx: 5.00, 5.02, 5.10, 5.50, 6.00, 6.02, 6.50\n- 7.xx–8.xx: 7.00, 7.01, 7.20, 7.40, 7.60, 7.61, 8.00, 8.20, 8.40, 8.60\n- 9.xx–10.xx: 9.00, 9.20, 9.40, 9.60, 10.00, 10.01, 10.20, 10.40, 10.60\n- 11.xx: 11.00, 11.20, 11.40, 11.60\n- 12.xx: 12.00, 12.02, 12.20, 12.40, 12.60, 12.70\n- 13.xx: 13.00, 13.20, 13.40, 13.42, 13.60\n- Another firmware / Other — please type the exact number.\n\nThese are firmware families seen in PS5 exploit/homebrew compatibility charts. The availability of a jailbreak, the success of the exploit chain, and the compatibility of this payload are **three different things**.\n\n### Copy/paste your results\n```text\nPS5 firmware (exact, e.g. 4.03, 9.60, 11.60, 12.70, 13.60):\nConsole model (Fat / Slim / Pro, optional):\nnanoFIREWALL-Encore version / build (e.g. v0.1.3):\nJailbreak / loader (UMTX / Lapse / Relapse / WebKit / BD-JB / Y2JB / Lua / other):\nInstallation (Payload Manager repo JSON / local ZIP / standalone ELF):\nLaunch (manual / autoload):\nFirewall mode (no_internet / allow_internet_except / block_internet_except / observe / rules):\nblock_wan setting (if known):\nResult (WORKS / PARTIAL / FAILS):\nChecks: policy activation; logs/status; actual block effect; LAN still works:\nNormal shutdown / restart / rest-mode tested?:\nErrors / redacted logs:\n```\n\n**What counts as working?** The selected firewall policy must actually apply **and** show the expected network effect; reading back a table or seeing a launch banner alone is not enough. Please report the exact mode: a success in `no_internet` does **not** establish compatibility for `allow_internet_except` or `block_internet_except`.\n\n**Please report only tests you actually performed.** If it starts but you have not tested the advertised functionality, use **⚠️ Partial / unverified**, not ✅ Working. Do **not** post console serial numbers, IP addresses, tokens, private URLs or personal data in logs. Please do not disable your network precautions or open official console services merely to test a filter.\n\n**Français :** votez sur un seul des trois commentaires (✅ fonctionne / ⚠️ partiellement / ❌ échec), puis indiquez en réponse le **firmware PS5 exact**, la **version du payload**, le **moyen de lancement**, le **résultat réel** et éventuellement des **logs anonymisés**. Les versions ci-dessus ne sont **pas toutes déclarées compatibles**.\n\nRelated project: [nanoDNS-Encore](https://github.com/niakw/nanoDNS-Encore/discussions)."
+          votes=["✅ WORKS — the advertised feature was verified on my firmware / Fonctionne","⚠️ PARTIAL — starts but some features are unverified or broken / Partiel","❌ FAILS — does not start, crashes, or does not enforce its policy / Échec"]
+          lookup='''query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id discussionCategories(first:50){nodes{id name slug}} discussions(first:70){nodes{id title url comments(first:40){nodes{body}}}}}}'''
+          data=graphql(lookup,{"owner":owner,"name":name})["repository"]
+          if not data:raise RuntimeError("repo discussions unavailable")
+          cat=next((v for v in data["discussionCategories"]["nodes"] if v["name"].lower()=="general"),None)
+          if not cat:cat=next((v for v in data["discussionCategories"]["nodes"] if v["name"].lower() in ("ideas","show and tell","show-and-tell")),None)
+          if not cat:cat=next((v for v in data["discussionCategories"]["nodes"] if "poll" not in v["name"].lower()),None)
+          if not cat:raise RuntimeError("No suitable text Discussion category configured")
+          existing=next((v for v in data["discussions"]["nodes"] if v["title"]==title),None)
+          if existing:
+              discussion=existing
+              print("Existing discussion found:",discussion["url"])
+          else:
+              mutation='''mutation($input:CreateDiscussionInput!){createDiscussion(input:$input){discussion{id title url}}}'''
+              discussion=graphql(mutation,{"input":{"repositoryId":data["id"],"categoryId":cat["id"],"title":title,"body":body}})["createDiscussion"]["discussion"]
+              print("Created discussion:",discussion["url"])
+          upvotes=discussion.get("comments") or {"nodes":[]}
+          known=[v["body"] for v in upvotes["nodes"]]
+          mutation='''mutation($input:AddDiscussionCommentInput!){addDiscussionComment(input:$input){comment{id}}}'''
+          for label in votes:
+              if label in known:continue
+              reply=label+"\n\n**Upvote this comment** if this is your real result. Reply with your exact PS5 firmware and payload version using the report template in the main post. / Votez pour ce commentaire et précisez votre firmware et version."
+              graphql(mutation,{"input":{"discussionId":discussion["id"],"body":reply}})
+              print("Added voting option:",label)
+          print("FINAL_DISCUSSION_URL="+discussion["url"])
+          
+          PY
