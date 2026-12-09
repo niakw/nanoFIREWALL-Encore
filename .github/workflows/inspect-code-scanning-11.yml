@@ -1,0 +1,28 @@
+name: Inspect Code Scanning alert 11 once
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-code-scanning-11.yml"
+permissions:
+  contents: read
+  security-events: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read exact Code Scanning alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --header "Accept: application/vnd.github+json" \
+            "repos/$GH_REPO/code-scanning/alerts/11" \
+            --jq '{number,state,rule,tool,most_recent_instance,created_at,updated_at,html_url}' \
+            > /tmp/alert-11.json
+          python3 - <<'PY'
+          import json
+          v=json.load(open("/tmp/alert-11.json"))
+          print(json.dumps(v,indent=2))
+          PY
