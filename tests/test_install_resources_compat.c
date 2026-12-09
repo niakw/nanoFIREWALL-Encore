@@ -120,6 +120,12 @@ int main(int argc,char **argv){
     path(other,sizeof(other),argv[1],"symlink-directory");
     assert(symlink("runtime",other)==0);
     assert(nf_bootstrap_prepare_dir_compat(argv[1],"symlink-directory")==-1);
+    /* The compatibility directory gate must reject a symlink or regular file
+     * through open(O_NOFOLLOW) + fstat(), without a prior pathname check. */
+    assert(nf_bootstrap_path_marker_present(other)==-1);
+    path(other,sizeof(other),argv[1],"regular-instead-of-directory");
+    write_file(argv[1],"regular-instead-of-directory","not a directory");
+    assert(nf_bootstrap_path_marker_present(other)==-1 && errno==ENOTDIR);
     puts("PS5 absolute-path bootstrap, recovery and no-overwrite: PASS");
     return 0;
 }

@@ -166,19 +166,26 @@ static int compat_path(char out[NF_BOOTSTRAP_COMPAT_PATH], const char *dir, cons
 }
 
 static int compat_open_dir(const char *dir, struct stat *identity) {
-    struct stat expected, actual;
-    if (!dir || dir[0] != '/' || lstat(dir, &expected) != 0 ||
-        !S_ISDIR(expected.st_mode)) {
-        errno = ENOTDIR;
+    struct stat actual;
+    if (!dir || dir[0] != '/') {
+        errno = EINVAL;
         return -1;
     }
-    /* Mirror the open/fstat sequence already used by the console runtime. */
+    /* CWE-367: never authorize a pathname with lstat() before opening it.
+     * O_NOFOLLOW refuses final-component symlinks. Validate the very inode
+     * returned by open() through fstat(), not a potentially stale name.
+     * PS5 compatibility still requires absolute paths for later operations. */
     int fd = open(dir, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return -1;
-    if (fstat(fd, &actual) != 0 || !S_ISDIR(actual.st_mode) ||
-        expected.st_dev != actual.st_dev || expected.st_ino != actual.st_ino) {
+    if (fstat(fd, &actual) != 0) {
+        int saved = errno;
         close(fd);
-        errno = ESTALE;
+        errno = saved;
+        return -1;
+    }
+    if (!S_ISDIR(actual.st_mode)) {
+        close(fd);
+        errno = ENOTDIR;
         return -1;
     }
     if (identity) *identity = actual;

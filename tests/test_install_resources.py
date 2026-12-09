@@ -15,6 +15,18 @@ class InstallResourcesTests(unittest.TestCase):
             subprocess.run([str(out),td],check=True)
 
 
+    def test_compat_directory_uses_only_opened_descriptor_for_authorization(self):
+        # CodeQL cpp/toctou-race-condition (alert #11): checking lstat(dir)
+        # before open(dir) permits an attacker to swap the pathname.
+        source=(ROOT/"src/install_resources.c").read_text()
+        body=source.split("static int compat_open_dir(",1)[1].split("\n}\n",1)[0]
+        self.assertNotIn("lstat(",body.split("int fd = open(",1)[0].split("/* CWE-367:",1)[0])
+        self.assertIn("open(dir, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)",body)
+        self.assertIn("fstat(fd, &actual)",body)
+        self.assertIn("S_ISDIR(actual.st_mode)",body)
+        self.assertNotIn("expected.st_dev",body)
+        self.assertNotIn("expected.st_ino",body)
+
     def test_ps5_absolute_path_compatibility_and_interrupted_install(self):
         # Emulate the observed errno=3 failure even if the Linux host's
         # directory-relative syscalls work normally.
