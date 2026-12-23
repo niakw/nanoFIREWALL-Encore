@@ -35,4 +35,4 @@ Pour revenir à la version précédente, désactiver l'autoload **repo/**, réac
 
 **Limites :** la réussite du démarrage et le chemin de routage IPv4 sur firmware 13.60 ne qualifient pas encore l'extinction, le repos, le réveil de la manette, toutes les voies WAN ou les autres versions. En cas de doute, garder l'autoload désactivé.
 
-Voir [notes de release v0.1.3](releases/v0.1.3.fr.md) et [version anglaise](PAYLOAD_MANAGER_MIGRATION.md).
+Voir [notes de release v0.1.4](releases/v0.1.4.fr.md) et [version anglaise](PAYLOAD_MANAGER_MIGRATION.md).

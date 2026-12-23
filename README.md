@@ -7,7 +7,7 @@
 
 [![PS5 firmware](https://img.shields.io/badge/PS5-13.60-394965)](docs/HARDWARE_FINAL_GATE.md)
 [![Build](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml/badge.svg)](https://github.com/niakw/nanoFIREWALL-Encore/actions/workflows/diagnostic.yml)
-[![Release status](https://img.shields.io/badge/Stable-v0.1.3-blue)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.3)
+[![Release status](https://img.shields.io/badge/Stable-v0.1.4-blue)](https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.4)
 
 **Get started:** [**Install with Payload Manager**](docs/INSTALL.md) · [Manual ZIP/ELF download](https://github.com/niakw/nanoFIREWALL-Encore/releases/latest) · [**Choose a firewall mode**](#choose-a-mode)
 
@@ -27,15 +27,15 @@ It is built to give console owners a choice: prevent ordinary WAN access, deny s
 
 > **Current release boundary:** firmware **13.60**. Console runs now validate the manual `no_internet` path and the current `allow_internet_except` native-selective path. The latter recovered inherited stale routes, removed both WAN defaults, installed owned `/1 + /1` IPv4 transport plus 5,478 more-specific loopback deny routes, proved a send-success → `ENETUNREACH` transition, and remained resident under reconciliation. This is **not** a global zero-leak or all-IPFW-path certification: `block_internet_except`, independent external packet capture, boot-time autoload lifecycle, physical interface switchover and other firmware versions remain outside the qualified scope. The package never edits autoload automatically.
 
-## Release update · v0.1.3 · firmware 13.60
+## Release update · v0.1.4 · firmware 13.60
 
-This release adds self-contained installation resources in the ELF, verified offline IP/database safeguards, safer recovery from malformed configuration, PS5 startup notifications, and a shared **official stable release** Payload Manager catalog for nanoDNS + nanoFirewall. Firmware-13.60 hardware logs validate the startup and native-selective route path after a directory-bootstrap fallback. Complete shutdown, rest mode and controller wake remain unqualified. See [detailed changes](docs/releases/v0.1.3.md), [French notes](docs/releases/v0.1.3.fr.md) and [repository/autoload migration](docs/PAYLOAD_MANAGER_MIGRATION.md) / [en français](docs/PAYLOAD_MANAGER_MIGRATION.fr.md).
+The HTTPS database check now runs independently of the firmware version after eligible local activation. This version also validates the installation directory through its open descriptor and refreshes the bundled IP data. SDK and firewall qualification requirements remain unchanged. See [detailed changes](docs/releases/v0.1.4.md), [French notes](docs/releases/v0.1.4.fr.md) and [repository/autoload migration](docs/PAYLOAD_MANAGER_MIGRATION.md) / [en français](docs/PAYLOAD_MANAGER_MIGRATION.fr.md).
 
 ## Standalone ELF and installation ZIP
 
 **First installation with Payload Manager:** add `https://raw.githubusercontent.com/niakw/nanoDNS-Encore/main/payloads/payloads.json` under **Settings → Manage Sources → Add Source**, refresh, then choose **Install** on **nanoFirewall-Encore**. This installs the official release ELF into `repo/nanofirewall-encore@…`, **without first copying a ZIP or local ELF**. One shared JSON catalog lists both Encore apps; use one source only. [Full installation guide](docs/INSTALL.md).
 
-**Current v0.1.3 asset refresh:** the existing release's ELF **and matching ZIP were replaced in place** with the CI-tested first-install compatibility improvement (commit `99b57170`); the release number/tag were not changed. The ELF embeds the nine non-executable resources and attempts to create `/data/nanofirewall` with an absolute-path fallback when native `*at` directory operations fail. Existing user files are preserved, and an unsafe bootstrap refuses network mutation. **A completely empty first installation has not been tested on real PS5 hardware**; use the full release ZIP if the autonomous setup fails. [Technical details](docs/ELF_FIRST_INSTALL_COMPAT.md). The stable source JSON uses the release ELF, not the separate CI candidate on `main`.
+The ELF embeds the nine non-executable resources and attempts to create `/data/nanofirewall` with an absolute-path fallback when native `*at` directory operations fail. Existing user files are preserved, and an unsafe bootstrap refuses network mutation. **A completely empty first installation has not been tested on real PS5 hardware**; use the full release ZIP if the autonomous setup fails. [Technical details](docs/ELF_FIRST_INSTALL_COMPAT.md). The stable source JSON uses the release ELF, not the separate CI candidate on `main`.
 
 ## Firmware compatibility & community testing
 

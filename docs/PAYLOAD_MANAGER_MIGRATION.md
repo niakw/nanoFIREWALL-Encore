@@ -35,4 +35,4 @@ To roll back, disable repo autoload before re-enabling **one** saved local slot,
 
 **Limitations:** the tested PS5 13.60 logs validate startup and the selective native route path, not complete shutdown, rest mode, controller wake, full Sony WAN path interception or other firmware. Leave autoload disabled if in doubt.
 
-See [release notes](releases/v0.1.3.md).
+See [release notes](releases/v0.1.4.md).

@@ -24,7 +24,7 @@ The new host regression forces `mkdirat/openat/fstatat/linkat/unlinkat` to fail 
 
 **Not yet demonstrated on PS5 13.60:** `mkdir` of an absent `/data/nanofirewall`, durable creation/linking of all resources, power-loss interruption during installation, startup behavior with no existing config, and autoloading the refreshed stable ELF. The console's filesystem may reject operations that pass host tests.
 
-**Current installation recommendation:** if [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) is installed, add **one** shared Encore JSON source and install nanoFirewall-Encore directly into `repo/nanofirewall-encore@…`, without a preliminary local ZIP/FTP installation. If the ELF cannot create its resources on a fresh system, preserve logs and use the updated `v0.1.3` ZIP as a fallback. The change passed [host and PS5 SDK CI](https://github.com/niakw/nanoFIREWALL-Encore/actions/runs/48187871996), **not** a new first-install console test. [Installation details](INSTALL.md).
+**Current installation recommendation:** if [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) is installed, add **one** shared Encore JSON source and install nanoFirewall-Encore directly into `repo/nanofirewall-encore@…`, without a preliminary local ZIP/FTP installation. If the ELF cannot create its resources on a fresh system, preserve logs and use the [latest release ZIP](https://github.com/niakw/nanoFIREWALL-Encore/releases/latest) as a fallback. The change passed [host and PS5 SDK CI](https://github.com/niakw/nanoFIREWALL-Encore/actions/runs/48187871996), **not** a new first-install console test. [Installation details](INSTALL.md).
 
 ## Future community reports
 
