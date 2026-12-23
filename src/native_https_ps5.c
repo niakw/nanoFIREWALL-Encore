@@ -20,8 +20,13 @@
 #define NF_GITHUB_HEADER_MAX 16384u
 #define NF_GITHUB_TIMEOUT_MS 15000u
 
+/* This file uses no firmware offsets or private layouts. The list only limits
+ * where the update starts; 14.xx is admitted but not console-tested. */
 int nf_https_ready(const nf_https_context *c) {
-    return c&&c->major==13&&c->minor==60;
+    if(!c)return 0;
+    if(c->major==13)return c->minor==60;
+    return c->major==14&&(c->minor==0||c->minor==10||c->minor==20||
+                          c->minor==22||c->minor==23);
 }
 static uint64_t monotonic(void) {
     struct timespec t;
