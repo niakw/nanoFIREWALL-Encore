@@ -24,19 +24,19 @@
       "id": "nanofirewall-encore",
       "name": "nanoFirewall-Encore",
       "filename": "nanofirewall.elf",
-      "url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.3/nanofirewall.elf",
+      "url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.4/nanofirewall.elf",
       "description": "Resident PS5 firewall with startup IP database updates over HTTPS and safer installation directory checks. Reference firmware 13.60.",
-      "version": "0.1.3",
-      "last_update": "2026-12-08",
+      "version": "0.1.4",
+      "last_update": "2026-12-23",
       "category": "Networking",
       "author": "niakw",
       "icon_key": "nanofirewall-encore",
       "details_url": "https://github.com/niakw/nanoFIREWALL-Encore#readme",
       "source": "https://github.com/niakw/nanoFIREWALL-Encore",
-      "checksum": "e3676b49d1fcfa141029e65d61522a3799d0ad7f03cf1160ec17e70c8b112017",
-      "release_version": "v0.1.3",
-      "release_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.3",
-      "release_elf_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.3/nanofirewall.elf"
+      "checksum": "149bf8f3f479abc633402a092c9e2e2f6d9a7e82812c0521777816466349bc4e",
+      "release_version": "v0.1.4",
+      "release_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/tag/v0.1.4",
+      "release_elf_url": "https://github.com/niakw/nanoFIREWALL-Encore/releases/download/v0.1.4/nanofirewall.elf"
     }
   ]
 }
