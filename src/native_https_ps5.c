@@ -20,14 +20,6 @@
 #define NF_GITHUB_HEADER_MAX 16384u
 #define NF_GITHUB_TIMEOUT_MS 15000u
 
-/* This file uses no firmware offsets or private layouts. The list only limits
- * where the update starts; 14.xx is admitted but not console-tested. */
-int nf_https_ready(const nf_https_context *c) {
-    if(!c)return 0;
-    if(c->major==13)return c->minor==60;
-    return c->major==14&&(c->minor==0||c->minor==10||c->minor==20||
-                          c->minor==22||c->minor==23);
-}
 static uint64_t monotonic(void) {
     struct timespec t;
     if(clock_gettime(CLOCK_MONOTONIC,&t)!=0||t.tv_sec<0)return 0;
@@ -153,8 +145,9 @@ int nf_https_fetch(void *opaque,const char *name,char *out,size_t capacity,size_
     if(!size)return -1;
     *size=0;
     const nf_https_context *context=opaque;
-    if(!nf_https_ready(context)||!name||!out||!capacity||
+    if(!context||!name||!out||!capacity||
        (strcmp(name,"domain-ip-manifest.tsv")&&strcmp(name,"deny-ip.db")&&strcmp(name,"allow-ip.db")))return -1;
+    if(context->stop&&context->stop(context->stop_ctx))return -1;
     uint64_t start=monotonic();
     time_t wall=time(NULL);
     if(!start||wall<1700000000)return -1;

@@ -945,7 +945,7 @@ static int run_packet_runtime(
     static update_job update;
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
-    update.https=(nf_https_context){.major=firmware->major,.minor=firmware->minor,.stop=network_worker_stopping};
+    update.https=(nf_https_context){.stop=network_worker_stopping};
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     nf_qualification_counter_state qualification_counters={0};
@@ -1328,7 +1328,7 @@ static int run_packet_runtime(
 
     /* Exactly one startup attempt, only after the local plan is active and verified. */
     if(!safeguard_mode&&g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded&&nf_db_mode_supported(policy->runtime.mode)) {
-        if(nf_https_ready(&update.https)&&pthread_create(&update.thread,NULL,update_worker,&update)==0) {
+        if(pthread_create(&update.thread,NULL,update_worker,&update)==0) {
             update.running=1;
             puts("[nanofirewall] github-update=startup-check-once");
         } else puts("[nanofirewall] github-update=unavailable-local-retained");
