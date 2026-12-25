@@ -46,7 +46,7 @@ BOOTSTRAP_SOURCES := src/install_resources.c src/standalone_bootstrap.c
 $(EMBEDDED_ASSETS): FORCE
 	python3 tools/embed_install_resources.py --output $@
 
-$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES) $(BOOTSTRAP_SOURCES) $(EMBEDDED_ASSETS) src/install_resources.h src/official_domain_names.inc $(BEARSSL_LIB) $(BEARSSL_ROOT)/github_trust.inc
+$(RUNTIME_CANDIDATE_ELF): $(RUNTIME_SOURCES) $(BOOTSTRAP_SOURCES) $(EMBEDDED_ASSETS) src/install_resources.h src/official_domain_names.inc src/ps5_power_state.h $(BEARSSL_LIB) $(BEARSSL_ROOT)/github_trust.inc
 	$(CC) $(CFLAGS) $(BEARSSL_FLAGS) -DNF_BUILD_SHA='"$(BUILD_SHA)"' -DNF_IPFW_PROBE_EMBEDDED -DNF_STANDALONE_BOOTSTRAP -Ibuild-embedded -pthread -o $@ $(RUNTIME_SOURCES) $(BOOTSTRAP_SOURCES) $(BEARSSL_LIB)
 
 $(MUTATION_PROBE_ELF): src/mutation_probe.c src/mutation_probe_profile.c \

@@ -20,6 +20,7 @@
 #include "selective_route_ps5.h"
 #include "native_selective_route_ps5.h"
 #include "selective_probe_errno.h"
+#include "ps5_power_state.h"
 
 #include <ps5/kernel.h>
 #include <errno.h>
@@ -78,9 +79,12 @@ static volatile sig_atomic_t g_stop_signal = 0;
 static atomic_int worker_stop = ATOMIC_VAR_INIT(0);
 #define NF_STOP_WORKER_WAIT_MS 500u
 #define NF_EXIT_WORKER_STALLED 18
+static int check_power_stop(void);
 static int network_worker_stopping(void *ctx) {
     (void)ctx;
-    return !g_running||atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
+    if(!g_running) return 1;
+    if(check_power_stop()) return 1;
+    return atomic_load_explicit(&worker_stop,memory_order_acquire)!=0;
 }
 
 /* UI feedback is optional. Never use it to qualify enforcement or block launch. */
@@ -106,6 +110,29 @@ static void nf_notify_launch(const char *mode, const char *status) {
 static void on_signal(int signal_number) {
     g_stop_signal = signal_number;
     g_running = 0;
+}
+
+static ps5_power_monitor g_power_monitor;
+static pthread_mutex_t g_power_monitor_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Best-effort observation of firmware power requests. If both event flags
+ * are unavailable the existing SIGINT/SIGTERM path remains the only stop
+ * source. The stop is one-way and never claims a completed power transition.
+ * The mutex keeps worker stop callbacks and the main loops consistent. */
+static int check_power_stop(void) {
+    unsigned state = 0;
+    uint64_t status = 0;
+    int detected = 0;
+    pthread_mutex_lock(&g_power_monitor_lock);
+    if(ps5_power_monitor_poll(&g_power_monitor, &state, &status)) {
+        detected = 1;
+        nf_log_printf("[nanofirewall] lifecycle power-request=SHUTDOWN state=%u status=0x%llx; "
+                      "graceful-stop=REQUESTED\n",
+                      state, (unsigned long long)status);
+        g_running = 0;
+    }
+    pthread_mutex_unlock(&g_power_monitor_lock);
+    return detected || !g_running;
 }
 
 static uint64_t monotonic_ms(void) {
@@ -459,11 +486,14 @@ static int stub_verify(void *ctx) {
 
 static void sleep_ms(uint32_t milliseconds) {
     while(g_running && milliseconds) {
+        (void)check_power_stop();
+        if(!g_running) break;
         uint32_t step=milliseconds>100u?100u:milliseconds;
         struct timespec requested={.tv_sec=0,.tv_nsec=(long)step*1000000L};
         while(g_running && nanosleep(&requested,&requested)!=0) {
             if(errno!=EINTR)return;
         }
+        (void)check_power_stop();
         milliseconds-=step;
     }
 }
@@ -777,6 +807,7 @@ static int run_packet_runtime(
     const nf_firmware_version *firmware, int safeguard_mode) {
     const nf_ipfw_qualification_profile *qualification =
         nf_ipfw_qualification_current();
+    if(check_power_stop() || !g_running) return 0;
 
     int qualified=nf_ipfw_qualification_allows_runtime(qualification,firmware->major,firmware->minor);
     nf_status_policy_kind status_assurance =
@@ -805,7 +836,7 @@ static int run_packet_runtime(
        policy->runtime.mode==NF_MODE_BLOCK_INTERNET_EXCEPT)
         nf_log_printf("[nanofirewall] ipfw-interface-policy mode=%s generated-default-and-table=ANY_INTERFACE ipv4=IN_SCOPE ipv6=IN_SCOPE interface-name-assumptions=NONE actual-packet-interception=NOT_PROVEN\n",
                       runtime_mode_name(policy->runtime.mode));
-    if(!g_running)return 0;
+    if(check_power_stop()||!g_running)return 0;
 
     /* Re-evaluate the interfaces after DNS table preparation has not yet
      * begun; this is strictly an identity census, not an ifconfig reset. */
@@ -954,6 +985,7 @@ static int run_packet_runtime(
     int counters_available=-1;
     unsigned packet_evidence=0;
     uint64_t sequence = 1;
+    (void)check_power_stop();
     if(!g_running) {
         nf_packet_runtime_fini(&runtime);
         nf_kernel_trace_stop();
@@ -977,6 +1009,7 @@ static int run_packet_runtime(
     }
     nf_packet_runtime_result result =
         nf_packet_runtime_start(&runtime, monotonic_ms());
+    (void)check_power_stop();
     if(result==NF_PACKET_RUNTIME_OK && g_running){
         if(nf_ipfw_backend_ps5_activate(&backend)!=0)
             result=NF_PACKET_RUNTIME_APPLY_FAILED;
@@ -1638,9 +1671,12 @@ static int run_packet_runtime(
 
 static int run_observe_runtime(app_context *app,const nf_firewall_policy *policy) {
     uint64_t sequence=0;int last=-2;
+    if(check_power_stop()) return 0;
     if (g_running)
         nf_notify_launch("observe", "OBSERVE ONLY - no filtering");
     while(g_running) {
+        (void)check_power_stop();
+        if(!g_running) break;
         nf_runtime_snapshot snapshot;
         int rc=nf_ps5_collect_packet_scope(&app->snapshot,&snapshot);
         ++sequence;
@@ -1664,6 +1700,7 @@ static int run_route_runtime(
     const nf_firmware_version *firmware) {
     const nf_qualification_profile *qualification =
         nf_qualification_current();
+    if(check_power_stop() || !g_running) return 0;
 
     nf_backend backend = {
         .remove_route = stub_remove,
@@ -1720,6 +1757,12 @@ static int run_route_runtime(
         return 7;
     }
 
+    (void)check_power_stop();
+    if(!g_running) {
+        if (sony_open)
+            (void)nf_sony_adapter_close(&sony);
+        return 0;
+    }
     nf_runtime_result result = nf_runtime_start(&runtime);
     if (result == NF_RUNTIME_UNQUALIFIED) {
         if (sony_open)
@@ -1779,6 +1822,8 @@ int main(void) {
     sigemptyset(&action.sa_mask);
     if(sigaction(SIGINT,&action,NULL)!=0||sigaction(SIGTERM,&action,NULL)!=0)
         return 17;
+    ps5_power_monitor_open(&g_power_monitor);
+    (void)check_power_stop();
 #ifdef NF_STANDALONE_BOOTSTRAP
     int install_dir = nf_bootstrap_open_dir("/data", "nanofirewall");
     int bootstrap_dir_errno = install_dir < 0 ? errno : 0;
@@ -1846,8 +1891,21 @@ int main(void) {
     puts("nanoFirewall-Encore resident");
     printf("[nanofirewall] version=%s build-commit=%s custom-policy=official-mask-and-negative-cache-v3\n",NF_APP_VERSION,NF_BUILD_SHA);
     puts("Resident runtime; active mode publishes its explicit assurance kind; package does not modify autoload.");
-    if (g_running)
-        nf_notify_launch("startup", "LOADING - policy not yet active");
+    printf("[nanofirewall] power-monitor=%s\n",
+           ps5_power_monitor_available(&g_power_monitor)?"READY":"UNAVAILABLE");
+    if(g_power_monitor.stop_requested)
+        nf_log_printf("[nanofirewall] lifecycle power-request=SHUTDOWN state=%u status=0x%llx; "
+                      "graceful-stop=REQUESTED\n",
+                      g_power_monitor.stop_state,
+                      (unsigned long long)g_power_monitor.stop_status);
+    if(!g_running) {
+        puts("[nanofirewall] shutdown: startup cancelled before policy load; no network changes");
+        ps5_power_monitor_close(&g_power_monitor);
+        nf_log_close();
+        nf_ps5_lock_release(&lock_fd);
+        return 0;
+    }
+    nf_notify_launch("startup", "LOADING - policy not yet active");
 
     nf_firewall_policy policy;
     nf_firewall_policy_init(&policy);
@@ -1956,6 +2014,7 @@ int main(void) {
     /* Common topology preflight runs before the first IPFW, routing or
      * other network mutation for all five modes. Read-only observation
      * keeps working even if its full census is unavailable. */
+    (void)check_power_stop();
     int inventory_rc=nf_ps5_network_inventory_startup(
         &app.snapshot,&app.inventory_signature);
     if(inventory_rc==0)
@@ -1989,6 +2048,7 @@ int main(void) {
         nf_firewall_policy_free(&policy);
         return 13;
     }
+    (void)check_power_stop();
     if (nf_ps5_status_init(
             &app.status, NF_PS5_STATUS_PATH,
             policy.runtime.reconcile_ms) != 0) {
@@ -2013,6 +2073,7 @@ int main(void) {
            policy.runtime.mode==NF_MODE_OBSERVE?"observe":
            (policy.runtime.mode==NF_MODE_NO_INTERNET&&!ipfw_ready&&
             !nf_ipfw_allows_manual_resident())?"route":"ipfw");
+    (void)check_power_stop();
     if (!g_running) {
         puts("[nanofirewall] shutdown: startup cancelled before runtime admission");
         exit_code = 0;
@@ -2046,6 +2107,7 @@ int main(void) {
            runtime_mode_name(policy.runtime.mode),exit_code);
     nf_log_printf("[nanofirewall] lifecycle phase=STOP_RETURN signal=%d exit=%d; power-transition=UNVERIFIED\n",
                   (int)g_stop_signal,exit_code);
+    ps5_power_monitor_close(&g_power_monitor);
     nf_log_close();
     nf_ps5_lock_release(&lock_fd);
     nf_firewall_policy_free(&policy);
