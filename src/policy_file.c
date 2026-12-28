@@ -296,7 +296,7 @@ static nf_policy_file_result nf_firewall_policy_parse_internal(
     p.skipped_sensitive_lines=corrupt_rows;
     int section = SECTION_NONE;
     int seen_fw = 0, seen_rules = 0, seen_allow = 0, seen_deny = 0;
-    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0, seen_debug = 0, seen_block_wan = 0;
+    int seen_mode = 0, seen_reconcile = 0, seen_qualification = 0, seen_debug = 0, seen_block_wan = 0, seen_update_dns = 0;
 
     char *cur = buf;
     while (*cur) {
@@ -473,6 +473,12 @@ static nf_policy_file_result nf_firewall_policy_parse_internal(
             else if(!strcmp(value,"0")||!strcmp(value,"1")){
                 p.runtime.debug=(uint8_t)(value[0]=='1');seen_debug=1;
             }else result=NF_POLICY_FILE_BAD_DEBUG;
+        } else if (strcmp(key, "update_dns") == 0) {
+            if (seen_update_dns) result = NF_POLICY_FILE_DUPLICATE_KEY;
+            else if (!strcmp(value, "system") || !strcmp(value, "nanodns")) {
+                p.runtime.update_use_nanodns = !strcmp(value, "nanodns");
+                seen_update_dns = 1;
+            } else result = NF_POLICY_FILE_BAD_UPDATE_DNS;
         } else if (strcmp(key, "block_wan") == 0) {
             if (seen_block_wan) result = NF_POLICY_FILE_DUPLICATE_KEY;
             else if (!strcmp(value, "true") || !strcmp(value, "1")) {
@@ -634,6 +640,7 @@ const char *nf_policy_file_result_name(nf_policy_file_result r) {
     case NF_POLICY_FILE_OOM: return "OOM";
     case NF_POLICY_FILE_BAD_DEBUG: return "BAD_DEBUG";
     case NF_POLICY_FILE_BAD_BLOCK_WAN: return "BAD_BLOCK_WAN";
+    case NF_POLICY_FILE_BAD_UPDATE_DNS: return "BAD_UPDATE_DNS";
     default: return "UNKNOWN";
     }
 }

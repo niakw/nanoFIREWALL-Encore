@@ -17,6 +17,12 @@ Current stage: **scoped firmware-13.60 v0.1.1 release complete**. The resident r
 - Require all normal host tests and the pinned PS5-SDK build to pass on the exact HEAD; no documentation-only green CI or old artifact can stand in for that.
 - No new user console tests for block_internet_except. Hardware qualification for that mode remains unproven.
 
+## Startup updater regression tests
+
+Run `tools/build_bearssl.sh` with the pinned SDK. Its offline HTTPS tests cover response parsing, resolver isolation, delayed retries, cancellation, deadline expiry, blocked answers and a peer closing during TLS. Run the config and policy-file tests for missing, explicit, duplicate and invalid `update_dns` settings.
+
+For a separate integration check, compare an up-to-date database with a stale copy against the published manifest. With a loopback test listener, drop the first query and check for a successful second attempt. Return `0.0.0.0` and check for local retention without a resolver switch. Distinguish host results from console qualification.
+
 ## Offline gate — required on the exact HEAD
 
 1. Build all six PS5 targets with the pinned SDK and warnings as errors:

@@ -30,6 +30,10 @@ make -C "$deps/bearssl" -j2 BUILD="$deps/host" CC=cc LD=cc "$deps/host/brssl"
 "$deps/host/brssl" ta -q "$deps/roots.pem" > "$deps/github_trust.inc"
 grep -Eq '^#define TAs_NUM +2$' "$deps/github_trust.inc"
 cc -D_DEFAULT_SOURCE -Wall -Wextra -Werror -std=c11 -I"$deps/bearssl/inc" -I"$deps" \
-  "$root/src/native_https_ps5.c" "$root/tests/test_https_response.c" "$deps/host/libbearssl.a" -o "$deps/https-tests"
+  "$root/src/native_https_ps5.c" "$root/src/local_dns_fallback_ps5.c" "$root/src/dns_packet.c" \
+  "$root/tests/test_https_response.c" "$deps/host/libbearssl.a" -o "$deps/https-tests"
 "$deps/https-tests"
+cc -D_DEFAULT_SOURCE -Wall -Wextra -Werror -std=c11 -I"$deps/bearssl/inc" -I"$deps" \
+  "$root/tests/test_update_dns.c" "$deps/host/libbearssl.a" -o "$deps/update-dns-tests"
+"$deps/update-dns-tests"
 make -C "$deps/bearssl" -j2 BUILD="$deps/ps5" CC="$PS5_PAYLOAD_SDK/bin/prospero-clang" AR=ar "$deps/ps5/libbearssl.a"

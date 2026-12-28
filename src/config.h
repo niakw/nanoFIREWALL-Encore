@@ -29,6 +29,7 @@ typedef struct {
     uint32_t reconcile_ms;
     uint8_t debug;
     uint8_t block_wan;
+    uint8_t update_use_nanodns;
 } nf_config;
 
 typedef enum {
@@ -46,7 +47,8 @@ typedef enum {
     NF_CONFIG_BAD_RECONCILE,
     NF_CONFIG_STRICT_WITHOUT_LAN,
     NF_CONFIG_BAD_DEBUG,
-    NF_CONFIG_BAD_BLOCK_WAN
+    NF_CONFIG_BAD_BLOCK_WAN,
+    NF_CONFIG_BAD_UPDATE_DNS
 } nf_config_result;
 
 void nf_config_defaults(nf_config *config);

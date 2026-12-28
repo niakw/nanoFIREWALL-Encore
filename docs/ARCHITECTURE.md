@@ -19,6 +19,8 @@ Prioritize native Sony networking interfaces (libSceNet, libSceNetCtl), not kern
 ## Independent components
 nanoFirewall-Encore owns route/isolation policy, lifecycle, state, tests and standalone ELF. nanoDNS-Encore owns its current 124 mandatory patterns, resolver and standalone ELF; no duplicated source. nanoSuite-Encore is a packaging product: byte-identical independently released ELFs/INIs, version pair and SHA-256 manifest. No third process or shared writable configuration. Initially keep the suite packaging in this repository; separate distribution repository only if needed.
 
+The database updater uses the system resolver unless explicitly configured to query nanoDNS on loopback. It reuses the DNS packet parser without calling the public fallback pool. The updater runs as one startup job with [bounded connection retries](STATUS_CONTRACT.md). Resolver selection does not affect policy materialization.
+
 ## Policy modes
 - `observe`: development/qualification only; no mutations.
 - `no_internet` (legacy alias `strict`): deny WAN by default while preserving explicitly trusted/proven LAN. Route-isolation may be used as a fallback backend for this one profile.

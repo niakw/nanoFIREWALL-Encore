@@ -108,6 +108,23 @@ static void oversized_input_is_rejected_before_copy(void) {
     assert(nf_config_parse(data,sizeof(data),&c)==NF_CONFIG_TOO_LARGE);
 }
 
+static void test_update_dns(void) {
+    nf_config c;
+    const char *text="[firewall]\nmode=allow_internet_except\n\n";
+    assert(nf_config_parse(text,strlen(text),&c)==NF_CONFIG_OK);
+    assert(c.update_use_nanodns==0u);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=nanodns\n";
+    assert(nf_config_parse(text,strlen(text),&c)==NF_CONFIG_OK);
+    assert(c.update_use_nanodns==1u);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=system\n";
+    assert(nf_config_parse(text,strlen(text),&c)==NF_CONFIG_OK);
+    assert(c.update_use_nanodns==0u);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=other\n";
+    assert(nf_config_parse(text,strlen(text),&c)==NF_CONFIG_BAD_UPDATE_DNS);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=system\nupdate_dns=nanodns\n";
+    assert(nf_config_parse(text,strlen(text),&c)==NF_CONFIG_DUPLICATE_KEY);
+}
+
 static void test_block_wan(void) {
     nf_config c;
     nf_config_defaults(&c);
@@ -140,6 +157,7 @@ static void valid_ini_encoding_and_comments(void) {
 
 int main(void) {
     valid_ini_encoding_and_comments();
+    test_update_dns();
     test_block_wan();
     nf_config debug_cfg;
     const char *debug_on="[firewall]\ndebug=1\n";

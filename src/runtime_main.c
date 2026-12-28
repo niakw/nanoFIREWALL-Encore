@@ -521,8 +521,10 @@ static void *update_worker(void *opaque) {
     update_job *job=opaque;
     char *local=NULL,*fresh=NULL;size_t len=0,bytes=0;
     int rc=-1;
+    job->https.stage="local-read";
     if(nf_ps5_read_base(job->mode,&local,&len)==0)
         rc=nf_db_fetch_update(job->mode,local,len,nf_https_fetch,&job->https,&fresh,&bytes);
+    else job->https.sys_error=errno;
     free(local);
     job->bytes=fresh;job->size=bytes;job->result=rc;
     atomic_store_explicit(&job->done,1,memory_order_release);
@@ -976,7 +978,8 @@ static int run_packet_runtime(
     static update_job update;
     atomic_init(&update.done,0);
     update.mode=policy->runtime.mode;
-    update.https=(nf_https_context){.stop=network_worker_stopping};
+    update.https=(nf_https_context){.stop=network_worker_stopping,
+        .use_nanodns=policy->runtime.update_use_nanodns};
     static nf_reject_tracker tracker;
     memset(&tracker,0,sizeof(tracker));
     nf_qualification_counter_state qualification_counters={0};
@@ -1359,7 +1362,7 @@ static int run_packet_runtime(
        policy->runtime.mode==NF_MODE_ALLOW_INTERNET_EXCEPT&&!selective_route_active)
         sce_dump_active=nf_sce_net_dump_start()==0;
 
-    /* Exactly one startup attempt, only after the local plan is active and verified. */
+    /* Exactly one startup job, only after the local plan is active and verified. */
     if(!safeguard_mode&&g_running&&result==NF_PACKET_RUNTIME_OK&&policy->domain_database_loaded&&nf_db_mode_supported(policy->runtime.mode)) {
         if(pthread_create(&update.thread,NULL,update_worker,&update)==0) {
             update.running=1;
@@ -1457,6 +1460,11 @@ static int run_packet_runtime(
         if(!safeguard_mode && g_running && result==NF_PACKET_RUNTIME_OK && policy->domain_database_loaded) {
             if(update.running&&atomic_load_explicit(&update.done,memory_order_acquire)) {
                 pthread_join(update.thread,NULL);update.running=0;
+                const nf_https_context *h=&update.https;
+                printf("[nanofirewall] github-check resolver=%s file=%s stage=%s attempts=%u first-error=%s gai=%d errno=%d tls=%d http=%u\n",
+                       h->use_nanodns?"nanoDNS":"system",h->resource?h->resource:"local",
+                       h->stage?h->stage:"none",h->attempts,h->first_failure?h->first_failure:"none",
+                       h->dns_error,h->sys_error,h->tls_error,h->http_status);
                 if(update.result==1) {
                     nf_packet_runtime_result validated=nf_db_validate_next(&runtime,policy,update.bytes,update.size,monotonic_ms());
                     if(validated==NF_PACKET_RUNTIME_OK) {

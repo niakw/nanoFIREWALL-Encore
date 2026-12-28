@@ -55,6 +55,10 @@ static int query_one(const char *server,const char *host,uint16_t type,
     close(fd);return -1;
 }
 
+int nf_update_dns(const char *host,nf_dns_resolution *out,nf_dns_stop_fn stop,void *ctx) {
+    return query_one("127.0.0.1",host,1u,out,stop,ctx);
+}
+
 static int merge_resolution(nf_dns_resolution *out,const nf_dns_resolution *in){
     for(size_t i=0;i<in->count;++i){
         nf_rule_family family=in->families[i];
