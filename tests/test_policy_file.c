@@ -163,6 +163,29 @@ static void generated_nanodns4096_profile_parses_all_domains(void) {
     free(data);
 }
 
+static void test_update_dns(void) {
+    nf_firewall_policy p;
+    nf_firewall_policy_init(&p);
+    const char *text="[firewall]\nmode=allow_internet_except\n\n";
+    assert(nf_firewall_policy_parse(text,strlen(text),&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.update_use_nanodns==0u);
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=nanodns\n";
+    assert(nf_firewall_policy_parse(text,strlen(text),&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.update_use_nanodns==1u);
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=system\n";
+    assert(nf_firewall_policy_parse(text,strlen(text),&p)==NF_POLICY_FILE_OK);
+    assert(p.runtime.update_use_nanodns==0u);
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=other\n";
+    assert(nf_firewall_policy_parse(text,strlen(text),&p)==NF_POLICY_FILE_BAD_UPDATE_DNS);
+    nf_firewall_policy_free(&p);nf_firewall_policy_init(&p);
+    text="[firewall]\nmode=allow_internet_except\nupdate_dns=system\nupdate_dns=nanodns\n";
+    assert(nf_firewall_policy_parse(text,strlen(text),&p)==NF_POLICY_FILE_DUPLICATE_KEY);
+    nf_firewall_policy_free(&p);
+}
+
 static void test_block_wan(void) {
     nf_firewall_policy p;
     const char *legacy="[firewall]\nmode=allow_internet_except\n";
@@ -201,6 +224,7 @@ static void malformed_advanced_rule_recovery_keeps_valid_rows(void) {
 
 int main(void) {
     malformed_advanced_rule_recovery_keeps_valid_rows();
+    test_update_dns();
     test_block_wan();
     nf_firewall_policy debug_p;nf_firewall_policy_init(&debug_p);
     const char *debug_on="[firewall]\nmode=no_internet\ndebug=1\n";

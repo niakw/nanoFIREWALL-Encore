@@ -5,6 +5,7 @@
 #include "github_trust.inc"
 #include <sys/socket.h>
 #include <netdb.h>
+#include "local_dns_ps5.h"
 #include <netinet/in.h>
 #include <poll.h>
 #include <fcntl.h>
@@ -26,7 +27,7 @@ static uint64_t monotonic(void) {
     return (uint64_t)t.tv_sec*1000u+(uint64_t)t.tv_nsec/1000000u;
 }
 typedef struct {
-    const nf_https_context *context;
+    nf_https_context *context;
     int fd;
     uint64_t deadline;
 } transport;
@@ -70,35 +71,98 @@ static int write_socket(void *opaque,const unsigned char *buf,size_t n) {
     }
     return -1;
 }
-static int connect_github(transport *t) {
-    /* The pinned PS5 SDK getaddrinfo supports IPv4 and numeric service.
-     * It has no exposed deadline; the resident's bounded worker shutdown
-     * covers that native DNS call. Do not bypass the configured resolver. */
-    struct addrinfo hints={.ai_family=AF_INET,.ai_socktype=SOCK_STREAM,.ai_protocol=IPPROTO_TCP},*addresses=NULL;
-    if(stopped(t)||getaddrinfo(NF_GITHUB_HOST,"443",&hints,&addresses)!=0)return -1;
-    int result=-1;
-    for(struct addrinfo *a=addresses;a&&!stopped(t);a=a->ai_next) {
-        t->fd=socket(a->ai_family,a->ai_socktype,a->ai_protocol);
-        if(t->fd<0)continue;
-        int flags=fcntl(t->fd,F_GETFL,0);
-        if(flags<0||fcntl(t->fd,F_SETFL,flags|O_NONBLOCK)!=0)goto next;
-#ifdef SO_NOSIGPIPE
-        int one=1;
-        if(setsockopt(t->fd,SOL_SOCKET,SO_NOSIGPIPE,&one,sizeof(one))!=0)goto next;
+static int connect_one(transport *t,const struct sockaddr *peer,socklen_t len) {
+    t->context->stage="socket";
+    t->context->sys_error=errno=0;
+    t->fd=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+    if(t->fd<0)return -1;
+    int flags=fcntl(t->fd,F_GETFL,0);
+    if(flags<0||fcntl(t->fd,F_SETFL,flags|O_NONBLOCK)!=0)goto fail;
+#if defined(SO_NOSIGPIPE) && !defined(MSG_NOSIGNAL)
+    int one=1;
+    if(setsockopt(t->fd,SOL_SOCKET,SO_NOSIGPIPE,&one,sizeof(one))!=0)goto fail;
 #elif !defined(MSG_NOSIGNAL)
 #error "A non-signalling socket write is required"
 #endif
-        if(connect(t->fd,a->ai_addr,a->ai_addrlen)!=0) {
-            if(errno!=EINPROGRESS||wait_socket(t,POLLOUT)!=0)goto next;
-            int error=0;socklen_t length=sizeof(error);
-            if(getsockopt(t->fd,SOL_SOCKET,SO_ERROR,&error,&length)!=0||error)goto next;
-        }
-        result=0;break;
-next:
-        close(t->fd);t->fd=-1;
+    t->context->stage="tcp";
+    if(connect(t->fd,peer,len)!=0) {
+        if(errno!=EINPROGRESS||wait_socket(t,POLLOUT)!=0)goto fail;
+        int error=0;socklen_t length=sizeof(error);
+        if(getsockopt(t->fd,SOL_SOCKET,SO_ERROR,&error,&length)!=0)goto fail;
+        if(error){errno=error;goto fail;}
+    }
+    return 0;
+fail:
+    t->context->sys_error=errno;
+    close(t->fd);t->fd=-1;
+    return -1;
+}
+
+typedef enum { CONNECT_OK, CONNECT_RETRY, CONNECT_REJECT } connect_result;
+
+static connect_result connect_system(transport *t) {
+    /* The SDK resolver has no exposed deadline. Keep the resident's bounded
+     * shutdown and check the remaining time before opening a socket. */
+    struct addrinfo hints={.ai_family=AF_INET,.ai_socktype=SOCK_STREAM,.ai_protocol=IPPROTO_TCP},*addresses=NULL;
+    t->context->stage="system";
+    int rc=getaddrinfo(NF_GITHUB_HOST,"443",&hints,&addresses);
+    if(rc!=0) {
+        t->context->dns_error=rc;
+        return rc==EAI_AGAIN?CONNECT_RETRY:CONNECT_REJECT;
+    }
+    connect_result result=CONNECT_RETRY;
+    for(struct addrinfo *a=addresses;a&&!stopped(t);a=a->ai_next) {
+        if(connect_one(t,a->ai_addr,a->ai_addrlen)==0){result=CONNECT_OK;break;}
     }
     freeaddrinfo(addresses);
     return result;
+}
+
+static connect_result connect_nanodns(transport *t) {
+    nf_dns_resolution answers={0};
+    t->context->stage="nanoDNS";
+    if(nf_update_dns(NF_GITHUB_HOST,&answers,t->context->stop,t->context->stop_ctx)!=0)
+        return CONNECT_RETRY;
+    if(answers.count>NF_DYNAMIC_IP_PER_DOMAIN_MAX)return CONNECT_REJECT;
+    connect_result result=CONNECT_REJECT; /* No usable address, e.g. a local block response. */
+    for(size_t i=0;i<answers.count&&!stopped(t);++i) {
+        const uint8_t *ip=answers.addresses[i];
+        if(answers.families[i]!=NF_RULE_AF_IPV4||ip[0]==0||ip[0]==127||
+           ip[0]>=224||ip[0]==10||(ip[0]==169&&ip[1]==254)||
+           (ip[0]==192&&ip[1]==168)||(ip[0]==172&&ip[1]>=16&&ip[1]<=31))continue;
+        struct sockaddr_in peer={0};
+#if defined(__FreeBSD__) || defined(__APPLE__)
+        peer.sin_len=sizeof(peer);
+#endif
+        peer.sin_family=AF_INET;
+        peer.sin_port=htons(443);
+        memcpy(&peer.sin_addr,ip,4);
+        if(connect_one(t,(struct sockaddr *)&peer,sizeof(peer))==0)return CONNECT_OK;
+        result=CONNECT_RETRY;
+    }
+    return result;
+}
+
+/* Retry connection setup only. DNS, backoff, TCP and TLS share the original
+ * per-file deadline. Never switch resolvers or retry a failed TLS/HTTP check. */
+static int connect_github(transport *t) {
+    nf_https_context *c=t->context;
+    for(unsigned attempt=1;attempt<=3&&!stopped(t);++attempt) {
+        c->attempts=attempt;
+        c->sys_error=c->dns_error=errno=0;
+        connect_result rc=c->use_nanodns?connect_nanodns(t):connect_system(t);
+        if(rc==CONNECT_OK){c->sys_error=0;return 0;}
+        if(!c->sys_error)c->sys_error=errno;
+        if(!c->first_failure)c->first_failure=c->stage;
+        if(rc!=CONNECT_RETRY||attempt==3)break;
+        /* Wait 2 s, then 6 s, with frequent shutdown checks. */
+        for(unsigned tick=0;tick<(attempt==1?40u:120u);++tick) {
+            if(stopped(t))return -1;
+            const struct timespec delay={.tv_nsec=50000000L};
+            if(nanosleep(&delay,NULL)!=0&&errno!=EINTR)return -1;
+        }
+    }
+    return -1;
 }
 
 int nf_https_content_length(char *header,size_t capacity,size_t *length) {
@@ -144,17 +208,32 @@ typedef struct {
 int nf_https_fetch(void *opaque,const char *name,char *out,size_t capacity,size_t *size) {
     if(!size)return -1;
     *size=0;
-    const nf_https_context *context=opaque;
+    nf_https_context *context=opaque;
+    if(context) {
+        context->stage="admission";
+        context->sys_error=context->dns_error=context->tls_error=0;
+        context->resource=name;
+        context->attempts=0;
+        context->first_failure=NULL;
+        context->http_status=0;
+    }
     if(!context||!name||!out||!capacity||
        (strcmp(name,"domain-ip-manifest.tsv")&&strcmp(name,"deny-ip.db")&&strcmp(name,"allow-ip.db")))return -1;
     if(context->stop&&context->stop(context->stop_ctx))return -1;
+    context->stage="clock";
     uint64_t start=monotonic();
     time_t wall=time(NULL);
     if(!start||wall<1700000000)return -1;
     transport t={.context=context,.fd=-1,.deadline=start+NF_GITHUB_TIMEOUT_MS};
-    tls_session *s=calloc(1,sizeof(*s));if(!s)return -1;
+    context->stage="allocation";
+    tls_session *s=calloc(1,sizeof(*s));
+    if(!s){context->sys_error=errno;return -1;}
     int rc=-1;
+    errno=0;
+    context->stage="connect";
     if(connect_github(&t)!=0||stopped(&t))goto done;
+    context->stage="tls";
+    errno=0;
     br_ssl_client_init_full(&s->ssl,&s->x509,TAs,TAs_NUM);
     br_ssl_engine_set_versions(&s->ssl.eng,BR_TLS12,BR_TLS12);
     static const uint16_t suites[]={
@@ -179,6 +258,7 @@ int nf_https_fetch(void *opaque,const char *name,char *out,size_t capacity,size_
         "Host: " NF_GITHUB_HOST "\r\nUser-Agent: nanoFirewall-Encore/1\r\n"
         "Accept-Encoding: identity\r\nConnection: close\r\n\r\n",name);
     if(len<0||(size_t)len>=sizeof(request)||br_sslio_write_all(&s->io,request,(size_t)len)<0||br_sslio_flush(&s->io)<0)goto done;
+    context->stage="headers";
     size_t n=0;
     while(n<NF_GITHUB_HEADER_MAX&&!stopped(&t)) {
         if(br_sslio_read(&s->io,s->header+n,1)!=1||!s->header[n])goto done;
@@ -187,11 +267,25 @@ int nf_https_fetch(void *opaque,const char *name,char *out,size_t capacity,size_
     }
     if(n<4||memcmp(s->header+n-4,"\r\n\r\n",4))goto done;
     s->header[n]=0;size_t body=0;
-    if(nf_https_content_length(s->header,capacity,&body)!=0||stopped(&t)||
-       br_sslio_read_all(&s->io,out,body)<0||stopped(&t))goto done;
+    if(n>=12&&!memcmp(s->header,"HTTP/1.",7)&&s->header[8]==' ') {
+        for(size_t i=9;i<12;++i) {
+            char ch=s->header[i];
+            if(ch<'0'||ch>'9'){context->http_status=0;break;}
+            context->http_status=context->http_status*10u+(unsigned)(ch-'0');
+        }
+    }
+    if(nf_https_content_length(s->header,capacity,&body)!=0||stopped(&t))goto done;
+    context->stage="body";
+    if(br_sslio_read_all(&s->io,out,body)<0||stopped(&t))goto done;
+    context->stage="verify";
     *size=body;rc=0;
 done:
+    if(rc!=0){
+        if(!context->first_failure)context->first_failure=context->stage;
+        if(t.fd>=0&&errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR)
+            context->sys_error=errno;
+        context->tls_error=br_ssl_engine_last_error(&s->ssl.eng);
+    }
     if(t.fd>=0)close(t.fd);
-    if(rc!=0)fprintf(stderr,"[nanofirewall] github HTTPS failed tls=%d\n",br_ssl_engine_last_error(&s->ssl.eng));
     free(s);return rc;
 }

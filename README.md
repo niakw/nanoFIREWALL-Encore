@@ -128,6 +128,19 @@ reconcile_ms=250
 
 Domain selectors are materialized into IP addresses **before** activation. A wildcard is not a real-time per-packet hostname filter. CDN IP rotation, shared hosting and stale observations limit exact domain-level isolation; the next database update is adopted only on a **subsequent launch**.
 
+### Optional DNS resolver for database updates
+
+The startup updater uses the system resolver by default. If nanoDNS is running
+on the same console, add `update_dns=nanodns` under `[firewall]` in the global
+configuration to send the updater's IPv4 queries only to `127.0.0.1:53`.
+Remove the key or set `update_dns=system` to restore the default. Restart after
+changing this setting. Older builds may reject the new key, so remove it before
+downgrading.
+
+Each file gets up to three connection attempts within the existing time budget.
+If nanoDNS is unavailable, the updater keeps the local database. It never switches
+resolvers. The setting does not change policy lookups, firewall rules or TLS checks.
+
 ### WAN routing compatibility (`block_wan`)
 
 Default: `true` (legacy behavior). In `allow_internet_except`, `false` preserves native WAN routes by skipping the existing selective route-rewrite fallback. Packet-policy behavior and its qualification requirements are unchanged. `no_internet` always uses its existing isolation path even when `block_wan=false`. Other modes are unchanged.
