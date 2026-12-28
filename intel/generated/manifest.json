@@ -2,17 +2,17 @@
   "authoritative_churn_ratio": 0.0,
   "authoritative_prefix_count": 544,
   "consensus_min_resolvers": 2,
-  "consensus_observed_ip_count": 3985,
+  "consensus_observed_ip_count": 3787,
   "exact_domain_count": 859,
   "files": {
-    "intel/generated/asn-prefixes.json": "cabd80e98fe53b94c4a861509e849243324c56b6d23eb4c57903e2882b227911",
+    "intel/generated/asn-prefixes.json": "11685197af8a768738730d300e4a0abda75a03ec5358d31c2623e1942ced4602",
     "intel/generated/authoritative-cidrs.txt": "32c227d350913ec2f940de9d4c37b4c6b0ddd780a8f95242eb74b4dc310a8f87",
-    "intel/generated/dns-observations.json": "5da67916bcb6484e660ac181eb7b4e1f927e570fc3f11dacba4d5e9ba7c0b43d",
-    "intel/generated/weekly-consensus-observed-cidrs.txt": "f13c194040250ebb73e1b9ce00c77b651425a04d27ebffb84d03b179e2793942",
-    "profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini": "ea465e5b4b31a8269625e17736ed750f1c9553a749dab3d292d2e5120cbebab8",
-    "profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini": "214b2aa460ad334a810edb2f3467aab4cb6ac3bb2e2d6a034f132528ca7fc34e"
+    "intel/generated/dns-observations.json": "51d8bca201cd7cedc32bf1d501fdb4133727f85d14b43bfdf60c44d948b645b9",
+    "intel/generated/weekly-consensus-observed-cidrs.txt": "edcf216685fadf730cec8048d1b937440502688844dc2c2a47c6b077b881d64d",
+    "profiles/allow-internet-except-nanodns4096-plus-ip-intel.ini": "479d4ef04cf8623e1b086575d9d5d0d61e0cf4c1e7bcb6255731f8650e6f4532",
+    "profiles/allow-internet-except-nanodns4096-plus-weekly-preseed.ini": "0b3ca0e02c04d79e4773151ce2d5c39cd4092f3c6a7fd0e639627cd8ff050900"
   },
-  "generated_at": "2026-12-21T11:46:31+00:00",
-  "observed_domain_count": 2556,
+  "generated_at": "2026-12-28T13:01:03+00:00",
+  "observed_domain_count": 2594,
   "schema": 1
 }

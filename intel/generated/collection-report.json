@@ -1,12 +1,10 @@
 {
   "allow_deferred": false,
   "allow_missing_consensus": [
-    "accounts.google.com",
-    "githubusercontent.com",
-    "gstatic.com"
+    "githubusercontent.com"
   ],
   "asn_deferred": [],
-  "deny_fresh": 2551,
+  "deny_fresh": 2591,
   "deny_missing": [
     "1cpublishing.eu",
     "2kcoretech.online",
@@ -105,11 +103,9 @@
     "xsvc.microsoft.com"
   ],
   "deny_retained": [
-    "cdo-sony--sahbon.app.apj.cdo.cisco.com",
-    "classic.battle.net",
     "ecs-dev-sf.esports.capcom.com",
-    "nintendo.jp",
+    "interactive.crusoe-ddev.platform.research.sony",
     "spaceapegames.com"
   ],
-  "generated_at": "2026-12-21T11:46:31+00:00"
+  "generated_at": "2026-12-28T13:01:03+00:00"
 }
